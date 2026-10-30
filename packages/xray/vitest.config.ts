@@ -1,11 +1,14 @@
 import { defineConfig } from 'vitest/config'
-import solid from 'vite-plugin-solid'
+import solid from '@solidjs/vite-plugin'
 
 // The HUD is the ONE Solid-compiled surface (tsdown builds it in its own config;
 // see tsdown.config.ts). Mirror that here: the Solid transform applies ONLY to the
 // hud sources and their tests — the React adapters keep the default TSX transform.
 export default defineConfig({
   plugins: [solid({ include: ['**/hud.tsx', '**/hud.test.tsx'] })],
+  // @solidjs/web 2.0 points its `node` condition at the server build, where
+  // `render` throws. The HUD tests mount for real, so they need the browser one.
+  resolve: { conditions: ['development', 'browser'] },
   test: {
     // vite-plugin-solid injects `environment: 'jsdom'` when none is set; this
     // package runs node by default with per-file `@vitest-environment happy-dom`

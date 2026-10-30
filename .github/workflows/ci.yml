@@ -13,15 +13,16 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         # No version input: reads "packageManager" from package.json.
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: pnpm
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -54,19 +55,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # No vite 7 row: @solidjs/vite-plugin needs vite 8, so the package
+          # cannot build or test its own HUD against an older vite, even though
+          # the published plugin only reads a vite type.
           - react: 18
             vite: 8
-          - react: 19
-            vite: 7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
         with:
-          node-version: 24
-          cache: pnpm
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
 
       - name: Install
         run: pnpm install --frozen-lockfile
