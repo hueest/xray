@@ -1,0 +1,21 @@
+{
+  "name": "xray-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Stefan Maric",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "oxlint",
+    "format": "oxfmt && pnpm -r format",
+    "typecheck": "pnpm --filter xray-extension exec wxt prepare && pnpm lint && pnpm --filter xray-website typecheck"
+  },
+  "devDependencies": {
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009"
+  },
+  "packageManager": "pnpm@12.28.0"
+}

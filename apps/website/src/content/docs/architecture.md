@@ -1,0 +1,134 @@
+---
+title: Architecture
+description: How xray's Capture and Render halves work together around a single committed Plate artifact.
+---
+
+xray captures the real rendered DOM of your components as you browse your dev server and renders skeleton loading states from those captures. You do not hand-write placeholders, run a separate headless browser, or maintain fixed-height wrappers.
+
+Two halves meet at one artifact:
+
+1. **Capture** (dev only) turns a live component subtree into a committed Plate file at `src/plates/<name>.ts`.
+2. **Render** (dev and production) lowers that Plate into the skeleton rendered on screen.
+
+The Vite plugin, HUD, theming, and validation all support one of these two halves. See the [glossary](/glossary/) for term definitions, the [roadmap](/roadmap/) for planned work, and the [decision records on GitHub](https://github.com/hueest/xray/tree/main/docs/adr) for design rationale.
+
+Unlike tools such as [boneyard](https://github.com/0xGF/boneyard), which store flat `{x, y, w, h}` rectangles and replay them with absolute positioning from a headless browser, xray captures structural DOM plus copied author CSS directly from your active dev session. Skeletons reflow with the viewport instead of drifting from hardcoded heights.
+
+## Capture: from live DOM to disk
+
+```mermaid
+flowchart TD
+    ready["&lt;Skeleton&gt; renders real content (Readiness)"]
+    settle["Settle: fonts, images, ResizeObserver, delay"]
+    collect["Collect: roots, Stitch boundaries, size limits"]
+    measure["Measure (DOM): snapshot geometry, style, ink; lift author CSS"]
+    bundle[("Per-Plate IR bundle (one Light-DOM tree per View)")]
+    distil["Distil: Walker -> Mark-ink -> Glyph-fold -> Flatten -> Superset -> Crop -> Template"]
+    serialize["Serialize: realize Annotations, Classify rules, Gate Views by @media"]
+    post["POST /__xray { plate, diagnostics? }"]
+    write["Validate (parseStoredPlate) and write"]
+    artifact[("src/plates/&lt;name&gt;.ts")]
+    feedback["Blink on captured element + Hot-swap (store + CSS-HMR)"]
+
+    ready --> settle --> collect --> measure --> bundle --> distil --> serialize --> post --> write
+    write --> artifact
+    write -.-> feedback
+```
+
+**Readiness** is the only capture trigger: the same condition that switches `<Skeleton>` from skeleton to content fires Capture in dev, so what renders on screen is what gets captured. **Settle** waits for fonts, lazy images, layout stability (`ResizeObserver`), and any configured delay, capped by `settleCap` so a busy subtree still captures.
+
+Capture then runs four stages:
+
+- **Collect** chooses capture roots, stops at nested `<Skeleton>` boundaries (recording each as a **Stitch** reference), and enforces breadth, depth, and node-count limits by refusing oversized subtrees instead of truncating them.
+- **Measure** is the only stage that touches the browser DOM. It walks the subtree once, snapshots geometry, text Ink, and computed styles onto the **Light-DOM** intermediate representation (IR), and copies matching author CSS rules rewritten to plate-local identifiers while preserving cascade order.
+- **Distil** trims the IR through a fixed sequence of passes: `Walker` (custom rules), `Mark-ink` (classify what each node paints), `Glyph-fold` (fold letter-sized icons into text runs), `Flatten` (collapse redundant wrappers), `Superset` (drop Bones covered by a solid Bone), `Crop` (drop Bones past the visible fold), and `Template` (compress uniform sibling runs). Every pass except `Template` only attaches **Annotations**; `Template` collapses matching sibling cells in place and records the repeat count.
+- **Serialize** runs in the browser over the full per-Plate bundle so analysis geometry never crosses the wire. It realizes Annotations, content-addresses CSS rules into per-plate classes (**Classify**), and attaches `@media` **Gates** to each View.
+
+A single Plate holds multiple **Views** without any manual breakpoints config. Breakpoints derive automatically from matched `@media` rules and intercepted `matchMedia` calls. During a **Sweep** (recording with the companion extension connected), xray steps through every derived width band in one **Session**, recording empty Views where a component is absent, and Serialize folds identical adjacent Views.
+
+The dev server's `POST /__xray` endpoint treats every payload as untrusted. `parseStoredPlate` validates both HTTP writes and disk reads, enforces size and depth caps, and blocks CSS sequences that could close a `<style>` tag. **Diagnostics** travel alongside the payload and log to the console without touching disk.
+
+Recording runs as a Session: engaging capture in the HUD accumulates Views as you browse and resize, and stopping writes each buffered Plate. Each write triggers a **Blink** over the captured element and **Hot-swaps** mounted skeletons (tree via the dev store, CSS via Vite CSS HMR) without reloading the page or re-firing capture.
+
+## Render: from disk to the page
+
+```mermaid
+flowchart TD
+    artifact[("src/plates/&lt;name&gt;.ts")]
+    vm["virtual:xray/plates/&lt;name&gt; (Bake)"]
+    tree["Tree-only Plate lowered to Chunk[] in importing JS chunk"]
+    css["Side-effect imports: base.css + plate CSS via Vite CSS pipeline"]
+    sk["&lt;Skeleton plate={plate} loading={loading}&gt;"]
+    bones["Skeleton: inject Chunks; mount child Plates at Stitches"]
+    content["Content: mount children (and trigger Capture in dev)"]
+    gates["@media Gates show one View per width (no JS, SSR-safe)"]
+    reveal["Reveal: grace delay, min duration, fade (instant for Continuations)"]
+
+    artifact --> vm
+    vm --> tree --> sk
+    vm --> css
+    sk -->|"loading / suspended"| bones
+    sk -->|ready| content
+    bones --> gates
+    css --> gates
+    gates --> reveal
+```
+
+Importing `virtual:xray/plates/<name>` triggers the **Bake**: the plugin reads `src/plates/<name>.ts`, lowers its tree into pre-serialized HTML `Chunk[]` runs with mount points for Stitches, and emits two side-effect CSS imports (`virtual:xray/base.css` and the Plate's scoped CSS). Framework adapters inject HTML strings instead of walking trees or injecting `<style>` tags, and Vite's CSS pipeline extracts, caches, and deduplicates the base stylesheet automatically.
+
+At runtime, `<Skeleton>` displays the skeleton while `loading` or suspended and mounts children only when ready. Browser `@media` Gates pick the matching View with no JavaScript width measurement, keeping server and client markup identical for SSR. **Reveal** timing uses CSS custom properties for the grace delay, minimum visible duration, and swap fade; a child `<Skeleton>` replacing a still-visible Stitch (**Continuation**) reveals immediately without re-paying the delay.
+
+When using `@hueest/xray/core` outside the Vite plugin, CSS passes explicitly: `captureElement` returns `{ plate, css }`, which renders via `renderPlateHtml(plate, composeCss(css))` or `<Skeleton css={composeCss(css)}>`.
+
+## Core design principles
+
+- **Plate vs. Skeleton:** A Plate is the stored capture on disk; a Skeleton is the runtime UI rendered from it.
+- **Pass Plates by reference:** Import `virtual:xray/plates/<name>` and pass it as the `plate` prop. The Plate carries its own identity with no global name registry.
+- **Readiness drives display and capture:** `loading` and opt-in `suspense` govern both content mounting and dev capture.
+- **Self-contained two-artifact Plates:** Each Plate pairs a tree with scoped CSS under plate-local identifiers, independent of the host app's stylesheet.
+- **Whole Views gated by `@media`:** Each width band keeps its own Projection rather than attempting to merge divergent DOM trees.
+- **Copied author CSS:** Copying matching rules instead of freezing computed styles lets skeletons reflow across viewports.
+- **Every `<Skeleton>` is a Stitch:** Parent Plates reference child Plates by name, bounding capture size and enabling independent Hot-swaps.
+- **Content-addressed classes:** Turning styles into sequential class tokens keeps runtime adapters small.
+
+## Integration and Vite plugin
+
+Your app connects to xray in two places: `xrayVitePlugin()` in `vite.config.ts`, and `<Skeleton plate={plate}>` around each loading boundary.
+
+```tsx
+import { Skeleton } from '@hueest/xray/react'
+import plate from 'virtual:xray/plates/my-banner'
+;<Skeleton plate={plate} loading={loading}>
+  <RealBanner data={data} />
+</Skeleton>
+```
+
+Per-Site options (`delay`, `captureWalker`, Collect limits) pass as props on `<Skeleton>`. Breakpoints, virtual-module namespaces, and plate naming derive automatically.
+
+`xrayVitePlugin` registers two Vite plugins:
+
+- **`xray:data`** (always active): Resolves `virtual:xray/plates/*` and emits the Bake (tree chunks plus CSS imports) in dev and build.
+- **`xray:dev`** (`apply: 'serve'` only): Injects the dev client via `transformIndexHtml`, serves `POST /__xray`, and aliases `@hueest/xray/react` to `@hueest/xray/react/dev`. Production builds use the lean production adapter with zero dev code.
+
+Virtual modules deliberately skip `this.addWatchFile` so capture writes do not trigger reload loops. A dedicated plates-directory watcher handles manual edits and git checkouts instead. When a capture writes, both virtual modules invalidate, yet only the `.css` module reloads over HMR so the component tree does not remount and re-capture.
+
+## Dev tools
+
+- **HUD:** Opt-in shadow-DOM deck showing record and Light Box controls, status ticker, and per-Plate Coverage bands.
+- **Light Box:** Forces mounted `<Skeleton>` components to display their skeletons globally or per Plate. Persists per tab in `sessionStorage`, activates via `?xray-lightbox`, and scripts via `__XRAY__.mode.setLightbox(true)`.
+- **Session and Blink:** Recording accumulates captures in memory and writes on stop, confirming changed Plates with a Blink.
+- **Sweep:** Drives viewport widths through the companion extension to capture all Views in one press.
+- **Fixtures:** Record render-input `data` alongside the Plate and Replay it for deterministic captures.
+
+## Theming
+
+All skeleton visuals and display timings cascade from inheritable CSS custom properties (`--xr-bone-*` for Bones and `--xr-skeleton-*` for Reveal timing), with no JS config or theme props. Value-level enhancements (`light-dark()`, relative color syntax) are `@supports`-guarded over a plain fill-and-pulse baseline, and Bones share one animation timeline under a `display: contents` root. See the [theming guide](/guides/theming/) for the token table and recipes.
+
+## Package exports
+
+| Export                   | Environment   | Purpose                                                                            |
+| ------------------------ | ------------- | ---------------------------------------------------------------------------------- |
+| `@hueest/xray`           | Node (Vite)   | Vite plugin (`xrayVitePlugin`) for virtual modules, Bake, dev endpoint, and HMR.   |
+| `@hueest/xray/react`     | Browser       | Production `<Skeleton>` adapter with Reveal timing, Suspense, and static Stitches. |
+| `@hueest/xray/react/dev` | Browser (dev) | Dev `<Skeleton>` adapter (aliased automatically in serve) for capture and HUD.     |
+| `@hueest/xray/core`      | Browser       | Framework-neutral `captureElement`, `composeCss`, and `renderPlateHtml` APIs.      |

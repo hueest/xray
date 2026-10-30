@@ -1,0 +1,787 @@
+import { BOUNDARY_ATTR, type PlateRule, type LeafKind, ROOT_ATTR, SPEC_CONTEXT } from './plate.ts'
+import {
+  eachView,
+  effectiveKids,
+  EMPTY_STYLE,
+  indexById,
+  type IRBundle,
+  type IRNode,
+  type PlateIR,
+  snapshotStyle,
+  type ViewIR,
+} from './ir.ts'
+import { normalizeDisplay } from './css.ts'
+import { salience, type SalienceContext } from './salience.ts'
+import { createDiagnostics, type DiagnosticsCollector } from './diagnostics.ts'
+import {
+  establishesInlineFlow,
+  isInlineish,
+  pad,
+  px,
+  pxValue,
+  StyleCache,
+  type WalkState,
+} from './style-cache.ts'
+import { cropIR, flattenIR, foldGlyphRowsIR, markInk, supersetIR, templateIR } from './distil.ts'
+import { textBar } from './text-metrics.ts'
+import { copyRules } from './css-extract.ts'
+
+/** Options for capturing a live DOM subtree into a Plate. */
+export interface CaptureOptions {
+  /** Plate name from the virtual-module specifier. */
+  name: string
+  /** Collect limits (ADR 0022); refuse capture if the surviving tree exceeds any axis. */
+  collect?: CollectLimits
+  /** Optional capture-only programmable Walker (ADR 0018); never persisted. */
+  walker?: XrayCaptureWalker
+  /**
+   * Skip the Stitch guard on the top-level roots. Set true only for manual roots whose own
+   * `data-xr-boundary` bounds this plate; auto roots keep false so a direct-child nested
+   * `<Skeleton>` stitches instead of leaking inline (ADR 0006, ADR 0014).
+   */
+  captureRootIsBoundary?: boolean
+}
+
+// Capture-only DOM Hints; subordinate to the Stitch guard (ADR 0006, ADR 0018).
+const XR_IGNORE_ATTR = 'data-xr-ignore'
+const XR_BONE_KIND_ATTR = 'data-xr-bone-kind'
+
+const LEAF_KINDS: readonly LeafKind[] = ['text-line', 'text-block', 'media', 'box', 'hidden']
+
+function asLeafKind(value: string): LeafKind | null {
+  return LEAF_KINDS.find((kind) => kind === value) ?? null
+}
+
+/** Decision returned by a Walker `element` hook and applied by `applyWalker` (ADR 0018). */
+export type WalkerDecision =
+  | { type: 'ignore' }
+  | { type: 'bone'; kind?: LeafKind }
+  | { type: 'keep' }
+
+/** Context passed to a Walker's `element` hook; helpers return pure decisions (ADR 0018). */
+export interface CaptureWalkerContext {
+  el: Element
+  /** Drop this element and its subtree. */
+  ignore(): WalkerDecision
+  /** Collapse this element's subtree into one Bone, inferring the kind when omitted. */
+  bone(opts?: { kind?: LeafKind }): WalkerDecision
+  /** Defer to the default classifier and descend into children. */
+  keep(): WalkerDecision
+}
+
+/**
+ * Capture-only programmable customization hook applied top-down over measured IR (ADR 0018, ADR
+ * 0022).
+ */
+export interface XrayCaptureWalker {
+  /** Inspect each non-boundary element; `ignore` and `bone` stop descent while `keep` recurses. */
+  element?(ctx: CaptureWalkerContext): WalkerDecision
+}
+
+/** Identity helper providing type inference when authoring a Walker (ADR 0018). */
+export function defineXrayCaptureWalker(walker: XrayCaptureWalker): XrayCaptureWalker {
+  return walker
+}
+
+function isElementNode(node: ChildNode): node is Element {
+  return node.nodeType === 1
+}
+
+function isTextNode(node: ChildNode): node is Text {
+  return node.nodeType === 3
+}
+
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'TITLE'])
+
+const MEDIA_TAGS = new Set([
+  'IMG',
+  'SVG',
+  'VIDEO',
+  'CANVAS',
+  'PICTURE',
+  'IFRAME',
+  'OBJECT',
+  'EMBED',
+  'INPUT',
+  'SELECT',
+  'TEXTAREA',
+  'PROGRESS',
+  'METER',
+  'AUDIO',
+])
+
+const RUN_BREAKERS = [...MEDIA_TAGS, `[${BOUNDARY_ATTR}]`, `[${ROOT_ATTR}]`].join(',')
+
+// Only fold pure-inline text wrappers; any non-inline descendant (such as a badge
+// or inline-block chip) must stay its own Bone.
+function isInlineTextElement(el: Element, cs: CSSStyleDeclaration, styles: StyleCache): boolean {
+  if (cs.display !== 'inline') return false
+  if (MEDIA_TAGS.has(el.tagName.toUpperCase())) return false
+  if (el.matches(`[${BOUNDARY_ATTR}],[${ROOT_ATTR}]`)) return false
+  if (el.querySelector(RUN_BREAKERS) !== null) return false
+  for (const desc of el.querySelectorAll('*')) {
+    if (SKIP_TAGS.has(desc.tagName.toUpperCase())) continue
+    if (styles.get(desc).display !== 'inline') return false
+  }
+  return true
+}
+
+function collectInlineText(el: Element, into: Text[]): void {
+  for (const child of Array.from(el.childNodes)) {
+    if (isTextNode(child)) into.push(child)
+    else if (isElementNode(child) && !SKIP_TAGS.has(child.tagName.toUpperCase()))
+      collectInlineText(child, into)
+  }
+}
+
+function runTextRect(run: readonly Text[]): DOMRect | null {
+  const first = run[0]
+  const last = run[run.length - 1]
+  const doc = first?.ownerDocument
+  if (!first || !last || !doc) return null
+  const r = doc.createRange()
+  r.setStartBefore(first)
+  r.setEndAfter(last)
+  return r.getBoundingClientRect()
+}
+
+// Require the next sibling to be actual inline text so a leading icon cannot fold
+// against a non-text box and get dropped when an empty run flushes.
+function nextTextRect(nodes: readonly ChildNode[], i: number, styles: StyleCache): DOMRect | null {
+  const next = nodes[i + 1]
+  if (!next) return null
+  if (isTextNode(next)) {
+    if ((next.textContent ?? '').trim() === '') return null
+    const doc = next.ownerDocument
+    if (!doc) return null
+    const r = doc.createRange()
+    r.selectNode(next)
+    return r.getBoundingClientRect()
+  }
+  if (isElementNode(next) && isInlineTextElement(next, styles.get(next), styles))
+    return next.getBoundingClientRect()
+  return null
+}
+
+// Display-agnostic Glyph-fold geometry: text-height, sharing the row, and within a word gap (ADR 0021).
+function glyphGeometry(mediaRect: DOMRect, adj: DOMRect | null, lineHeight: number): boolean {
+  if (lineHeight <= 0 || !adj) return false
+  if (mediaRect.height > lineHeight * 1.5) return false
+  const overlap = Math.min(mediaRect.bottom, adj.bottom) - Math.max(mediaRect.top, adj.top)
+  if (overlap < Math.min(mediaRect.height, adj.height) * 0.5) return false
+  const gap = mediaRect.left >= adj.right ? mediaRect.left - adj.right : adj.left - mediaRect.right
+  return gap <= lineHeight * 0.6
+}
+
+function foldsAsGlyph(
+  mediaCs: CSSStyleDeclaration,
+  mediaRect: DOMRect,
+  adj: DOMRect | null,
+  lineHeight: number,
+): boolean {
+  return isInlineish(mediaCs.display) && glyphGeometry(mediaRect, adj, lineHeight)
+}
+
+/**
+ * Apply a programmable Walker top-down over measured IR elements (ADR 0018, ADR 0022).
+ *
+ * Skips synthetic nodes and Stitches so a Walker cannot cross a nested `<Skeleton>` boundary (ADR
+ * 0006); sets `dropped: 'ignored'` or `markKind` for `markInk` to realize.
+ */
+export function applyWalker(node: IRNode, walker: XrayCaptureWalker): void {
+  if (!walker.element) return
+  for (const kid of node.kids) {
+    if (kid.el === null || kid.kind === 'stitch') {
+      applyWalker(kid, walker)
+      continue
+    }
+    const decision = walker.element({
+      el: kid.el,
+      ignore: () => ({ type: 'ignore' }),
+      bone: (opts) => ({ type: 'bone', ...(opts?.kind ? { kind: opts.kind } : {}) }),
+      keep: () => ({ type: 'keep' }),
+    })
+    if (decision.type === 'ignore') {
+      kid.dropped = { reason: 'ignored' }
+    } else if (decision.type === 'bone') {
+      kid.markKind = decision.kind ?? inferLeafKind(kid.el)
+    } else {
+      applyWalker(kid, walker)
+    }
+  }
+}
+
+interface Rgba {
+  r: number
+  g: number
+  b: number
+  a: number
+}
+
+function parseRgb(value: string): Rgba | null {
+  const match = /rgba?\(([^)]+)\)/.exec(value)
+  if (!match?.[1]) return null
+  const parts = match[1].split(/[,/]/).map((p) => Number.parseFloat(p.trim()))
+  const [r, g, b] = parts
+  if (r === undefined || g === undefined || b === undefined) return null
+  return { r, g, b, a: parts.length > 3 ? (parts[3] ?? 1) : 1 }
+}
+
+const rgbCache = new Map<string, Rgba | null>()
+
+// Browsers serialize computed modern colors (like `oklch()`) verbatim; fall back to
+// 1x1 canvas readback so non-rgb fills are still resolved to sRGB.
+function toRgb(value: string, win: Window): Rgba | null {
+  const direct = parseRgb(value)
+  if (direct) return direct
+  const cached = rgbCache.get(value)
+  if (cached !== undefined) return cached
+  let result: Rgba | null = null
+  try {
+    const ctx = win.document.createElement('canvas').getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = value
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+      if (r !== undefined && g !== undefined && b !== undefined) {
+        result = { r, g, b, a: (a ?? 255) / 255 }
+      }
+    }
+  } catch {
+    result = null
+  }
+  rgbCache.set(value, result)
+  return result
+}
+
+function hasPaintedImage(cs: CSSStyleDeclaration): boolean {
+  return /url\(|gradient\(/.test(cs.backgroundImage)
+}
+
+function hasVisibleBackground(cs: CSSStyleDeclaration, win: Window): boolean {
+  if (hasPaintedImage(cs)) return true
+  const bg = toRgb(cs.backgroundColor, win)
+  return bg !== null && bg.a > 0
+}
+
+// Channel-sum contrast threshold (~24 per channel).
+const FILL_CONTRAST = 72
+
+function nearestPaintedBackground(el: Element, win: Window, styles: StyleCache): Rgba | null {
+  for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const candidate = toRgb(styles.get(ancestor).backgroundColor, win)
+    if (candidate && candidate.a > 0) return candidate
+  }
+  return null
+}
+
+function hasContrastingFill(
+  el: Element,
+  cs: CSSStyleDeclaration,
+  win: Window,
+  styles: StyleCache,
+): boolean {
+  if (hasPaintedImage(cs)) return true
+  const bg = toRgb(cs.backgroundColor, win)
+  if (!bg || bg.a < 0.5) return false
+  // Assume a white page ground when no ancestor paints.
+  const base = nearestPaintedBackground(el, win, styles) ?? { r: 255, g: 255, b: 255, a: 1 }
+  return Math.abs(bg.r - base.r) + Math.abs(bg.g - base.g) + Math.abs(bg.b - base.b) > FILL_CONTRAST
+}
+
+function contextBaseFontSizePx(el: Element, styles: StyleCache): number {
+  const parent = el.parentElement
+  if (!parent) return 16
+  const sizePx = pxValue(styles.get(parent).fontSize)
+  return sizePx !== null && sizePx > 0 ? sizePx : 16
+}
+
+function nodeSalience(
+  el: Element,
+  cs: CSSStyleDeclaration,
+  rect: { width: number; height: number },
+  rootArea: number,
+  win: Window,
+  styles: StyleCache,
+): ReturnType<typeof salience> {
+  const ctx: SalienceContext = {
+    behind: nearestPaintedBackground(el, win, styles),
+    baseFontSizePx: contextBaseFontSizePx(el, styles),
+    rootAreaPx: rootArea,
+  }
+  return salience(cs, rect, ctx)
+}
+
+function rgbaString(c: Rgba): string {
+  return c.a < 1 ? `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})` : `rgb(${c.r}, ${c.g}, ${c.b})`
+}
+
+// Resolve canvas-backed paint signals and Salience at Measure time so Distil passes stay DOM-free (ADR 0022).
+function resolvePaintAndSalience(
+  el: Element,
+  cs: CSSStyleDeclaration,
+  rect: { width: number; height: number },
+  state: WalkState,
+): { paint: NonNullable<IRNode['paint']>; salience: ReturnType<typeof salience> } {
+  const bg = toRgb(cs.backgroundColor, state.win)
+  const radius = cs.borderRadius
+  return {
+    paint: {
+      surface: hasVisibleBackground(cs, state.win),
+      ...(bg && bg.a > 0 ? { bg: rgbaString(bg) } : {}),
+      contrastingFill: hasContrastingFill(el, cs, state.win, state.styles),
+      ...(radius && radius !== '0px' ? { radius } : {}),
+    },
+    salience: nodeSalience(el, cs, rect, state.rootArea, state.win, state.styles),
+  }
+}
+
+/** Measured size of a capture's surviving tree along each Collect axis (ADR 0022). */
+export type CaptureSize = { nodes: number; breadth: number; depth: number }
+
+/** Collect size axis that a refused capture exceeded. */
+export type CollectAxis = 'nodes' | 'breadth' | 'depth'
+
+/**
+ * Thrown before CSS extraction when a capture's surviving tree exceeds a Collect limit, preventing
+ * oversized subtrees from stalling the main thread.
+ */
+export class CaptureTooLargeError extends Error {
+  readonly size: CaptureSize
+  readonly axis: CollectAxis
+  readonly max: number
+  /** Alias for `size.nodes`. */
+  readonly nodeCount: number
+  /** Shared diagnostic code for oversized captures. */
+  readonly code = 'too-large' as const
+  constructor(size: CaptureSize, axis: CollectAxis, max: number) {
+    super(
+      `xray: capture ${axis} ${size[axis]} over the limit ${max} ` +
+        `(nodes ${size.nodes}, breadth ${size.breadth}, depth ${size.depth})`,
+    )
+    this.name = 'CaptureTooLargeError'
+    this.size = size
+    this.axis = axis
+    this.max = max
+    this.nodeCount = size.nodes
+  }
+}
+
+/** Collect-stage size caps enforced per axis when defined (ADR 0022). */
+export type CollectLimits = {
+  maxNodes?: number
+  maxBreadth?: number
+  maxDepth?: number
+}
+
+/** Options for measuring a single View with `captureView` or `captureBundle`. */
+export interface CaptureViewOptions {
+  /** Collect limits; throws `CaptureTooLargeError` before CSS extraction when exceeded. */
+  collect?: CollectLimits
+  /** Optional capture-only programmable Walker (ADR 0018); never persisted. */
+  walker?: XrayCaptureWalker
+  /**
+   * Skip the Stitch guard on the top-level roots. Set true only for manual roots whose own
+   * `data-xr-boundary` bounds this plate (ADR 0006, ADR 0014).
+   */
+  captureRootIsBoundary?: boolean
+}
+
+function build(
+  walked: { root: IRNode; nodes: IRNode[]; extraRules: PlateRule[] },
+  doc: Document,
+  win: Window,
+  styles: StyleCache,
+  diagnostics: DiagnosticsCollector,
+  collect?: CollectLimits,
+  walker?: XrayCaptureWalker,
+): IRBundle {
+  const bundle: IRBundle = { root: walked.root, nodes: walked.nodes, extraRules: walked.extraRules }
+  // Run Walker and `markInk` before the Collect gate so hidden or ignored subtrees
+  // do not push borderline captures over limits.
+  if (walker?.element) applyWalker(bundle.root, walker)
+  markInk(bundle.root)
+  // Gate before `copyRules` so oversized subtrees are refused before CSS matching.
+  const gated =
+    collect?.maxNodes !== undefined ||
+    collect?.maxBreadth !== undefined ||
+    collect?.maxDepth !== undefined
+  if (gated) {
+    const size = measureTree(bundle.root)
+    if (collect?.maxNodes !== undefined && size.nodes > collect.maxNodes)
+      throw new CaptureTooLargeError(size, 'nodes', collect.maxNodes)
+    if (collect?.maxBreadth !== undefined && size.breadth > collect.maxBreadth)
+      throw new CaptureTooLargeError(size, 'breadth', collect.maxBreadth)
+    if (collect?.maxDepth !== undefined && size.depth > collect.maxDepth)
+      throw new CaptureTooLargeError(size, 'depth', collect.maxDepth)
+  }
+  const flat = copyRules(
+    walked.nodes,
+    doc,
+    win,
+    styles,
+    diagnostics,
+    walked.extraRules,
+    indexById(bundle.root),
+  )
+  // Pull out the root text-context rule; `emit` rebuilds all node-anchored rules from the IR.
+  const contextRule = flat.find((rule) => rule.spec === SPEC_CONTEXT && rule.ids.length === 0)
+  if (contextRule) bundle.contextRule = contextRule
+  return bundle
+}
+
+// Fixed pass order (ADR 0022): normalize (Glyph-fold, Flatten), drop imperceptible
+// bones (Superset, Crop), then compress surviving on-screen runs (Template last).
+function runPasses(
+  bundle: IRBundle,
+  viewportHeight: number,
+  viewportWidth: number,
+  diagnostics: DiagnosticsCollector,
+): void {
+  foldGlyphRowsIR(bundle.root)
+  flattenIR(bundle.root)
+  supersetIR(bundle.root, diagnostics)
+  cropIR(bundle.root, viewportHeight, viewportWidth, diagnostics)
+  templateIR(bundle)
+}
+
+/**
+ * Run the per-View Distil passes across every View of `plate` and merge pass diagnostics into each
+ * View (ADR 0022).
+ */
+export function distilPlate(plate: PlateIR): void {
+  eachView(plate, (view) => {
+    const diagnostics = createDiagnostics()
+    // Default unset `viewportHeight` to Infinity so a 0 fold does not crop everything.
+    runPasses(view.bundle, view.viewportHeight ?? Number.POSITIVE_INFINITY, view.width, diagnostics)
+    const list = diagnostics.list()
+    if (list.length > 0) view.diagnostics = [...(view.diagnostics ?? []), ...list]
+  })
+}
+
+// Walk `effectiveKids` excluding the synthetic root so limits measure surviving output.
+function measureTree(root: IRNode): CaptureSize {
+  let nodes = 0
+  let depth = 0
+  const perLevel: number[] = []
+  const visit = (node: IRNode, d: number): void => {
+    nodes += 1
+    if (d > depth) depth = d
+    perLevel[d] = (perLevel[d] ?? 0) + 1
+    for (const kid of effectiveKids(node)) visit(kid, d + 1)
+  }
+  for (const kid of effectiveKids(root)) visit(kid, 1)
+  let breadth = 0
+  for (let d = 1; d <= depth; d += 1) {
+    const w = perLevel[d] ?? 0
+    if (w > breadth) breadth = w
+  }
+  return { nodes, depth, breadth }
+}
+
+function measureBundle(
+  roots: readonly Element[],
+  options: CaptureViewOptions = {},
+): { bundle: IRBundle; win: Window; diagnostics: DiagnosticsCollector } {
+  const doc = roots[0]?.ownerDocument
+  const win = doc?.defaultView
+  if (!doc || !win) throw new Error('xray: capture roots must be attached to a document')
+  const diagnostics = createDiagnostics()
+  const styles = new StyleCache(win)
+  const walked = walkAll(roots, win, styles, diagnostics, options.captureRootIsBoundary ?? false)
+  const bundle = build(walked, doc, win, styles, diagnostics, options.collect, options.walker)
+  return { bundle, win, diagnostics }
+}
+
+/**
+ * Measure a subtree into a raw `IRBundle` with node declarations populated.
+ *
+ * @internal
+ */
+export function captureBundle(
+  roots: readonly Element[],
+  options: CaptureViewOptions = {},
+): IRBundle {
+  return measureBundle(roots, options).bundle
+}
+
+/**
+ * Measure one View's subtree and append it to `plate` (or create a new unnamed `PlateIR`),
+ * deferring Distil passes to `distilPlate` (ADR 0022).
+ */
+export function captureView(
+  roots: readonly Element[],
+  options: CaptureViewOptions = {},
+  plate?: PlateIR,
+): PlateIR {
+  const { bundle, win, diagnostics } = measureBundle(roots, options)
+  const list = diagnostics.list()
+  // Snapshot viewport height now because `window` moves on during a Sweep (ADR 0022).
+  const view: ViewIR = {
+    width: win.innerWidth,
+    viewportHeight: win.innerHeight,
+    bundle,
+    ...(list.length > 0 ? { diagnostics: list } : {}),
+  }
+  if (plate) {
+    plate.views.push(view)
+    return plate
+  }
+  return { name: '', views: [view], breakpoints: [] }
+}
+
+function walkAll(
+  roots: readonly Element[],
+  win: Window,
+  styles: StyleCache,
+  diagnostics: DiagnosticsCollector,
+  captureRootIsBoundary = false,
+): { root: IRNode; nodes: IRNode[]; extraRules: PlateRule[] } {
+  const state: WalkState = {
+    nextId: 1,
+    nodes: [],
+    win,
+    styles,
+    diagnostics,
+    extraRules: [],
+    rootArea: roots.reduce((sum, root) => {
+      const r = root.getBoundingClientRect()
+      return sum + Math.max(0, r.width) * Math.max(0, r.height)
+    }, 0),
+  }
+  const kids: IRNode[] = []
+  for (const root of roots) {
+    // Only skip the Stitch guard on a manual root (its own boundary); auto roots
+    // may be direct-child nested `<Skeleton>` boundaries that must stitch (ADR 0006, ADR 0014).
+    const node = walk(root, state, 1, captureRootIsBoundary)
+    if (node) kids.push(node)
+  }
+  // Keep synthetic root (id 0) out of `state.nodes` so Collect limits and rule ordering skip it.
+  const root: IRNode = {
+    id: 0,
+    el: null,
+    kind: 'root',
+    kids,
+    depth: 0,
+    decls: { fallback: [] },
+    style: EMPTY_STYLE,
+  }
+  return { root, nodes: state.nodes, extraRules: state.extraRules }
+}
+
+function walk(el: Element, state: WalkState, depth: number, isCaptureRoot = false): IRNode | null {
+  const tag = el.tagName.toUpperCase()
+  if (SKIP_TAGS.has(tag)) {
+    state.diagnostics.add('dropped-tag')
+    return null
+  }
+  const cs = state.styles.get(el)
+  if (cs.display === 'none') {
+    // `display: none` has no box to measure; `visibility: hidden` and low `opacity`
+    // are descended instead so `markInk` can preserve `visibility: visible` children (ADR 0022).
+    state.diagnostics.add('dropped-tag')
+    return null
+  }
+
+  // Stitch guard runs before Hints and Walker so nested `<Skeleton>` boundaries
+  // cannot leak inline into the parent plate (ADR 0006, ADR 0018).
+  if (!isCaptureRoot) {
+    const refName = el.getAttribute(BOUNDARY_ATTR) ?? el.getAttribute(ROOT_ATTR)
+    if (refName) {
+      return {
+        id: state.nextId++,
+        el: null,
+        kind: 'stitch',
+        kids: [],
+        depth,
+        decls: { fallback: [] },
+        style: EMPTY_STYLE,
+        ref: refName,
+      }
+    }
+  }
+
+  return hintWalk(el, cs, state, depth)
+}
+
+function hintWalk(
+  el: Element,
+  cs: CSSStyleDeclaration,
+  state: WalkState,
+  depth: number,
+): IRNode | null {
+  if (el.hasAttribute(XR_IGNORE_ATTR)) return ignoreElement(state)
+  // Descend normally on `data-xr-bone-kind` and tag `markKind` so `markInk` collapses
+  // the measured subtree uniformly with Walker bones (ADR 0018, ADR 0022).
+  const kindAttr = el.getAttribute(XR_BONE_KIND_ATTR)
+  if (kindAttr !== null) {
+    const kind = asLeafKind(kindAttr.trim())
+    if (kind !== null) return defaultClassify(el, cs, state, depth, kind)
+    state.diagnostics.add('dropped-tag')
+  }
+  return defaultClassify(el, cs, state, depth)
+}
+
+function ignoreElement(state: WalkState): null {
+  state.diagnostics.add('dropped-tag')
+  return null
+}
+
+// Gate `scroll*`/`client*` reads on non-visible overflow to avoid forcing layout on every node.
+function snapshotClipInputs(el: Element, cs: CSSStyleDeclaration, node: IRNode): void {
+  if (cs.overflowY !== 'visible') {
+    node.scrollHeight = el.scrollHeight
+    node.clientHeight = el.clientHeight
+  }
+  if (cs.overflowX !== 'visible') {
+    node.scrollWidth = el.scrollWidth
+    node.clientWidth = el.clientWidth
+  }
+}
+
+function inferLeafKind(el: Element): LeafKind {
+  return MEDIA_TAGS.has(el.tagName.toUpperCase()) ? 'media' : 'box'
+}
+
+function defaultClassify(
+  el: Element,
+  cs: CSSStyleDeclaration,
+  state: WalkState,
+  depth: number,
+  markKind?: LeafKind,
+): IRNode | null {
+  const tag = el.tagName.toUpperCase()
+  const rect = el.getBoundingClientRect()
+  const resolved = resolvePaintAndSalience(el, cs, rect, state)
+  const node: IRNode = {
+    id: state.nextId++,
+    el,
+    kind: 'container',
+    kids: [],
+    depth,
+    decls: { fallback: [] },
+    style: snapshotStyle(cs),
+    box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    paint: resolved.paint,
+    salience: resolved.salience,
+  }
+  state.nodes.push(node)
+  const fallback = node.decls.fallback
+  if (markKind !== undefined) node.markKind = markKind
+  snapshotClipInputs(el, cs, node)
+
+  if (MEDIA_TAGS.has(tag)) {
+    node.isMedia = true
+    node.kind = 'media'
+    if (isInlineish(cs.display)) {
+      fallback.push('display: inline-block', 'vertical-align: middle')
+    }
+    // Replaced elements with degenerate boxes (such as overflow-painting chart SVGs)
+    // fall back to their sole parent's content box as the honest paint area.
+    let { width, height } = rect
+    const parent = el.parentElement
+    if ((width < 8 || height < 8) && parent && parent.childElementCount === 1) {
+      const pcs = state.styles.get(parent)
+      const prect = parent.getBoundingClientRect()
+      const pw = prect.width - pad(pcs.paddingLeft) - pad(pcs.paddingRight)
+      const ph = prect.height - pad(pcs.paddingTop) - pad(pcs.paddingBottom)
+      if (pw * ph > width * height) {
+        width = pw
+        height = ph
+      }
+    }
+    node.decls.size = ['box-sizing: border-box', `width: ${px(width)}`, `height: ${px(height)}`]
+    return node
+  }
+
+  const kids: IRNode[] = []
+  // Coalesce adjacent text, pure-inline wrappers, and glyph-sized icons into one Run
+  // within normal flow; flex/grid/table parents blockify each child instead (ADR 0021).
+  const flowParent = establishesInlineFlow(cs.display)
+  const lineHeight = pxValue(cs.lineHeight) ?? (pxValue(cs.fontSize) ?? 0) * 1.2
+  let textRun: Text[] = []
+  let foldedMedia: Element[] = []
+  let hasTextBar = false
+  const flushTextRun = () => {
+    if (textRun.length === 0) {
+      foldedMedia = []
+      return
+    }
+    const kid = textBar(textRun, foldedMedia, state, depth + 1)
+    if (kid) {
+      kids.push(kid)
+      hasTextBar = true
+    }
+    textRun = []
+    foldedMedia = []
+  }
+  const childNodes = Array.from(el.childNodes)
+  for (let i = 0; i < childNodes.length; i++) {
+    const child = childNodes[i]
+    if (!child) continue
+    if (isElementNode(child)) {
+      if (flowParent && isInlineTextElement(child, state.styles.get(child), state.styles)) {
+        collectInlineText(child, textRun)
+        continue
+      }
+      if (flowParent && MEDIA_TAGS.has(child.tagName.toUpperCase())) {
+        const adj =
+          textRun.length > 0 ? runTextRect(textRun) : nextTextRect(childNodes, i, state.styles)
+        if (foldsAsGlyph(state.styles.get(child), child.getBoundingClientRect(), adj, lineHeight)) {
+          foldedMedia.push(child)
+          continue
+        }
+      }
+      flushTextRun()
+      const kid = walk(child, state, depth + 1)
+      if (kid) {
+        kids.push(kid)
+      }
+    } else if (isTextNode(child)) {
+      textRun.push(child)
+    }
+  }
+  flushTextRun()
+
+  if (kids.length > 0) {
+    node.kids = kids
+    // Spell out UA-default displays (table parts, list items, inline spans) because
+    // bones render as `<div>`s and author CSS rarely restates UA defaults.
+    const branchDisplay = normalizeDisplay(cs.display)
+    if (branchDisplay && branchDisplay !== 'block') {
+      fallback.push(`display: ${branchDisplay}`)
+    }
+    // Pin resolved px line-height on text-bearing rows so smaller captions do not
+    // inherit a taller line box from the root context rule.
+    if (hasTextBar) {
+      const lh = pxValue(cs.lineHeight)
+      if (lh !== null) fallback.push(`line-height: ${px(lh)}`)
+    }
+    return node
+  }
+
+  const painted = hasVisibleBackground(cs, state.win)
+  if (isInlineish(cs.display)) {
+    // Plain inline boxes ignore width and height.
+    fallback.push('display: inline-block')
+  } else {
+    const disp = normalizeDisplay(cs.display)
+    if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
+  }
+  if (painted) {
+    node.kind = 'box'
+    node.decls.size = [
+      'box-sizing: border-box',
+      `width: ${px(rect.width)}`,
+      `height: ${px(rect.height)}`,
+    ]
+  } else {
+    // Unpainted empty elements act as spacers whose min-size author CSS may override.
+    fallback.push(
+      'box-sizing: border-box',
+      `min-width: ${px(rect.width)}`,
+      `min-height: ${px(rect.height)}`,
+    )
+  }
+  return node
+}

@@ -1,0 +1,757 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { stringify as devalueStringify } from 'devalue'
+import type { Plugin } from 'vite'
+import {
+  BASE_CSS,
+  emptyPlate,
+  type GatedPlate,
+  type Span,
+  type StoredPlate,
+  VIRTUAL_PREFIX,
+} from './plate.ts'
+import { collectRefs, serializePlate } from './chunk.ts'
+import {
+  type CaptureDiagnostic,
+  diagnosticsHeader,
+  formatDiagnostic,
+  makeDiagnostic,
+} from './diagnostics.ts'
+import { renderEnvFile, renderPlateSourceModule } from './plate-source.ts'
+import { isValidPlateName } from './name.ts'
+import { parseStoredPlate } from './validate.ts'
+
+export type { Plate, PlateNode, PlateRule, LeafKind, StoredPlate, ViewCapture } from './plate.ts'
+export { collectRefs } from './chunk.ts'
+export { isValidPlateName } from './name.ts'
+
+/** Options for `xrayVitePlugin()`. */
+export interface XrayOptions {
+  /**
+   * Directory for plate modules (`<name>.ts`, ADR 0034) relative to the Vite root. Default:
+   * `src/plates` (ADR 0032), matching standard `include: ["src"]` tsconfigs.
+   */
+  platesDir?: string
+  /** Mount the dev HUD deck and plate list. Default: `false`. */
+  hud?: boolean
+  /** Engage recording automatically on page boot in dev. Default: `false`. */
+  capture?: boolean
+  /** Settle delay in milliseconds before capturing a ready Skeleton. Default: `200`. */
+  delay?: number
+  /** Upper bound in milliseconds on waiting for a busy subtree to settle. Default: `5000`. */
+  settleCap?: number
+  /**
+   * Collect-stage size limits (ADR 0022). Oversized captures are refused rather than truncated.
+   * Defaults: `maxNodes: 4096`, `maxBreadth: 512`, `maxDepth: 32`.
+   */
+  collect?: {
+    maxNodes?: number
+    maxBreadth?: number
+    maxDepth?: number
+  }
+  /** Dev-only Fixture Record and Replay boot defaults (ADR 0015, ADR 0034). */
+  fixtures?: {
+    /**
+     * When to record live `data`: `'manual'` (HUD button only), `'first-ready'`, or `'always'`.
+     * Default: `'manual'`.
+     */
+    record?: 'manual' | 'first-ready' | 'always'
+    /**
+     * Replay policy: `false`, `'prefer'`, or `'missing-only'` (only when live `data` is nullish).
+     * Default: `false`.
+     */
+    replay?: false | 'prefer' | 'missing-only'
+  }
+  /**
+   * Skip writing `src/plates/xray-env.gen.d.ts` (ADR 0032). Existing committed env files remain
+   * active until deleted. Default: `false`.
+   */
+  noTypes?: boolean
+}
+
+const RESOLVED_PREFIX = `\0${VIRTUAL_PREFIX}`
+const BOOT_ID = 'virtual:xray/client'
+const RESOLVED_BOOT_ID = `\0${BOOT_ID}`
+// Dev-only virtual module importing every recorded `fixture` export as live values (ADR 0033).
+const FIXTURES_ID = 'virtual:xray/fixtures'
+const RESOLVED_FIXTURES_ID = `\0${FIXTURES_ID}`
+const ENDPOINT = '/__xray'
+
+// Leave virtual CSS ids un-`\0`-prefixed so Vite's internal CSS plugins match on `.css`.
+const BASE_CSS_ID = 'virtual:xray/base.css'
+const plateCssId = (name: string): string => `${VIRTUAL_PREFIX}${name}.css`
+
+/**
+ * Create the Vite plugins (`xray:data` and dev-only `xray:dev`) that resolve committed Plates and
+ * drive dev-time Capture, Fixtures, and Hot-swap.
+ */
+export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
+  const platesDir = options.platesDir ?? 'src/plates'
+  const capture = options.capture ?? false
+  const delay = options.delay ?? 200
+  const settleCap = options.settleCap ?? 5_000
+  const collect = options.collect
+  const hud = options.hud ?? false
+  const recordMode = options.fixtures?.record ?? 'manual'
+  const replayMode = options.fixtures?.replay ?? false
+  const fixtureTypes = !options.noTypes
+  let root = process.cwd()
+
+  const dir = () => resolve(root, platesDir)
+
+  const platePath = (name: string) => resolve(root, platesDir, `${name}.ts`)
+  const envPath = () => resolve(root, platesDir, 'xray-env.gen.d.ts')
+
+  const data: Plugin = {
+    name: 'xray:data',
+    configResolved(config) {
+      root = config.root
+    },
+    resolveId(id) {
+      // Keep virtual CSS ids unprefixed so Vite routes them through its CSS pipeline.
+      if (id === BASE_CSS_ID) return id
+      if (id.startsWith(VIRTUAL_PREFIX) && id.endsWith('.css')) return id
+      if (id.startsWith(VIRTUAL_PREFIX)) return `\0${id}`
+      return undefined
+    },
+    async load(id) {
+      if (id === BASE_CSS_ID) return BASE_CSS
+      if (id.startsWith(VIRTUAL_PREFIX) && id.endsWith('.css')) {
+        const name = id.slice(VIRTUAL_PREFIX.length, -'.css'.length)
+        if (!isValidPlateName(name)) return ''
+        // Skip addWatchFile to prevent capture writes from reloading the module in a loop.
+        const { plate } = await importPlateSource(platePath(name))
+        return plate?.css ?? ''
+      }
+      if (!id.startsWith(RESOLVED_PREFIX)) return undefined
+      const name = id.slice(RESOLVED_PREFIX.length)
+      if (!isValidPlateName(name)) return renderPlateModule(emptyPlate(name))
+      // Skip addWatchFile so capture writes do not remount boundaries; updates flow over `xray:plate`.
+      const { plate } = await importPlateSource(platePath(name))
+      return renderPlateModule(plate ?? emptyPlate(name), name)
+    },
+  }
+
+  const dev: Plugin = {
+    name: 'xray:dev',
+    apply: 'serve',
+    // Swap the production adapter for the dev adapter in serve only (ADR 0008).
+    config() {
+      return {
+        resolve: {
+          alias: [{ find: /^@hueest\/xray\/react$/, replacement: '@hueest/xray/react/dev' }],
+        },
+      }
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler() {
+        // Boot the dev client whenever capture, HUD, Replay, or auto-record is active.
+        if (!capture && !hud && replayMode === false && recordMode === 'manual') {
+          return undefined
+        }
+        // Prepend to <head> so the hook and matchMedia interception run before first render.
+        return [
+          {
+            tag: 'script',
+            attrs: { type: 'module', src: `/@id/${BOOT_ID}` },
+            injectTo: 'head-prepend',
+          },
+        ]
+      },
+    },
+    resolveId(id) {
+      if (id === BOOT_ID) return RESOLVED_BOOT_ID
+      if (id === FIXTURES_ID) return RESOLVED_FIXTURES_ID
+      return undefined
+    },
+    load(id) {
+      if (id === RESOLVED_FIXTURES_ID) return fixturesModule(resolve(root, platesDir), platesDir)
+      if (id !== RESOLVED_BOOT_ID) return undefined
+      return bootstrapCode(delay, settleCap, collect, hud, capture, recordMode, replayMode)
+    },
+    configureServer(server) {
+      const regenEnv = fixtureTypes
+        ? () => regenerateEnvFile(dir(), envPath())
+        : () => Promise.resolve()
+      void regenEnv()
+      server.watcher.add(dir())
+      const onPlateModule = (file: string, removed: boolean) => {
+        if (!file.startsWith(dir()) || !file.endsWith('.ts') || file.endsWith('.d.ts')) return
+        const name = relative(dir(), file).slice(0, -'.ts'.length)
+        if (!isValidPlateName(name)) return
+        // Bump revision to defeat same-millisecond mtime collisions in Node's ESM cache.
+        bumpFileRev(file)
+        const fixturesMod = server.moduleGraph?.getModuleById(RESOLVED_FIXTURES_ID)
+        if (fixturesMod) {
+          server.moduleGraph?.invalidateModule(fixturesMod)
+          // Reload the self-accepting fixtures module so newly added or removed Fixtures update open tabs.
+          void server.reloadModule?.(fixturesMod)
+        }
+        void invalidatePlateModules(server, name)
+        void regenEnv()
+        if (removed) {
+          // Clear live store and Coverage when a plate module is deleted.
+          announcePlate(server.ws, name, null)
+          return
+        }
+        void importPlateSource(file).then(({ plate }) => {
+          if (plate) announcePlate(server.ws, name, plate)
+        })
+      }
+      server.watcher.on('add', (file: string) => onPlateModule(file, false))
+      server.watcher.on('change', (file: string) => onPlateModule(file, false))
+      server.watcher.on('unlink', (file: string) => onPlateModule(file, true))
+      server.middlewares.use(ENDPOINT, (req, res) => {
+        if (req.method === 'GET' && req.url === '/coverage') {
+          void readCoverage(dir()).then((coverage) => {
+            res.setHeader('content-type', 'application/json')
+            res.end(JSON.stringify(coverage))
+          })
+          return
+        }
+        // Block cross-origin browser writes to the working tree; non-browser tools have no Origin.
+        if (req.method === 'POST' && !isSameOriginWrite(req)) {
+          res.statusCode = 403
+          res.end('forbidden')
+          console.warn('[xray] rejected a cross-origin POST to /__xray (origin/host mismatch).')
+          return
+        }
+        if (req.url === '/fixture') {
+          void handleFixturePost(req, res, platePath)
+          return
+        }
+        void handleCapturePost(req, res, server, platePath)
+      })
+    },
+  }
+
+  return [data, dev]
+}
+
+// Install client before HUD so the HUD finds the initialized stores.
+function bootstrapCode(
+  delay: number,
+  settleCap: number,
+  collect: XrayOptions['collect'],
+  hud: boolean,
+  capture: boolean,
+  recordMode: 'manual' | 'first-ready' | 'always',
+  replayMode: false | 'prefer' | 'missing-only',
+): string {
+  return [
+    `import { installXrayClient } from '@hueest/xray/internal/client'`,
+    ...(hud ? [`import { installXrayHud } from '@hueest/xray/internal/hud'`] : []),
+    'installXrayClient({',
+    `  delay: ${delay},`,
+    `  settleCap: ${settleCap},`,
+    `  collect: ${JSON.stringify(collect ?? {})},`,
+    `  capture: ${capture},`,
+    `  record: ${JSON.stringify(recordMode)},`,
+    `  replay: ${JSON.stringify(replayMode)},`,
+    // Surface server refusal reasons in the rejection so the HUD can display them (ADR 0033).
+    '  recordFixtureSink(payload) {',
+    `    return fetch('${ENDPOINT}/fixture', {`,
+    "      method: 'POST',",
+    "      headers: { 'content-type': 'application/json' },",
+    '      body: JSON.stringify(payload),',
+    '    }).then((response) => {',
+    '      if (response.ok) return',
+    '      return response.text().then((body) => {',
+    "        throw new Error('xray fixture POST failed: ' + response.status + (body ? ' — ' + body : ''))",
+    '      })',
+    '    })',
+    '  },',
+    // Return the promise and reject on non-2xx so Sweeps await server confirmation (ADR 0022).
+    '  sink(payload) {',
+    `    return fetch('${ENDPOINT}', {`,
+    "      method: 'POST',",
+    "      headers: { 'content-type': 'application/json' },",
+    '      body: JSON.stringify(payload),',
+    '    }).then((response) => {',
+    "      if (!response.ok) throw new Error('xray sink POST failed: ' + response.status)",
+    '    })',
+    '  },',
+    // Leave rejections unhandled here so Sweep failures surface instead of using stale Coverage.
+    '  refreshCoverage() {',
+    `    return fetch('${ENDPOINT}/coverage')`,
+    '      .then((response) => response.json())',
+    '      .then((coverage) => {',
+    '        for (const [name, c] of Object.entries(coverage)) globalThis.__XRAY__?.coverage?.set(name, c)',
+    '      })',
+    '  },',
+    '})',
+    ...(hud ? ['installXrayHud()'] : []),
+    `void fetch('${ENDPOINT}/coverage')`,
+    '  .then((response) => response.json())',
+    '  .then((coverage) => {',
+    '    for (const [name, c] of Object.entries(coverage)) globalThis.__XRAY__?.coverage?.set(name, c)',
+    '  })',
+    '  .catch(() => {})',
+    // Dynamic import runs after `installXrayClient` so the fixture store exists before seeding (ADR 0033).
+    "void import('virtual:xray/fixtures').catch(() => {})",
+    'if (import.meta.hot) {',
+    "  import.meta.hot.on('xray:plate', (data) => {",
+    '    globalThis.__XRAY__?.updatePlate?.(data.name, data.plate)',
+    '    globalThis.__XRAY__?.coverage?.set(data.name, { breakpoints: data.breakpoints, spans: data.spans })',
+    '  })',
+    '}',
+    '',
+  ].join('\n')
+}
+
+interface CaptureRequest {
+  method?: string
+  headers?: Record<string, string | string[] | undefined>
+  on(event: 'data' | 'end', listener: (chunk?: Buffer | string) => void): unknown
+  destroy?: () => void
+}
+
+interface CaptureResponse {
+  statusCode: number
+  end(chunk?: string): unknown
+}
+
+interface PlateBroadcaster {
+  send(payload: unknown): void
+}
+
+interface ServerLogger {
+  warn(message: string): void
+}
+
+interface CaptureServer {
+  ws: PlateBroadcaster
+  config?: { logger?: ServerLogger }
+  moduleGraph?: { getModuleById(id: string): unknown; invalidateModule(mod: unknown): void }
+  reloadModule?(mod: unknown): Promise<void>
+}
+
+// Invalidate the JS tree module (cache-only, no live reload to avoid capture loops) and live-reload
+// the CSS module over CSS HMR so fresh class names and styles stay in lockstep across reloads.
+async function invalidatePlateModules(server: CaptureServer, name: string): Promise<void> {
+  const jsMod = server.moduleGraph?.getModuleById(RESOLVED_PREFIX + name)
+  if (jsMod) server.moduleGraph?.invalidateModule(jsMod)
+  const cssMod = server.moduleGraph?.getModuleById(plateCssId(name))
+  if (cssMod) await server.reloadModule?.(cssMod)
+}
+
+function reportServerDiagnostics(
+  server: CaptureServer,
+  name: string,
+  diagnostics: readonly CaptureDiagnostic[] | undefined,
+): void {
+  if (!diagnostics || diagnostics.length === 0) return
+  const text = [diagnosticsHeader(name), ...diagnostics.map((d) => formatDiagnostic(d))].join('\n')
+  const logger = server.config?.logger
+  if (logger) logger.warn(text)
+  else console.warn(text)
+}
+
+// Plates past this size almost always mean `<Skeleton>` sits too high in the tree.
+const MAX_PLATE_BYTES = 2_000_000
+// Envelope headroom above `MAX_PLATE_BYTES`, enforced while streaming against lying headers.
+const MAX_BODY_BYTES = 4_000_000
+
+function isJsonContentType(value: string | string[] | undefined): boolean {
+  const header = Array.isArray(value) ? value[0] : value
+  if (typeof header !== 'string') return false
+  return /^application\/json\b/i.test(header.trim())
+}
+
+// Block cross-origin browser POSTs; allow non-browser requests that omit `Origin`.
+function isSameOriginWrite(req: CaptureRequest): boolean {
+  const origin = Array.isArray(req.headers?.origin) ? req.headers.origin[0] : req.headers?.origin
+  if (origin === undefined || origin === 'null') return origin === undefined
+  const host = Array.isArray(req.headers?.host) ? req.headers.host[0] : req.headers?.host
+  try {
+    return new URL(origin).host === host
+  } catch {
+    return false
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+// Partition a plate's sorted breakpoints into complete coverage spans as a fallback for legacy plates.
+function spansFromBreakpoints(breakpoints: readonly number[]): Span[] {
+  const sorted = [...breakpoints].toSorted((a, b) => a - b)
+  if (sorted.length === 0) return [{}]
+  const spans: Span[] = [{ max: sorted[0] }]
+  for (let i = 0; i < sorted.length - 1; i++) spans.push({ min: sorted[i], max: sorted[i + 1] })
+  spans.push({ min: sorted.at(-1) })
+  return spans
+}
+
+// Broadcast tree-only Plate chunks and Coverage over WS; CSS updates travel via CSS HMR (ADR 0026).
+function announcePlate(ws: PlateBroadcaster, name: string, stored: StoredPlate | null): void {
+  const breakpoints = stored?.breakpoints ?? []
+  const merged = stored
+    ? { v: stored.v, name, tree: stored.tree, css: stored.css }
+    : emptyPlate(name)
+  ws.send({
+    type: 'custom',
+    event: 'xray:plate',
+    data: {
+      name,
+      plate: serializePlate(merged),
+      breakpoints,
+      // Emit empty spans on deletion instead of the open all-widths fallback.
+      spans: stored ? spansFromBreakpoints(breakpoints) : [],
+    },
+  })
+}
+
+/**
+ * Read per-plate breakpoints and captured spans from committed plate modules on disk (ADR 0029).
+ *
+ * @internal
+ */
+export async function readCoverage(
+  dir: string,
+): Promise<Record<string, { breakpoints: number[]; spans: Span[] }>> {
+  const out: Record<string, { breakpoints: number[]; spans: Span[] }> = {}
+  for (const [name, { plate }] of await importPlateSources(dir)) {
+    if (!plate) continue
+    const breakpoints = plate.breakpoints ?? []
+    out[name] = { breakpoints, spans: plate.spans ?? spansFromBreakpoints(breakpoints) }
+  }
+  return out
+}
+
+async function importPlateSources(
+  dir: string,
+): Promise<[string, Awaited<ReturnType<typeof importPlateSource>>][]> {
+  const names = plateModuleNames(dir)
+  const sources = await Promise.all(
+    names.map((name) => importPlateSource(resolve(dir, `${name}.ts`))),
+  )
+  return names.map((name, i) => [name, sources[i]!])
+}
+
+async function fixtureBearingNames(dir: string): Promise<string[]> {
+  const entries = await importPlateSources(dir)
+  return entries.filter(([, source]) => source.hasFixture).map(([name]) => name)
+}
+
+// `isValidPlateName` rejects dotted stems, filtering out sidecars like `xray-env.gen.d.ts`.
+function plateModuleNames(dir: string): string[] {
+  let entries: string[]
+  try {
+    entries = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+  } catch {
+    return []
+  }
+  const names: string[] = []
+  for (const entry of entries) {
+    const rel = entry.replaceAll('\\', '/')
+    if (!rel.endsWith('.ts') || rel.endsWith('.d.ts')) continue
+    const name = rel.slice(0, -'.ts'.length)
+    if (isValidPlateName(name)) names.push(name)
+  }
+  return names.toSorted()
+}
+
+// Generate `virtual:xray/fixtures` to seed live Fixture values through Vite's module graph (ADR 0033).
+async function fixturesModule(dir: string, platesDir: string): Promise<string> {
+  const names = await fixtureBearingNames(dir)
+  const imports = names.map(
+    (name, i) => `import { fixture as f${i} } from ${JSON.stringify(`/${platesDir}/${name}.ts`)}`,
+  )
+  const entries = names.map((name, i) => `  ${JSON.stringify(name)}: f${i},`)
+  return [
+    ...imports,
+    'const values = {',
+    ...entries,
+    '}',
+    'globalThis.__XRAY__?.fixtures?.seed?.(values, true)',
+    'if (import.meta.hot) import.meta.hot.accept()',
+    '',
+  ].join('\n')
+}
+
+// Skip writing when unchanged so watcher callbacks do not churn disk mtime.
+async function regenerateEnvFile(dir: string, file: string): Promise<void> {
+  const text = renderEnvFile(await fixtureBearingNames(dir))
+  if (existsSync(file) && readFileSync(file, 'utf8') === text) return
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, text)
+}
+
+// Validate method, content-type, and byte budget before and during streaming; messages stay generic (ADR 0023).
+function readJsonPost(req: CaptureRequest, res: CaptureResponse): Promise<string | null> {
+  if (req.method !== 'POST') {
+    res.statusCode = 405
+    res.end()
+    return Promise.resolve(null)
+  }
+  if (!isJsonContentType(req.headers?.['content-type'])) {
+    res.statusCode = 415
+    res.end('unsupported media type')
+    return Promise.resolve(null)
+  }
+  const declared = Number(
+    Array.isArray(req.headers?.['content-length'])
+      ? req.headers['content-length'][0]
+      : req.headers?.['content-length'],
+  )
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    res.statusCode = 413
+    res.end('payload too large')
+    return Promise.resolve(null)
+  }
+  return new Promise((resolvePromise) => {
+    let body = ''
+    let bytes = 0
+    let aborted = false
+    req.on('data', (chunk) => {
+      if (aborted) return
+      const text = typeof chunk === 'string' ? chunk : (chunk?.toString() ?? '')
+      // Count UTF-8 bytes rather than characters and abort immediately once over budget.
+      bytes += Buffer.byteLength(text)
+      if (bytes > MAX_BODY_BYTES) {
+        aborted = true
+        res.statusCode = 413
+        res.end('payload too large')
+        req.destroy?.()
+        resolvePromise(null)
+        return
+      }
+      body += text
+    })
+    req.on('end', () => {
+      if (!aborted) resolvePromise(body)
+    })
+  })
+}
+
+// Serialize concurrent Capture and Record read-modify-write upserts per file (ADR 0034).
+const writeLocks = new Map<string, Promise<void>>()
+const fileRevs = new Map<string, number>()
+
+function bumpFileRev(file: string): void {
+  fileRevs.set(file, (fileRevs.get(file) ?? 0) + 1)
+}
+
+function withFileLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
+  const prev = writeLocks.get(file) ?? Promise.resolve()
+  const run = prev.then(fn)
+  writeLocks.set(
+    file,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  )
+  return run
+}
+
+/**
+ * Upsert a recorded Fixture into its committed plate module without reviving page values (ADR
+ * 0034).
+ *
+ * @internal
+ */
+export async function handleFixturePost(
+  req: CaptureRequest,
+  res: CaptureResponse,
+  platePath: (name: string) => string,
+): Promise<void> {
+  const body = await readJsonPost(req, res)
+  if (body === null) return
+  try {
+    const raw: unknown = JSON.parse(body)
+    if (
+      !isRecord(raw) ||
+      typeof raw.name !== 'string' ||
+      !isValidPlateName(raw.name) ||
+      typeof raw.data !== 'string'
+    ) {
+      res.statusCode = 400
+      res.end('invalid fixture payload')
+      return
+    }
+    // Bind narrowed fields before entering the async lock closure.
+    const name = raw.name
+    const file = platePath(name)
+    const fixturePayload = JSON.parse(raw.data) as unknown
+    await withFileLock(file, async () => {
+      const { plate } = await importPlateSource(file)
+      const moduleText = renderPlateSourceModule({ plate, fixturePayload })
+      // Skip unchanged writes so mtime and file watchers stay quiet.
+      if (existsSync(file) && readFileSync(file, 'utf8') === moduleText) {
+        res.statusCode = 204
+        res.end()
+        return
+      }
+      const moduleBytes = Buffer.byteLength(moduleText)
+      if (moduleBytes > MAX_PLATE_BYTES) {
+        // Shared references inline as duplicates (ADR 0033), so enforce the rendered size cap too.
+        console.warn(
+          `[xray] not writing the "${name}" Fixture: ${Math.round(moduleBytes / 1000)}KB exceeds the cap.`,
+        )
+        res.statusCode = 413
+        res.end('fixture too large')
+        return
+      }
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, moduleText)
+      bumpFileRev(file)
+      res.statusCode = 204
+      res.end()
+    })
+  } catch (error) {
+    // Surface renderer refusal reasons (e.g. unsupported value types) to the HUD.
+    res.statusCode = 400
+    const reason = error instanceof Error ? error.message : 'invalid fixture payload'
+    res.end(`invalid fixture payload: ${reason}`)
+  }
+}
+
+/**
+ * Validate a posted `StoredPlate` envelope, upsert it into the plate module while preserving any
+ * recorded Fixture, and Hot-swap the open page (ADR 0022, ADR 0034).
+ *
+ * @internal
+ */
+export async function handleCapturePost(
+  req: CaptureRequest,
+  res: CaptureResponse,
+  server: CaptureServer,
+  platePath: (name: string) => string,
+): Promise<void> {
+  const body = await readJsonPost(req, res)
+  if (body === null) return
+  try {
+    const raw: unknown = JSON.parse(body)
+    const envelope = isRecord(raw) ? raw : undefined
+    const stored = parseStoredPlate(envelope?.plate)
+    if (!stored) {
+      res.statusCode = 400
+      res.end('invalid capture payload')
+      return
+    }
+    reportServerDiagnostics(server, stored.name, validEnvelopeDiagnostics(envelope?.diagnostics))
+    const file = platePath(stored.name)
+    await withFileLock(file, async () => {
+      const existing = await importPlateSource(file)
+      if (existing.invalid) {
+        reportServerDiagnostics(server, stored.name, [
+          makeDiagnostic('invalid-plate-file', { detail: `${stored.name}.ts` }),
+        ])
+      }
+      // Re-serialize any existing Fixture so Capture never silently drops it (ADR 0034).
+      const fixturePayload = existing.hasFixture
+        ? (JSON.parse(devalueStringify(existing.fixture)) as unknown)
+        : undefined
+      const serialized = renderPlateSourceModule({ plate: stored, fixturePayload })
+      if (existsSync(file) && readFileSync(file, 'utf8') === serialized) {
+        res.statusCode = 204
+        res.end()
+        return
+      }
+      const serializedBytes = Buffer.byteLength(serialized)
+      if (serializedBytes > MAX_PLATE_BYTES) {
+        console.warn(
+          `[xray] not writing "${stored.name}": ${Math.round(serializedBytes / 1000)}KB exceeds the cap.`,
+          'The <Skeleton> likely sits too high in the tree.',
+        )
+        res.statusCode = 413
+        res.end('plate too large')
+        return
+      }
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, serialized)
+      bumpFileRev(file)
+      announcePlate(server.ws, stored.name, stored)
+      // Fire-and-forget invalidation; do not block the POST response on dev HMR.
+      void invalidatePlateModules(server, stored.name)
+      res.statusCode = 204
+      res.end()
+    })
+  } catch {
+    // Keep error responses generic so parser details and posted content never echo back.
+    res.statusCode = 400
+    res.end('invalid capture payload')
+  }
+}
+
+// Filter transient envelope diagnostics without failing the post on malformed entries.
+function validEnvelopeDiagnostics(value: unknown): CaptureDiagnostic[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const out: CaptureDiagnostic[] = []
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.code !== 'string' || typeof item.message !== 'string') {
+      continue
+    }
+    out.push({
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- formatted by code; an unknown code prints verbatim
+      code: item.code as CaptureDiagnostic['code'],
+      message: item.message,
+      ...(typeof item.count === 'number' ? { count: item.count } : {}),
+      ...(typeof item.detail === 'string' ? { detail: item.detail } : {}),
+    })
+  }
+  return out.length > 0 ? out : undefined
+}
+
+// Load a committed plate module via Node's native loader with mtime+rev cache busting (ADR 0034).
+// Distinguishes missing files from present-but-invalid ones.
+async function importPlateSource(file: string): Promise<{
+  plate: StoredPlate | null
+  fixture: unknown
+  hasFixture: boolean
+  invalid: boolean
+}> {
+  let mtime: number
+  try {
+    mtime = statSync(file).mtimeMs
+  } catch {
+    return { plate: null, fixture: undefined, hasFixture: false, invalid: false }
+  }
+  // Include a monotonic revision to defeat same-millisecond mtime collisions in Node's ESM cache.
+  const key = `${mtime}-${fileRevs.get(file) ?? 0}`
+  let ns: Record<string, unknown>
+  try {
+    // @vite-ignore keeps bundlers and vitest from rewriting this runtime file URL.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a dynamic import's namespace; every member is validated below
+    ns = (await import(/* @vite-ignore */ `${pathToFileURL(file).href}?t=${key}`)) as Record<
+      string,
+      unknown
+    >
+  } catch {
+    return { plate: null, fixture: undefined, hasFixture: false, invalid: true }
+  }
+  const plate = ns.plate == null ? null : parseStoredPlate(ns.plate)
+  return {
+    plate,
+    fixture: ns.fixture,
+    hasFixture: 'fixture' in ns,
+    invalid: ns.plate != null && !plate,
+  }
+}
+
+/**
+ * Render the virtual module source for a Plate: side-effect CSS imports for `virtual:xray/base.css`
+ * and `virtual:xray/plates/<name>.css`, static Stitch imports wired into `refs`, the tree-only
+ * default export, and a tree-shakeable named `css` export (ADR 0006, ADR 0026).
+ *
+ * @internal
+ */
+export function renderPlateModule(merged: GatedPlate, name: string = merged.name): string {
+  const refs = collectRefs(merged.tree).filter((ref) => ref !== name && isValidPlateName(ref))
+  const json = JSON.stringify(serializePlate({ ...merged, name }))
+  // Emit base.css before the plate's css via JS imports so Vite dedupes base.css once per app
+  // while preserving source order.
+  const cssImports = `import ${JSON.stringify(BASE_CSS_ID)}\nimport ${JSON.stringify(plateCssId(name))}`
+  const cssExport = `export const css = ${JSON.stringify(merged.css)}`
+  if (refs.length === 0) return `${cssImports}\nexport default ${json}\n${cssExport}`
+  const imports = refs
+    .map((ref, i) => `import __xr${i} from ${JSON.stringify(VIRTUAL_PREFIX + ref)}`)
+    .join('\n')
+  const map = refs.map((ref, i) => `${JSON.stringify(ref)}: __xr${i}`).join(', ')
+  return `${[cssImports, imports].join('\n')}\nexport default Object.assign(${json}, { refs: { ${map} } })\n${cssExport}`
+}

@@ -1,0 +1,69 @@
+---
+title: Capture customization
+description: Use Hints and capture Walkers to control what xray keeps, collapses, or drops.
+---
+
+Automatic capture handles most components out of the box. When an element such as a chart, decorative SVG, embedded widget, or avatar stack leaks unwanted internal DOM into a skeleton, customize the capture with **Hints** or a **Walker**. Both are capture-only: they shape the stored Plate without changing how Plates render.
+
+## Hints
+
+Hints are declarative DOM attributes placed directly on your elements:
+
+- `data-xr-ignore`: Drops the element and its entire subtree, reserving no layout space. Use it for decorative overlays that have no place in the skeleton.
+- `data-xr-bone-kind="text-line | text-block | media | box | hidden"`: Collapses the element's subtree into a single Bone of the specified kind.
+- `data-xr-bone-kind="hidden"`: Space-preserving complement to `data-xr-ignore`. Holds the element's measured box without painting a Bone, preventing layout shift when decorative elements occupy real space.
+
+```tsx
+{
+  /* Confetti is decorative and needs no reserved space */
+}
+;<CanvasConfetti data-xr-ignore />
+
+{
+  /* Capture the chart's internal DOM as one media Bone */
+}
+;<div data-xr-bone-kind="media">
+  <RevenueChart data={data} />
+</div>
+```
+
+Both attributes are inert in production.
+
+## The Walker
+
+For rules that static attributes cannot express, pass a **Walker** to `<Skeleton>` (or `captureElement`). The Walker inspects each element top-down and returns a capture decision:
+
+```tsx
+import { defineXrayCaptureWalker } from '@hueest/xray/core'
+
+const walker = defineXrayCaptureWalker({
+  element(ctx) {
+    // Collapse any chart library wrapper to a single media Bone.
+    if (ctx.el.matches('.recharts-wrapper')) return ctx.bone({ kind: 'media' })
+    return ctx.keep()
+  },
+})
+
+;<Skeleton plate={plate} loading={loading} captureWalker={walker}>
+  <Dashboard />
+</Skeleton>
+```
+
+The `element(ctx)` hook returns one of three decisions:
+
+- `ctx.ignore()`: Drops the element and its subtree (matching `data-xr-ignore`).
+- `ctx.bone({ kind })`: Collapses the subtree into one Bone. Omit `kind` to let the default classifier infer it.
+- `ctx.keep()`: Defers to the default classifier and continues into the subtree.
+
+`ctx.el` exposes the live element, including custom attributes, so a design system can honor its own `data-*` conventions inside a shared Walker. Because Walkers receive helper methods rather than raw Plate nodes, they remain compatible as the Plate format evolves.
+
+## Precedence
+
+Capture decisions evaluate in a fixed order:
+
+1. **Stitches always win.** Nested `<Skeleton>` components always become Stitch references. Neither a Hint nor a Walker can ignore, collapse, or enter them.
+2. **`data-xr-ignore` runs at Collect.** Ignored subtrees drop before measurement, so the Walker and later stages never see them. This also makes `data-xr-ignore` the right tool for expensive subtrees such as large canvases or charts.
+3. **The Walker outranks `data-xr-bone-kind`.** Returning `ctx.ignore()` or `ctx.bone()` overrides a `data-xr-bone-kind` attribute on the same element; `ctx.keep()` lets the attribute apply.
+4. **`data-xr-bone-kind` runs next**, followed by the default classifier.
+
+Use a Walker for shared design-system policies and `data-xr-bone-kind` for one-off element overrides.

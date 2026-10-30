@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "import"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "warn"
+  },
+  "options": {
+    "typeAware": true,
+    "typeCheck": true
+  },
+  "rules": {
+    "typescript/no-unnecessary-type-parameters": "warn",
+    "typescript/no-unsafe-type-assertion": "warn",
+    "eslint/no-irregular-whitespace": ["error", { "skipComments": true }],
+    "eslint/no-underscore-dangle": [
+      "error",
+      {
+        "allow": [
+          "__XRAY__",
+          "__xrayCapture",
+          "__xrayAudit",
+          "__xrayClient",
+          "__xrayAddCapture",
+          "__xrayMerge"
+        ]
+      }
+    ]
+  },
+  "ignorePatterns": ["dist"],
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
+      }
+    }
+  ]
+}

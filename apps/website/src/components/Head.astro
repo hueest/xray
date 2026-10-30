@@ -1,0 +1,19 @@
+---
+// Append Astro Fonts API <Font> tags after Starlight's default Head to define --xrw-font-* variables.
+import Default from '@astrojs/starlight/components/Head.astro'
+import { Font } from 'astro:assets'
+---
+
+<Default />
+<Font cssVariable="--xrw-font-display" preload />
+<Font cssVariable="--xrw-font-body" preload />
+<Font cssVariable="--xrw-font-mono" />
+
+<script is:inline>
+  console.log(
+    '%c xray %c\nThe bones are real: serialized from your live DOM, then rendered as the skeleton.\n%c→ https://github.com/hueest/xray',
+    'font:700 16px ui-monospace,monospace;background:#aeb9d6;color:#0b0e16;padding:2px 7px;border-radius:3px',
+    'color:#aeb9d6;font:13px ui-monospace,monospace;line-height:1.6',
+    'color:#7c8398;font:12px ui-monospace,monospace',
+  )
+</script>

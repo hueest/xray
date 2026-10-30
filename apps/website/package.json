@@ -1,0 +1,37 @@
+{
+  "name": "xray-website",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Landing and documentation site for @hueest/xray.",
+  "license": "MIT",
+  "author": "Stefan Maric",
+  "type": "module",
+  "scripts": {
+    "postinstall": "astro sync",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check",
+    "deploy": "astro build && wrangler deploy",
+    "format": "prettier \"src/**/*.astro\" --write",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "@hueest/xray": "workspace:*",
+    "astro": "7.4.14",
+    "sharp": "0.35.6",
+    "starlight-typedoc": "0.23.3",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "astro-mermaid": "2.2.2",
+    "mermaid": "12.4.1",
+    "prettier": "3.10.2",
+    "prettier-plugin-astro": "1.1.2",
+    "typescript": "6.0.3",
+    "wrangler": "4.172.1"
+  }
+}

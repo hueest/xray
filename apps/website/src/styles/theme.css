@@ -1,0 +1,514 @@
+/* Unlayered so custom overrides beat Starlight's @layer starlight.base defaults. */
+
+:root {
+  --xrw-space-2xs: 0.25rem;
+  --xrw-space-xs: 0.5rem;
+  --xrw-space-sm: 0.75rem;
+  --xrw-space-md: 1rem;
+  --xrw-space-lg: 1.5rem;
+  --xrw-block: clamp(1.75rem, 4vw, 2.75rem);
+  --xrw-section: clamp(3rem, 7vw, 5rem);
+
+  --xrw-text-xs: 0.75rem;
+  --xrw-text-sm: 0.875rem;
+  --xrw-text-base: 1rem;
+  --xrw-text-md: 1.125rem;
+  --xrw-text-lg: 1.25rem;
+  --xrw-text-xl: clamp(1.25rem, 1rem + 1vw, 1.6rem);
+  --xrw-text-2xl: clamp(1.5rem, 1.2rem + 1.4vw, 1.9rem);
+  --xrw-text-3xl: clamp(1.75rem, 1.2rem + 2vw, 2.6rem);
+  --xrw-display: clamp(1.5rem, 1rem + 2.4vw, 2.5rem);
+
+  --xrw-radius-sm: 3px;
+  --xrw-radius-md: 8px;
+  --xrw-radius-full: 999px;
+
+  --xrw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --xrw-dur-state: 160ms;
+
+  /* Minimum hit target for coarse pointers (WCAG 2.5.5). */
+  --xrw-touch-min: 44px;
+
+  --xrw-glow-text: 0 0 6px color-mix(in oklab, var(--xrw-accent), transparent 87%);
+  --xrw-glow-head:
+    0 0 3px color-mix(in oklab, var(--xrw-bone), transparent 50%),
+    0 0 18px color-mix(in oklab, var(--xrw-accent), transparent 60%);
+  --xrw-glow-hero:
+    0 0 5px color-mix(in oklab, var(--xrw-bone), transparent 12%),
+    0 0 24px color-mix(in oklab, var(--xrw-accent), transparent 36%),
+    0 0 64px color-mix(in oklab, var(--xrw-accent), transparent 52%);
+  --xrw-glow-box-out: 0 0 14px -3px color-mix(in oklab, var(--xrw-accent), transparent 66%);
+  --xrw-glow-box-in: inset 0 0 18px -6px color-mix(in oklab, var(--xrw-accent), transparent 68%);
+
+  --sl-font: var(--xrw-font-body);
+  --sl-font-mono: var(--xrw-font-mono);
+  --sl-line-height: 1.5;
+}
+
+:root,
+::backdrop {
+  color-scheme: dark;
+
+  /* Match accent and crimson lightness (0.62) so the light-mode invert keeps equal visual weight. */
+  --xrw-accent: oklch(0.62 0.11 246);
+  --xrw-crimson: oklch(0.62 0.17 25);
+  --xrw-bg: oklch(0.09 0.02 256);
+  --xrw-surface: oklch(0.13 0.02 254);
+  --xrw-surface-2: oklch(0.17 0.02 252);
+  /* Slight alpha on bright text lets film grain show through; muted tokens stay opaque for contrast. */
+  --xrw-ink: oklch(0.94 0.012 245 / 0.9);
+  --xrw-muted: oklch(0.69 0.02 251);
+  --xrw-line: oklch(0.28 0.02 253);
+  --xrw-bone: oklch(0.95 0.012 244 / 0.78);
+  --xrw-vignette: oklch(0.04 0.02 258 / 0.9);
+  --xrw-grain: 0.11;
+  --xrw-shell-bg: color-mix(in oklab, var(--xrw-bg), black 16%);
+  --xrw-shell-chrome: color-mix(in oklab, var(--xrw-bg), black 28%);
+  --xrw-shell-control: color-mix(in oklab, var(--xrw-bg), var(--xrw-surface) 32%);
+
+  --sl-color-white: oklch(0.96 0.01 244 / 0.78);
+  --sl-color-gray-1: oklch(0.91 0.014 246 / 0.9);
+  --sl-color-gray-2: oklch(0.8 0.018 248 / 0.9);
+  --sl-color-gray-3: oklch(0.69 0.02 251);
+  --sl-color-gray-4: oklch(0.5 0.02 252);
+  --sl-color-gray-5: oklch(0.33 0.02 253);
+  --sl-color-gray-6: oklch(0.16 0.02 255);
+  --sl-color-black: oklch(0.09 0.02 256);
+
+  --sl-color-accent-low: oklch(0.3 0.05 246);
+  --sl-color-accent: var(--xrw-accent);
+  --sl-color-accent-high: oklch(0.74 0.1 246);
+  --sl-color-text-invert: var(--xrw-bg);
+
+  --sl-color-bg-nav: var(--xrw-shell-chrome);
+  --sl-color-bg-sidebar: var(--xrw-shell-chrome);
+  --sl-color-bg-inline-code: var(--xrw-surface-2);
+  --sl-color-hairline: var(--xrw-line);
+  --sl-color-hairline-light: var(--xrw-line);
+}
+
+/* Invert on :root (body checkerboards); re-invert raster media so photos/videos render normally. */
+:root[data-theme='light'] {
+  filter: invert(1) hue-rotate(180deg);
+}
+:root[data-theme='light'] :is(img, video, [data-xr-keep]) {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* Keep fixed overlays free of blend modes and backdrop-filter to avoid full-viewport scroll repaints. */
+body {
+  text-shadow: var(--xrw-glow-text);
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: radial-gradient(
+    150% 120% at 50% 38%,
+    transparent 52%,
+    var(--xrw-vignette) 100%
+  );
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: var(--xrw-grain);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='180'%20height='180'%3E%3Cfilter%20id='g'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.9'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='matrix'%20values='0%200%200%200%201%200%200%200%200%201%200%200%200%200%201%200%200%200%201%200'/%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* Collapse the empty header wrapper on the home page where Header.astro renders nothing. */
+.header:not(:has(*)) {
+  display: none;
+}
+
+header.header {
+  border-bottom: 0;
+  background-color: var(--xrw-shell-chrome);
+}
+.sidebar-pane {
+  background-color: var(--xrw-shell-bg);
+}
+.content-panel + .content-panel {
+  border-top: 0;
+}
+@media (min-width: 50rem) {
+  .sidebar-pane {
+    border-inline-end: 0;
+    background-color: var(--xrw-shell-chrome);
+  }
+}
+@media (min-width: 72rem) {
+  .right-sidebar {
+    border-inline-start: 0;
+  }
+}
+
+.site-title {
+  isolation: isolate;
+  line-height: 0;
+  max-width: min(7rem, 28vw);
+  overflow: clip;
+  background: var(--xrw-shell-chrome);
+}
+.site-title img {
+  height: 2.45rem;
+  width: auto;
+  max-width: 100%;
+  mix-blend-mode: screen;
+  opacity: 1;
+  animation:
+    xr-logo-on 0.7s 0.25s backwards,
+    xr-logo-flicker 14s 1.15s infinite;
+  animation-timing-function: steps(1, jump-end);
+}
+:root[data-theme='light'] .site-title img {
+  filter: none;
+}
+@media (min-width: 50rem) {
+  .site-title img {
+    height: 2.65rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-title img {
+    animation: none;
+  }
+}
+@keyframes xr-logo-on {
+  0% {
+    opacity: 0.04;
+  }
+  22% {
+    opacity: 0.95;
+  }
+  26% {
+    opacity: 0.05;
+  }
+  48% {
+    opacity: 1;
+  }
+  52% {
+    opacity: 0.08;
+  }
+  70% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.3;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes xr-logo-flicker {
+  0%,
+  29.8%,
+  31.4%,
+  67.8%,
+  68.9%,
+  100% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.25;
+  }
+  30.2% {
+    opacity: 1;
+  }
+  30.5% {
+    opacity: 0.5;
+  }
+  30.7% {
+    opacity: 1;
+  }
+  31% {
+    opacity: 0.18;
+  }
+  31.2% {
+    opacity: 1;
+  }
+  68% {
+    opacity: 0.4;
+  }
+  68.2% {
+    opacity: 1;
+  }
+  68.5% {
+    opacity: 0.6;
+  }
+  68.7% {
+    opacity: 1;
+  }
+}
+
+/* Hide Starlight's trailing divider since ThemeSelect renders nothing. */
+.right-group .social-icons::after {
+  display: none;
+}
+.right-group .social-icons,
+.right-group {
+  gap: var(--xrw-space-sm);
+}
+.right-group .social-icons a {
+  border-radius: var(--xrw-radius-sm);
+  color: var(--xrw-bone);
+}
+
+button[data-open-modal] {
+  color: var(--xrw-bone);
+}
+@media (min-width: 50rem) {
+  button[data-open-modal] {
+    border-color: transparent;
+    border-radius: var(--xrw-radius-sm);
+    background-color: var(--xrw-shell-control);
+    box-shadow: none;
+  }
+}
+.sl-menu-button {
+  width: var(--xrw-touch-min);
+  height: var(--xrw-touch-min);
+  border: 1px solid transparent;
+  border-radius: var(--xrw-radius-sm);
+  background-color: transparent;
+  color: var(--xrw-bone);
+  box-shadow: none;
+}
+.sl-menu-button:has(~ :popover-open) {
+  border-color: var(--xrw-line);
+  background-color: var(--xrw-shell-control);
+  color: var(--xrw-bone);
+}
+
+mobile-starlight-toc nav {
+  border-top: 0;
+  background-color: var(--xrw-shell-chrome);
+}
+mobile-starlight-toc summary {
+  border-bottom: 0;
+}
+mobile-starlight-toc .toggle {
+  border-color: color-mix(in oklab, var(--xrw-line), transparent 28%);
+  border-radius: var(--xrw-radius-sm);
+  background-color: var(--xrw-shell-control);
+}
+mobile-starlight-toc .dropdown {
+  border: 0;
+  background-color: var(--xrw-shell-bg);
+  box-shadow: var(--xrw-glow-box-out);
+}
+
+#starlight__sidebar ul ul li {
+  border-inline-start-color: color-mix(in oklab, var(--xrw-line), transparent 45%);
+}
+#starlight__sidebar a[aria-current='page'] {
+  border-radius: 0;
+  background: linear-gradient(to right, var(--xrw-accent), transparent 72%) 0 100% / 100% 1px
+    no-repeat;
+  box-shadow: none;
+  color: var(--sl-color-accent-high);
+  text-shadow: var(--xrw-glow-text);
+}
+.mobile-preferences {
+  border-top: 0;
+}
+
+.site-title,
+.hero h1 {
+  font-family: var(--xrw-font-display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+:is(h1, h2, h3),
+.site-title {
+  text-shadow: var(--xrw-glow-head);
+}
+.hero h1 {
+  text-shadow: var(--xrw-glow-hero);
+}
+
+.card,
+.starlight-aside {
+  box-shadow: var(--xrw-glow-box-out), var(--xrw-glow-box-in);
+}
+/* Keep code frames to an outer glow only so stacked box shadows do not haze the border. */
+.sl-markdown-content figure.frame {
+  box-shadow: var(--xrw-glow-box-out);
+}
+
+.starlight-aside {
+  border: 1px solid var(--sl-color-asides-border);
+  border-radius: var(--xrw-radius-md);
+  background-color: color-mix(in oklab, var(--sl-color-asides-border), transparent 90%);
+}
+.starlight-aside--note,
+.starlight-aside--tip {
+  --sl-color-asides-text-accent: var(--xrw-accent);
+  --sl-color-asides-border: var(--xrw-accent);
+}
+.starlight-aside--caution,
+.starlight-aside--danger {
+  --sl-color-asides-text-accent: var(--xrw-crimson);
+  --sl-color-asides-border: var(--xrw-crimson);
+}
+
+.sl-markdown-content {
+  font-size: var(--xrw-text-md);
+}
+/* Expressive Code carries `not-content`, so pin its base size instead of inheriting 1.125rem. */
+.expressive-code {
+  font-size: var(--xrw-text-base);
+}
+
+/* Remove trailing bottom padding on splash pages so the full-bleed footer sits flush. */
+[data-has-hero]:has(.site-footer) {
+  & .content-panel,
+  & main {
+    padding-bottom: 0;
+  }
+}
+
+[data-has-hero] {
+  & .sl-markdown-content {
+    max-width: 50rem;
+    margin-inline: auto;
+    & h2 {
+      margin-top: var(--xrw-section);
+      font-size: var(--xrw-text-3xl);
+      letter-spacing: -0.02em;
+      & em {
+        font-style: normal;
+        color: var(--xrw-accent);
+      }
+    }
+    & > p {
+      line-height: 1.6;
+    }
+  }
+}
+
+/* Suppress mobile WebKit cyan tap highlight so touch feedback uses the accent edge state. */
+:is(a, button, summary, [role='button'], [role='tab']) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Shared interactive accent edge and strike flicker; exclude the slider handle and decorative demo CTA. */
+:is(button, .hero-cta, .llms-link, .sl-link-card, .pagination-links a, .action):not(
+  .compare-handle,
+  .product-buy
+) {
+  transition:
+    border-color var(--xrw-dur-state) var(--xrw-ease),
+    box-shadow var(--xrw-dur-state) var(--xrw-ease),
+    background-color var(--xrw-dur-state) var(--xrw-ease),
+    color var(--xrw-dur-state) var(--xrw-ease);
+  &:is(:hover, :active) {
+    border-color: var(--xrw-accent);
+    box-shadow: var(--xrw-glow-box-out);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--xrw-accent);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:is(:hover, :active) {
+      animation: xr-edge-strike 0.2s steps(1, jump-end);
+    }
+  }
+}
+@keyframes xr-edge-strike {
+  0% {
+    border-color: var(--xrw-line);
+    box-shadow: none;
+  }
+  25% {
+    border-color: var(--xrw-accent);
+    box-shadow: var(--xrw-glow-box-out);
+  }
+  40% {
+    border-color: var(--xrw-line);
+    box-shadow: none;
+  }
+  65% {
+    border-color: var(--xrw-accent);
+    box-shadow: var(--xrw-glow-box-out);
+  }
+  78% {
+    border-color: var(--xrw-line);
+    box-shadow: none;
+  }
+  100% {
+    border-color: var(--xrw-accent);
+    box-shadow: var(--xrw-glow-box-out);
+  }
+}
+/* Stretch the link hit area across the whole card (WCAG 2.5.8). */
+.sl-link-card {
+  position: relative;
+}
+.sl-link-card a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* Use padding instead of margin so Starlight's vertical step connector stays continuous. */
+[data-has-hero] .sl-steps > li {
+  padding-bottom: var(--xrw-block);
+  &:last-child {
+    padding-bottom: 0;
+  }
+  & > * + * {
+    margin-top: var(--xrw-space-md);
+  }
+  /* Inline step numbers on narrow phones so code blocks get full width. */
+  @media (max-width: 30rem) {
+    padding-inline-start: 0;
+    &::after {
+      display: none;
+    }
+    &::before {
+      position: static;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-inline-end: var(--xrw-space-sm);
+      vertical-align: -0.3em;
+    }
+  }
+}
+
+/* Keep active tab weight inherited so switching tabs does not reflow the label row. */
+.sl-markdown-content {
+  & [role='tablist'] {
+    border-bottom: 0;
+  }
+  & .tab > [role='tab'] {
+    position: relative;
+    white-space: nowrap;
+    box-shadow: none;
+    &[aria-selected='true'] {
+      font-weight: inherit;
+      color: var(--xrw-accent);
+      text-shadow: var(--xrw-glow-head);
+      &::after {
+        content: '';
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: 1px;
+        background: linear-gradient(to right, transparent, var(--xrw-accent), transparent);
+      }
+    }
+  }
+}
