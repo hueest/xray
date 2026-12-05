@@ -219,12 +219,6 @@ interface RuleIndex {
 interface SelectorMatch {
   ids: number[]
   decls: string[] | null
-  // Saved from the first matching element so `freezeUncarriedVars` resolves against the same style.
-  computed: CssValueReader | null
-}
-
-interface CssValueReader {
-  getPropertyValue: (property: string) => string
 }
 
 function pushSelector(map: Map<string, Selector[]>, key: string, sel: Selector): void {
@@ -373,23 +367,48 @@ function anchorIdsFor(
   return ids.length > 0 ? ids : null
 }
 
-// Winning unconditional author value used when freezing constant or un-anchorable
-// tokens, avoiding computed-style gaps on inherited custom properties.
-function constantValueOf(defs: readonly TokenDef[]): string | null {
-  let best: TokenDef | null = null
-  for (const def of defs) {
-    if (def.media.length > 0 || def.container.length > 0) continue
-    if (!best || def.spec > best.spec || (def.spec === best.spec && def.order >= best.order)) {
-      best = def
+interface ScopedDef {
+  value: string
+  scope: Element
+}
+
+// Resolve the nearest ancestor's unconditional author definition rather than
+// computed style so carried aliases and `clamp()` stay live, and memoize per
+// element so shared tokens avoid repeated selector matching.
+function constantDefFor(
+  defs: readonly TokenDef[],
+  el: Element,
+  memo: Map<Element, ScopedDef | null>,
+): ScopedDef | null {
+  const walked: Element[] = []
+  let found: ScopedDef | null = null
+  for (let scope: Element | null = el; scope; scope = scope.parentElement) {
+    const known = memo.get(scope)
+    if (known !== undefined) {
+      found = known
+      break
+    }
+    walked.push(scope)
+    let best: TokenDef | null = null
+    for (const def of defs) {
+      if (!safeMatches(scope, def.selector)) continue
+      if (!best || def.spec > best.spec || (def.spec === best.spec && def.order >= best.order)) {
+        best = def
+      }
+    }
+    if (best) {
+      found = { value: best.value, scope }
+      break
     }
   }
-  return best ? best.value : null
+  for (const scope of walked) memo.set(scope, found)
+  return found
 }
 
 interface TokenDecision {
   carried: Set<string>
   rules: PlateRule[]
-  frozen: Map<string, string>
+  authorFor: (el: Element) => (name: string) => string | undefined
 }
 
 // Decide per layout-reachable custom property whether to carry its conditional
@@ -402,19 +421,36 @@ function decideTokens(
   seed: ReadonlySet<string>,
   tokenDefs: Map<string, TokenDef[]>,
   elNodes: readonly (IRNode & { el: Element })[],
-  rootReader: CssValueReader,
+  rootEl: Element,
   styles: StyleCache,
 ): TokenDecision {
   const carried = new Set<string>()
   const rules: PlateRule[] = []
-  const frozen = new Map<string, string>()
-  const readerForIds = (ids: readonly number[]): CssValueReader => {
-    for (const id of ids) {
-      if (id === 0) return rootReader
-      const node = elNodes.find((n) => n.id === id)
-      if (node) return styles.get(node.el)
+  const frozen = new Map<string, { defs: TokenDef[]; scopes: Map<Element, ScopedDef | null> }>()
+  // Resolve a definition's own `var()`s at the element where it sits, not
+  // where it is read, so subtree overrides do not leak into inherited aliases.
+  const authorFor =
+    (el: Element, seen: ReadonlySet<string> = new Set()) =>
+    (name: string): string | undefined => {
+      const token = frozen.get(name)
+      const def = token && !seen.has(name) ? constantDefFor(token.defs, el, token.scopes) : null
+      if (!def) return undefined
+      const [decl] = freezeUncarriedVars(
+        [`${name}: ${def.value}`],
+        carried,
+        styles.get(def.scope),
+        authorFor(def.scope, new Set(seen).add(name)),
+      )
+      return decl?.slice(decl.indexOf(':') + 1).trim()
     }
-    return rootReader
+  // Map root anchor 0 to `rootEl` so uncarried `var()`s in carried definitions freeze in scope.
+  const elementForIds = (ids: readonly number[]): Element => {
+    for (const id of ids) {
+      if (id === 0) return rootEl
+      const node = elNodes.find((n) => n.id === id)
+      if (node) return node.el
+    }
+    return rootEl
   }
   // Defer emission until the transitive worklist settles so references inside
   // carried definitions know which targets are carried vs frozen.
@@ -423,10 +459,11 @@ function decideTokens(
   const visited = new Set<string>()
 
   const recordFrozen = (name: string, defs: readonly TokenDef[]) => {
-    const value = constantValueOf(defs)
-    if (value !== null) {
-      frozen.set(name, value)
-      for (const ref of referencedTokens(value)) {
+    const constant = defs.filter((def) => def.media.length === 0 && def.container.length === 0)
+    if (constant.length === 0) return
+    frozen.set(name, { defs: constant, scopes: new Map() })
+    for (const def of constant) {
+      for (const ref of referencedTokens(def.value)) {
         if (!visited.has(ref)) worklist.push(ref)
       }
     }
@@ -469,11 +506,12 @@ function decideTokens(
 
   // Freeze any uncarried `var()` references inside carried definitions so none dangle (ADR 0003).
   for (const { def, ids } of pending) {
+    const el = elementForIds(ids)
     const [frozenDecl] = freezeUncarriedVars(
       [`${def.name}: ${def.value}`],
       carried,
-      readerForIds(ids),
-      frozen,
+      styles.get(el),
+      authorFor(el),
     )
     rules.push({
       ids: ids[0] === 0 && ids.length === 1 ? [] : ids,
@@ -485,7 +523,7 @@ function decideTokens(
       order: def.order,
     })
   }
-  return { carried, rules, frozen }
+  return { carried, rules, authorFor }
 }
 
 function hasInlineStyle(el: Element): el is Element & { style: CSSStyleDeclaration } {
@@ -525,7 +563,7 @@ export function copyRules(
   const matchOf = (sel: Selector): SelectorMatch => {
     let m = matches.get(sel)
     if (!m) {
-      m = { ids: [], decls: null, computed: null }
+      m = { ids: [], decls: null }
       matches.set(sel, m)
     }
     return m
@@ -553,38 +591,51 @@ export function copyRules(
     for (const sel of candidates) {
       if (!safeMatches(el, sel.selector)) continue
       const m = matchOf(sel)
-      // Resolve declarations lazily against the first matching element's computed style.
+      // Extract layout declarations once on first match; uncarried `var()`s freeze per element at emit.
       if (m.decls === null) {
-        const computed = styles.get(el)
-        m.computed = computed
-        m.decls = filterLayoutDecls(sel.rule.style, computed, carry)
+        m.decls = filterLayoutDecls(sel.rule.style, styles.get(el), carry)
       }
       if (m.decls.length > 0) m.ids.push(node.id)
     }
   }
 
-  const decision = decideTokens(
-    carry.referenced,
-    tokenDefs,
-    elNodes,
-    styles.get(doc.documentElement),
-    styles,
-  )
+  const decision = decideTokens(carry.referenced, tokenDefs, elNodes, doc.documentElement, styles)
 
+  const elById = new Map(elNodes.map((node) => [node.id, node.el]))
   for (const sel of allSelectors(index)) {
     const m = matches.get(sel)
-    if (!m || m.ids.length === 0 || !m.decls || m.decls.length === 0 || !m.computed) continue
-    const rule: PlateRule = {
-      ids: m.ids,
-      decls: freezeUncarriedVars(m.decls, decision.carried, m.computed, decision.frozen),
-      media: sel.media,
-      ...(sel.container.length > 0 ? { container: sel.container } : {}),
-      layered: sel.layered,
-      spec: sel.spec,
-      order: sel.order,
+    if (!m || m.ids.length === 0 || !m.decls || m.decls.length === 0) continue
+    // Scoped tokens can resolve a shared rule differently per element, so split
+    // `var()` rules by their frozen declarations.
+    const perElement = m.decls.some((decl) => decl.includes('var('))
+    const groups = new Map<string, { ids: number[]; decls: string[] }>()
+    for (const id of perElement ? m.ids : m.ids.slice(0, 1)) {
+      const el = elById.get(id)
+      if (!el) continue
+      const decls = freezeUncarriedVars(
+        m.decls,
+        decision.carried,
+        styles.get(el),
+        decision.authorFor(el),
+      )
+      const key = decls.join(';')
+      const group = groups.get(key)
+      if (group) group.ids.push(id)
+      else groups.set(key, { ids: perElement ? [id] : m.ids, decls })
     }
-    rules.push(rule)
-    if (nodeById) for (const id of m.ids) attachAuthor(nodeById, id, rule)
+    for (const { ids, decls } of groups.values()) {
+      const rule: PlateRule = {
+        ids,
+        decls,
+        media: sel.media,
+        ...(sel.container.length > 0 ? { container: sel.container } : {}),
+        layered: sel.layered,
+        spec: sel.spec,
+        order: sel.order,
+      }
+      rules.push(rule)
+      if (nodeById) for (const id of ids) attachAuthor(nodeById, id, rule)
+    }
   }
 
   // Inline styles freeze `var()` immediately because inline custom properties are

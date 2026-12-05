@@ -311,32 +311,34 @@ describe('freezeUncarriedVars', () => {
     ])
   })
 
-  it('prefers the frozen author map over computed style', () => {
-    // Computed style cannot always resolve an inherited custom property; the
-    // author value the caller already cascaded wins where present.
-    const frozen = new Map([['--gap', '10px']])
-    expect(freezeUncarriedVars(['gap: var(--gap)'], new Set(), computed, frozen)).toEqual([
-      'gap: 10px',
-    ])
+  it('prefers the in-scope author definition over computed style', () => {
+    const author = (name: string) => (name === '--gap' ? 'var(--space-2)' : undefined)
+    expect(
+      freezeUncarriedVars(['gap: var(--gap)'], new Set(['--space-2']), computed, author),
+    ).toEqual(['gap: var(--space-2)'])
   })
 
-  it('falls back to the var() fallback when neither map nor computed resolves it', () => {
-    expect(freezeUncarriedVars(['gap: var(--missing, 4px)'], new Set(), computedOf({}))).toEqual([
-      'gap: 4px',
+  it('falls back to computed style, then the var() fallback, with no author definition in scope', () => {
+    const author = () => undefined
+    expect(freezeUncarriedVars(['gap: var(--gap, 4px)'], new Set(), computed, author)).toEqual([
+      'gap: 8px',
     ])
+    expect(
+      freezeUncarriedVars(['gap: var(--missing, 4px)'], new Set(), computedOf({}), author),
+    ).toEqual(['gap: 4px'])
   })
 
   it('freezes only the uncarried heads in a mixed value', () => {
-    const frozen = new Map([['--pad', '12px']])
+    const author = (name: string) => (name === '--pad' ? '12px' : undefined)
     expect(
-      freezeUncarriedVars(['margin: var(--gap) var(--pad)'], new Set(['--gap']), computed, frozen),
+      freezeUncarriedVars(['margin: var(--gap) var(--pad)'], new Set(['--gap']), computed, author),
     ).toEqual(['margin: var(--gap) 12px'])
   })
 
   it('fluidizes a grid that froze to px-only tracks (the last-resort heuristic)', () => {
-    const frozen = new Map([['--cols', '75.5px 1176px 91.5px']])
+    const author = (name: string) => (name === '--cols' ? '75.5px 1176px 91.5px' : undefined)
     expect(
-      freezeUncarriedVars(['grid-template-columns: var(--cols)'], new Set(), computed, frozen),
+      freezeUncarriedVars(['grid-template-columns: var(--cols)'], new Set(), computed, author),
     ).toEqual(['grid-template-columns: 1fr minmax(0, 1176px) 1fr'])
   })
 

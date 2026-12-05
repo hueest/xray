@@ -115,6 +115,47 @@ describe('carried custom properties', () => {
     expect(plate.css).not.toContain('var(--gap)')
   })
 
+  it('ignores a constant definition another component sets for its own subtree', () => {
+    style(
+      '.other { --mb: 0 }' +
+        '.field { margin-bottom: var(--mb, 2rem) }' +
+        '.near { --pad: 4px }' +
+        ':root { --pad: 1px }' +
+        '.field span { padding-left: var(--pad) }',
+    )
+    const plate = capture(
+      [mount('<div class="near"><div class="field"><span>a</span></div></div>')],
+      { name: 's' },
+    )
+    expect(plate.css).toContain('margin-bottom: 2rem')
+    // The nearest definition up the tree wins, whatever its specificity.
+    expect(plate.css).toContain('padding-left: 4px')
+  })
+
+  it('resolves a definition where it sits, and a shared rule per element', () => {
+    style(
+      ':root { --space: 16px; --pad: var(--space) }' +
+        '.compact { --space: 4px; --inset: 2px }' +
+        ':root { --inset: 8px }' +
+        '.card { padding-left: var(--pad); margin-left: var(--inset) }',
+    )
+    const plate = capture(
+      [
+        mount(
+          '<div><div class="compact"><div class="card"><span>a</span></div></div>' +
+            '<div class="card"><span>b</span></div></div>',
+        ),
+      ],
+      { name: 'p' },
+    )
+    // `--pad` is defined at the root, so it reads the root's `--space` everywhere.
+    expect(plate.css).toContain('padding-left: 16px')
+    expect(plate.css).not.toContain('padding-left: 4px')
+    // `--inset` differs by scope, so the one rule yields one value per card.
+    expect(plate.css).toContain('margin-left: 2px')
+    expect(plate.css).toContain('margin-left: 8px')
+  })
+
   it('does NOT dangle when a carried conditional def references a CONSTANT token', () => {
     // The inverse of the alias test above, and a self-containment regression: the
     // CARRIED token's own VALUE references a constant token. --gap varies (carried)

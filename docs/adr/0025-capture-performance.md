@@ -28,7 +28,7 @@ Because `CSSStyleDeclaration` is a live view that goes stale on any layout chang
 
 ### 4. Split the rule index from per-capture match state
 
-CSS extraction flattens author stylesheets into a bucketed `RuleIndex` (keyed by id, class, tag, and universal) holding only DOM-independent rule metadata (`CSSStyleRule` reference, conditions, layer, specificity, source order). Per-capture match results (matched node ids, lazily resolved declarations, and the style reader) live in a separate per-capture map keyed by selector identity, never written onto the index itself.
+CSS extraction flattens author stylesheets into a bucketed `RuleIndex` (keyed by id, class, tag, and universal) holding only DOM-independent rule metadata (`CSSStyleRule` reference, conditions, layer, specificity, source order). Per-capture match results (matched node ids and lazily resolved declarations) live in a separate per-capture map keyed by selector identity, never written onto the index itself.
 
 ### 5. Cache conservatively
 

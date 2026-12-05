@@ -142,14 +142,15 @@ export function referencedTokens(value: string): string[] {
  * Resolve `var()` references whose token is not in `carried` to their capture-time value, leaving
  * carried tokens live (ADR 0019).
  *
- * Prefers `frozen` (cascade-winning author values) over `computed` because computed style cannot
- * always resolve deeply inherited custom properties.
+ * Prefers `author` (in-scope author definition) over `computed` so live references such as carried
+ * token aliases or `clamp()` are not collapsed to one length, falling back to `computed` and then
+ * the `var()` fallback.
  */
 export function freezeUncarriedVars(
   decls: readonly string[],
   carried: ReadonlySet<string>,
   computed: CssValueReader,
-  frozen?: ReadonlyMap<string, string>,
+  author?: (name: string) => string | undefined,
 ): string[] {
   return decls.map((decl) => {
     if (!decl.includes('var(')) return decl
@@ -163,8 +164,9 @@ export function freezeUncarriedVars(
       const next = out.replace(VAR_REF, (whole, name: string, fallback?: string) => {
         if (carried.has(name)) return whole
         changed = true
-        const authored = frozen?.get(name)?.trim()
-        return authored || computed.getPropertyValue(name).trim() || fallback?.trim() || ''
+        return (
+          author?.(name)?.trim() || computed.getPropertyValue(name).trim() || fallback?.trim() || ''
+        )
       })
       out = next
       if (!changed) break

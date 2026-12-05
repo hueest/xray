@@ -16,6 +16,8 @@ ADR 0005 copied author rules over computed styles, but froze `var()` to capture-
 
 Carry author custom-property definitions on the Plate's scoped root (or the node that redefines them) when a referenced token varies across `@media` or `@container` conditions. Inline constant tokens, which is smaller and equivalent. Self-containment (ADR 0003) stays intact because the Plate emits its own custom properties in its scoped stylesheet and depends on nothing in the consumer's build.
 
+A frozen token takes the unconditional author definition in scope on the nearest matching ancestor of the reading element, with its own `var()` references resolved at that scope. Author text takes priority over computed style so aliases to carried tokens or expressions like `clamp()` stay live. If no definition is in scope, resolution falls back to the element's computed value and then the `var()` fallback, preventing subtree-scoped tokens from leaking across components. A rule matched by elements in different scopes splits into one rule per resolved value.
+
 Freezing stays limited to the irreducible floor: content-measured leaf and text sizes (which no author rule defines) and genuinely unreadable sources such as cross-origin stylesheets, `env()`, and JS-set inline custom properties.
 
 ### 2. Text reflows in the engine; `pretext` is capture-side only
