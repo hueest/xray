@@ -137,8 +137,8 @@ function declProp(decl: string): string {
   return colon < 0 ? '' : decl.slice(0, colon).trim().toLowerCase()
 }
 
-// Keep `line-height` only for inline-flow text row pins (flex/grid items have
-// no line box), and keep `font-size` only if a kept declaration uses `em`/`ex`/`ch`.
+// Keep `line-height` only for inline-flow row pins (flex/grid text bones carry their
+// line box as block margin), and keep `font-size` only when a kept decl uses `em`/`ex`/`ch`.
 function dropDeadDecls(rules: readonly PlateRule[]): PlateRule[] {
   const keepFontSize = rules.some((rule) =>
     rule.decls.some(

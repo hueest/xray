@@ -58,7 +58,7 @@ export function textBar(
     kind: 'text-line',
     kids: [],
     depth,
-    decls: { fallback: ['display: inline-block', 'vertical-align: middle'] },
+    decls: { fallback: ['display: inline-block'] },
     style: EMPTY_STYLE,
     ink: {
       lineRects: [{ x: rect.x, y: rect.y, width, height }],
@@ -76,6 +76,25 @@ export function textBar(
   }
   state.nodes.push(node)
   return node
+}
+
+/**
+ * Align a text bar (or its reflow wrapper) to its line box.
+ *
+ * Solo bars align to the top with half-leading as block margin so row height holds in both normal
+ * flow and flex/grid containers (`vertical-align: middle` centers on x-height rather than the glyph
+ * box). Bars sharing a line stay centered. The margin lives in `decls.size` so sub-pixel glyph
+ * differences still Template together.
+ */
+export function alignTextBar(node: IRNode, sharesLine: boolean, lineBox: number): void {
+  if (sharesLine) {
+    node.decls.fallback.push('vertical-align: middle')
+    return
+  }
+  node.decls.fallback.push('vertical-align: top')
+  const height = node.ink?.lineRects[0]?.height
+  if (height === undefined || height >= lineBox) return
+  node.decls.size?.push(`margin-block: ${px((lineBox - height) / 2)}`)
 }
 
 // Generic families do not name a concrete face, so canvas `measureText` cannot match browser wrapping.
@@ -322,7 +341,6 @@ function textLineCountRep(
     decls: {
       fallback: [
         'display: inline-block',
-        'vertical-align: middle',
         'container-type: inline-size',
         `container-name: ${containerName}`,
         // Use the definite wrapping width plus `max-width: 100%` instead of

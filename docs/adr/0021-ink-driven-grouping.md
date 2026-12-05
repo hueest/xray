@@ -16,7 +16,7 @@ Capture builds a **Light-DOM** (an in-memory IR, one per View) mirroring the ren
 
 - Only Measure touches the browser. It snapshots everything downstream passes need in one synchronous walk, so every later pass is a pure IR transform.
 - Passes are lossy, most-fidelity-preserving first; content-addressed classes at Serialize ([ADR 0007](./0007-content-addressed-style-classes.md)) serve as the final deduplication step.
-- IR geometry is analysis-only and discarded at Serialize. Layout remains author-CSS-driven ([ADR 0019](./0019-carried-intent-and-salience-driven-capture.md)); no Bone is positioned by captured coordinates.
+- IR geometry is analysis-only and discarded at Serialize. Layout remains author-CSS-driven ([ADR 0019](./0019-carried-intent-and-salience-driven-capture.md)); no Bone is positioned by captured coordinates. A Leaf's measured size, together with a text bar's leading, is the freeze floor from ADR 0019.
 
 ### 2. The grouping atom is the Run (one IFC's ink)
 
@@ -42,6 +42,8 @@ The Light-DOM can carry any intermediate classification metadata needed by passe
 - `text-line`: rounded text bar.
 - `text-block`: soft rectangle (ragged per-line bars from `pretext` widths remain an optional future choice).
 - `hidden`: explicit-only via Hint or Walker ([ADR 0018](./0018-capture-customization-hints-and-walker.md)), never inferred. Holds its measured box while painting nothing.
+
+A text bar keeps the line box its text had. Alone on its line, it aligns to the top and carries half-leading as block margin so row height holds in normal flow as well as flex or grid items. The line box is the taller of the container's line-height and the text's own. Bars sharing a line with other measured boxes, in vertical writing modes, or inside `inline` or `display: contents` elements stay vertically centered. Any row holding text or an inline box pins its resolved px `line-height`.
 
 ## Considered alternatives
 

@@ -23,7 +23,7 @@ import {
   type WalkState,
 } from './style-cache.ts'
 import { cropIR, flattenIR, foldGlyphRowsIR, markInk, supersetIR, templateIR } from './distil.ts'
-import { textBar } from './text-metrics.ts'
+import { alignTextBar, textBar } from './text-metrics.ts'
 import { copyRules } from './css-extract.ts'
 
 /** Options for capturing a live DOM subtree into a Plate. */
@@ -643,6 +643,21 @@ function inferLeafKind(el: Element): LeafKind {
   return MEDIA_TAGS.has(el.tagName.toUpperCase()) ? 'media' : 'box'
 }
 
+type Band = { y: number; height: number }
+
+function bandsOverlap(a: Band, b: Band): boolean {
+  return Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1
+}
+
+// Treat `display: contents` nodes via their kids and boxless nodes (such as Stitches)
+// as overlapping so adjacent text bars stay centered rather than assuming an empty line.
+function crossesLine(node: IRNode, line: Band): boolean {
+  const box = node.box
+  if (!box) return true
+  if (box.width > 0 && box.height > 0) return bandsOverlap(box, line)
+  return node.kids.some((kid) => crossesLine(kid, line))
+}
+
 const INHERITED_LAYOUT = ['textAlign', 'direction', 'writingMode'] as const
 
 function defaultClassify(
@@ -704,7 +719,8 @@ function defaultClassify(
   const lineHeight = pxValue(cs.lineHeight) ?? (pxValue(cs.fontSize) ?? 0) * 1.2
   let textRun: Text[] = []
   let foldedMedia: Element[] = []
-  let hasTextBar = false
+  const lines = new Map<IRNode, Band | null>()
+  let hasInlineBox = false
   const flushTextRun = () => {
     if (textRun.length === 0) {
       foldedMedia = []
@@ -713,7 +729,7 @@ function defaultClassify(
     const kid = textBar(textRun, foldedMedia, state, depth + 1)
     if (kid) {
       kids.push(kid)
-      hasTextBar = true
+      lines.set(kid, kid.box ?? runTextRect(textRun))
     }
     textRun = []
     foldedMedia = []
@@ -739,12 +755,36 @@ function defaultClassify(
       const kid = walk(child, state, depth + 1)
       if (kid) {
         kids.push(kid)
+        if (flowParent && isInlineish(state.styles.get(child).display)) hasInlineBox = true
       }
     } else if (isTextNode(child)) {
       textRun.push(child)
     }
   }
   flushTextRun()
+  // Loose text in a flex or grid container is an item of its own, so nothing
+  // shares its line. Elsewhere the measured boxes decide: display values miss an
+  // inline box behind `display: contents` or inside a table cell.
+  const ownItems = /\b(?:flex|grid)\b/u.test(cs.display)
+  // An inline or `display: contents` element has no line of its own: its text
+  // sits on a line an ancestor lays out, next to boxes this node cannot see.
+  const centred =
+    cs.display === 'inline' ||
+    cs.display === 'contents' ||
+    /^(?:vertical|sideways)/u.test(cs.writingMode ?? '')
+  const ownLineHeight = pxValue(cs.lineHeight) ?? 0
+  for (const [bar, line] of lines) {
+    const sharesLine =
+      centred ||
+      (!ownItems &&
+        (!line ||
+          kids.some((kid) => {
+            if (kid === bar) return false
+            const other = lines.get(kid)
+            return other ? bandsOverlap(other, line) : crossesLine(kid, line)
+          })))
+    alignTextBar(bar, sharesLine, Math.max(ownLineHeight, bar.ink?.lineHeight ?? 0))
+  }
 
   if (kids.length > 0) {
     node.kids = kids
@@ -754,9 +794,9 @@ function defaultClassify(
     if (branchDisplay && branchDisplay !== 'block') {
       fallback.push(`display: ${branchDisplay}`)
     }
-    // Pin resolved px line-height on text-bearing rows so smaller captions do not
-    // inherit a taller line box from the root context rule.
-    if (hasTextBar) {
+    // Pin resolved px line-height on rows with text or inline boxes so smaller captions
+    // or badges do not inherit a taller line box from the root context rule.
+    if (lines.size > 0 || hasInlineBox) {
       const lh = pxValue(cs.lineHeight)
       if (lh !== null) fallback.push(`line-height: ${px(lh)}`)
     }
