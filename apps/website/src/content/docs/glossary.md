@@ -95,6 +95,11 @@ _Avoid_: mock, stub, snapshot, "captured fixture"
 The Distil pass that collapses geometry-redundant wrapper chains (a wrapper whose box matches its child, or an ancestor that only adds spacing) while preserving accumulated spacing. Keeps wrappers that carry properties their box does not show, such as a border, a pinned line height, or an inherited alignment or direction. Preserves responsive layout and never crosses a Stitch.
 _Avoid_: prune, contract, collapse, fuse
 
+### Frame
+
+A container's visible border, painted as a static line so cards and rows keep their outline while Bones pulse inside. Capture checks each side against the surface behind it and paints only visible sides, keeping hover- or active-only transparent borders out. Frames follow Reveal and never pulse. Style them with `--xr-frame-color`.
+_Avoid_: outline, stroke, border Bone
+
 ### Gate
 
 The `@media` rule (`display: none`) that restricts a View's Projection to the viewport-width range it owns. Serialize attaches Gates so the browser's CSS engine activates one View per width without JavaScript.

@@ -289,6 +289,61 @@ function hasContrastingFill(
   return Math.abs(bg.r - base.r) + Math.abs(bg.g - base.g) + Math.abs(bg.b - base.b) > FILL_CONTRAST
 }
 
+// Hairlines show at much lower contrast than fills (~8 per channel after alpha).
+const FRAME_CONTRAST = 24
+
+const BORDER_SIDES = ['top', 'right', 'bottom', 'left'] as const
+
+// Resolve the opaque backdrop under a border so contrast checks compare against what shows behind it.
+// Return null when an image, gradient, or dark default canvas prevents reducing the backdrop to one color.
+function surfaceUnder(el: Element, win: Window, styles: StyleCache): Rgba | null {
+  const fills: Rgba[] = []
+  let opaque = false
+  for (let node: Element | null = el; node && !opaque; node = node.parentElement) {
+    const cs = styles.get(node)
+    if (hasPaintedImage(cs)) return null
+    const fill = toRgb(cs.backgroundColor, win)
+    if (!fill || fill.a <= 0) continue
+    fills.push(fill)
+    opaque = fill.a >= 1
+  }
+  if (!opaque && /\bdark\b/u.test(styles.get(win.document.documentElement).colorScheme ?? '')) {
+    return null
+  }
+  let under: Rgba = { r: 255, g: 255, b: 255, a: 1 }
+  for (const fill of fills.toReversed()) {
+    under = {
+      r: fill.r * fill.a + under.r * (1 - fill.a),
+      g: fill.g * fill.a + under.g * (1 - fill.a),
+      b: fill.b * fill.a + under.b * (1 - fill.a),
+      a: 1,
+    }
+  }
+  return under
+}
+
+// Paint only visible border sides with the Frame token so hover-only transparent borders stay invisible.
+function frameDecls(
+  el: Element,
+  cs: CSSStyleDeclaration,
+  win: Window,
+  styles: StyleCache,
+): string[] {
+  if (BORDER_SIDES.every((side) => pad(cs.getPropertyValue(`border-${side}-width`)) <= 0)) return []
+  const under = surfaceUnder(el, win, styles)
+  const shown = BORDER_SIDES.filter((side) => {
+    if (pad(cs.getPropertyValue(`border-${side}-width`)) <= 0) return false
+    const color = toRgb(cs.getPropertyValue(`border-${side}-color`), win)
+    if (!color) return false
+    const distance = under
+      ? Math.abs(color.r - under.r) + Math.abs(color.g - under.g) + Math.abs(color.b - under.b)
+      : 382
+    return color.a * distance > FRAME_CONTRAST
+  })
+  if (shown.length === BORDER_SIDES.length) return ['border-color: var(--xr-frame)']
+  return shown.map((side) => `border-${side}-color: var(--xr-frame)`)
+}
+
 function contextBaseFontSizePx(el: Element, styles: StyleCache): number {
   const parent = el.parentElement
   if (!parent) return 16
@@ -794,6 +849,7 @@ function defaultClassify(
     if (branchDisplay && branchDisplay !== 'block') {
       fallback.push(`display: ${branchDisplay}`)
     }
+    fallback.push(...frameDecls(el, cs, state.win, state.styles))
     // Pin resolved px line-height on rows with text or inline boxes so smaller captions
     // or badges do not inherit a taller line box from the root context rule.
     if (lines.size > 0 || hasInlineBox) {
@@ -824,6 +880,7 @@ function defaultClassify(
       'box-sizing: border-box',
       `min-width: ${px(rect.width)}`,
       `min-height: ${px(rect.height)}`,
+      ...frameDecls(el, cs, state.win, state.styles),
     )
   }
   return node

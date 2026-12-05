@@ -5,7 +5,7 @@ description: Style skeleton bones and display timing with inheritable CSS custom
 
 xray themes skeletons through inheritable CSS custom properties, with no theme props or JavaScript config. Set tokens on `:root`, a layout section, a Plate root, or a single leaf, and they cascade into every skeleton inside.
 
-Tokens belong to two families: `--xr-bone-*` styles individual Bones, and `--xr-skeleton-*` controls whole-skeleton [display timing](/guides/display-timing/).
+Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-frame-color` styles container Frames (the visible borders a card or row keeps while loading), and `--xr-skeleton-*` controls whole-skeleton [display timing](/guides/display-timing/).
 
 | Token                                                         | Default                        | Role                                                                                                       |
 | ------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -16,6 +16,7 @@ Tokens belong to two families: `--xr-bone-*` styles individual Bones, and `--xr-
 | `--xr-bone-pulse-opacity-min` / `--xr-bone-pulse-opacity-max` | `0.5` / `1`                    | Opacity range for pulse animation.                                                                         |
 | `--xr-bone-animation`                                         | `xr-pulse`                     | Animation mode: `xr-pulse`, `none` (solid), or a custom `@keyframes` name.                                 |
 | `--xr-bone-fill`                                              | `var(--xr-bone-color)`         | Custom Bone paint (for example, a sheen gradient).                                                         |
+| `--xr-frame-color`                                            | `var(--xr-bone-color)`         | Frame border color; set to `transparent` to hide all Frames.                                               |
 | `--xr-skeleton-delay`                                         | `250ms`                        | Grace delay before showing the skeleton.                                                                   |
 | `--xr-skeleton-min-duration`                                  | `600ms`                        | Minimum visible duration once shown.                                                                       |
 | `--xr-skeleton-transition-duration`                           | `150ms`                        | Reveal and swap fade duration.                                                                             |

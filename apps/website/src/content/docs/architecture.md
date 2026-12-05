@@ -122,7 +122,7 @@ Virtual modules deliberately skip `this.addWatchFile` so capture writes do not t
 
 ## Theming
 
-All skeleton visuals and display timings cascade from inheritable CSS custom properties (`--xr-bone-*` for Bones and `--xr-skeleton-*` for Reveal timing), with no JS config or theme props. Value-level enhancements (`light-dark()`, relative color syntax) are `@supports`-guarded over a plain fill-and-pulse baseline, and Bones share one animation timeline under a `display: contents` root. See the [theming guide](/guides/theming/) for the token table and recipes.
+All skeleton visuals and display timings cascade from inheritable CSS custom properties (`--xr-bone-*` for Bones, `--xr-frame-color` for container Frames, and `--xr-skeleton-*` for Reveal timing), with no JS config or theme props. Value-level enhancements (`light-dark()`, relative color syntax) are `@supports`-guarded over a plain fill-and-pulse baseline, and Bones share one animation timeline under a `display: contents` root. See the [theming guide](/guides/theming/) for the token table and recipes.
 
 ## Package exports
 

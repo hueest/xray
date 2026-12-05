@@ -32,6 +32,7 @@ A painted surface (a box with a contrast-bearing fill, border, or shadow) whose 
 
 - Replaced media never absorbs: an image with overlaid text stays a `media` Bone plus text Bones.
 - Absorb runs inside Mark-ink, before Glyph-fold, so one pure pass owns all paint and surface classification. As a result, a painted surface containing both a label and a non-flow icon stays a container rather than absorbing both.
+- **A container's Frame is its own border.** A node that stays a container carries its border width, style, and radius for layout. Capture points each visible border side at `--xr-frame`: a side counts as visible when it has width and its alpha-blended color contrasts with the surface behind it (the element's fill composited over ancestor fills). When that surface cannot be reduced to one color (an image, gradient, or unpainted dark canvas), any non-transparent side paints. Hidden sides stay transparent so hover- or active-only borders paint nothing. Frames follow Reveal and never pulse, which is why Leaves omit them.
 
 ### 4. Five Bone kinds
 
@@ -55,5 +56,5 @@ A text bar keeps the line box its text had. Alone on its line, it aligns to the 
 ## Consequences
 
 - Salience's merge-weight role from ADR 0019 is retired; Salience remains only for Glyph-fold and surface contrast detection.
-- Vocabulary added to `glossary.md`: Light-DOM, Run, Ink, Absorb, Glyph-fold, Mark-ink. Bone kinds are fixed at `box`, `text-line`, `text-block`, `media`, and `hidden`.
+- Vocabulary added to `glossary.md`: Light-DOM, Run, Ink, Absorb, Glyph-fold, Mark-ink, Frame. Bone kinds are fixed at `box`, `text-line`, `text-block`, `media`, and `hidden`.
 - Structural distillation passes (Flatten, Superset, Crop, Template) plug into this same pipeline ([ADR 0022](./0022-uniform-pass-pipeline.md)).

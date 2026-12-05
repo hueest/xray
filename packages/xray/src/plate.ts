@@ -164,11 +164,18 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 @property --xr-reveal { syntax: "<number>"; inherits: true; initial-value: 1 }
 .${ROOT_CLASS} {
   --xr-bone-highlight-color: #f4f4f5;
+  --xr-frame-base: #e4e4e7;
   display: contents;
   animation: var(--xr-bone-animation, xr-pulse) var(--xr-bone-animation-duration, 1.2s) ease-in-out infinite alternate;
 }
-/* Keep pointer-events default for devtools inspection; clear captured border paint and list markers. */
-.${NODE_CLASS} { border-color: transparent; list-style: none }
+/* Keep pointer-events default for devtools inspection and suppress list markers. Clear captured
+   border paint by default; resolve --xr-frame per node so ancestor theme overrides apply and
+   Frames follow Reveal without pulsing. */
+.${NODE_CLASS} {
+  --xr-frame: color-mix(in srgb, var(--xr-frame-color, var(--xr-bone-color, var(--xr-frame-base))) calc(var(--xr-reveal) * 100%), transparent);
+  border-color: transparent;
+  list-style: none;
+}
 .${LEAF_CLASS} {
   background: var(--xr-bone-fill, var(--xr-bone-color, #e4e4e7));
   border-radius: var(--xr-bone-border-radius, 4px);
@@ -202,9 +209,13 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 }
 /* Guard light-dark() because an unsupported value drops the entire declaration (ADR 0011). */
 @supports (color: light-dark(#000, #fff)) {
-  .${ROOT_CLASS} { --xr-bone-highlight-color: light-dark(#f4f4f5, #52525b) }
+  .${ROOT_CLASS} {
+    --xr-bone-highlight-color: light-dark(#f4f4f5, #52525b);
+    --xr-frame-base: light-dark(#e4e4e7, #3f3f46);
+  }
   .${LEAF_CLASS} { background: var(--xr-bone-fill, var(--xr-bone-color, light-dark(#e4e4e7, #3f3f46))) }
   @media (prefers-contrast: more) {
+    .${ROOT_CLASS} { --xr-frame-base: light-dark(#d4d4d8, #52525b) }
     .${LEAF_CLASS} { background: var(--xr-bone-fill, var(--xr-bone-color, light-dark(#d4d4d8, #52525b))) }
   }
 }

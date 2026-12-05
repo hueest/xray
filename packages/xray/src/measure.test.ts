@@ -31,6 +31,10 @@ function child(parent: Element, index = 0): Element {
   return defined(parent.children.item(index), `child ${index}`)
 }
 
+function query(selector: string): Element {
+  return defined(document.querySelector(selector), selector)
+}
+
 describe('capture', () => {
   it('walks elements into a tree under the synthetic root', () => {
     const host = mount('<section><div><span>hi</span></div><div></div></section>')
@@ -180,6 +184,22 @@ describe('capture', () => {
     const list = plate.tree?.kids?.[0]
     expect(list?.kids).toHaveLength(1)
     expect(list?.kids?.[0]?.count).toBe(3)
+  })
+
+  it('points only the border sides that show on the page at the frame color', () => {
+    mount(`<div style="background: rgb(255,255,255)">
+      <section style="border: 1px solid rgb(200,200,200)">
+        <nav style="border-bottom: 2px solid transparent"><a>One</a><a>Two</a></nav>
+        <div style="border-bottom: 1px solid rgba(0,0,0,0.1)"><b>a</b><i>b</i></div>
+        <div style="border: 1px solid rgb(255,255,255)"><b>c</b><i>d</i></div>
+      </section>
+    </div>`)
+    const plate = capture([query('section')], { name: 'x' })
+    const framed = plate.css.match(/border[a-z-]*-color: var\(--xr-frame\)/gu)
+    expect(framed).toEqual([
+      'border-color: var(--xr-frame)',
+      'border-bottom-color: var(--xr-frame)',
+    ])
   })
 
   describe('CSS extraction', () => {
