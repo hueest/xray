@@ -12,12 +12,12 @@ The skeleton mounts immediately so layout space is reserved from the first frame
 | Token                               | Default | Role                                                           |
 | ----------------------------------- | ------- | -------------------------------------------------------------- |
 | `--xr-skeleton-delay`               | `250ms` | Grace period before the skeleton becomes visible.              |
-| `--xr-skeleton-min-duration`        | `600ms` | Minimum visible duration once shown, measured from visibility. |
-| `--xr-skeleton-transition-duration` | `150ms` | Crossfade duration for the reveal and swap.                    |
+| `--xr-skeleton-min-duration`        | `300ms` | Minimum visible duration once shown, measured from visibility. |
+| `--xr-skeleton-transition-duration` | `150ms` | Fade-in duration once the delay ends.                          |
 
 - **Delay:** Keeps the skeleton hidden during the grace period. Fast loads that resolve within this window skip the skeleton completely.
 - **Minimum duration:** Holds a visible skeleton long enough to read as intentional. Content arriving inside this window waits until the minimum duration completes; content arriving later swaps immediately.
-- **Transition duration:** Controls the reveal and content-swap fade.
+- **Transition duration:** Controls how long the skeleton takes to fade in once the delay ends. The swap to content is instant.
 
 ## Customize timing
 
@@ -44,4 +44,4 @@ When a parent skeleton resolves and a nested `<Skeleton>` takes over a Stitch th
 
 ## Reduced motion
 
-Under `prefers-reduced-motion: reduce`, the fade becomes an instant swap and bone pulse animations stop. The grace delay and minimum duration stay active because they prevent flashing rather than animating motion.
+Under `prefers-reduced-motion: reduce`, the skeleton appears without a fade and bone pulse animations stop. The grace delay and minimum duration stay active because they prevent flashing rather than animating motion.

@@ -168,7 +168,7 @@ describe('useSkeletonTiming (ADR 0016 min-duration hold)', () => {
   it('falls back to the CSS defaults when the tokens read empty', () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    // Empty reads → defaults: delay 250ms + min-duration 600ms = hold to 850ms.
+    // Empty reads → defaults: delay 250ms + min-duration 300ms = hold to 550ms.
     mockComputedStyle({})
     const onRender = vi.fn()
 
@@ -178,7 +178,7 @@ describe('useSkeletonTiming (ADR 0016 min-duration hold)', () => {
     act(() => render(<Probe loading={false} onRender={onRender} />))
     expect(onRender).toHaveBeenLastCalledWith(true)
     act(() => {
-      vi.advanceTimersByTime(849 - 300)
+      vi.advanceTimersByTime(549 - 300)
     })
     expect(onRender).toHaveBeenLastCalledWith(true)
     act(() => {

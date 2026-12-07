@@ -182,7 +182,7 @@ _Avoid_: mock, restore, capture
 
 ### Reveal
 
-The skeleton-to-content swap and its timing, controlled by `--xr-skeleton-*` CSS custom properties: a grace delay before showing the skeleton, a minimum visible duration once shown, and a swap fade. Delay and fade run in pure CSS; the adapter enforces minimum visible duration by reading the same token.
+The skeleton-to-content swap and its timing, controlled by `--xr-skeleton-*` CSS custom properties: a grace delay before showing the skeleton, a minimum visible duration once shown, and the fade-in when the skeleton appears. The swap to content is instant. Delay and fade run in pure CSS; the adapter enforces minimum visible duration by reading the same token.
 _Avoid_: swap, unveil, transition (only the fade)
 
 ### Run

@@ -11,10 +11,10 @@ A Skeleton must reserve layout from the first loading frame to prevent shift, ye
 Mount the Skeleton immediately to reserve layout (never `display:none`), and govern its visual exposure with three public `--xr-skeleton-*` tokens (ADR 0017):
 
 - **`--xr-skeleton-delay`** (default `250ms`): grace period before the Skeleton becomes visible. Loads that finish inside this window never show a Skeleton.
-- **`--xr-skeleton-min-duration`** (default `600ms`, anchored at `loading_start + delay`): once visible, keeps the Skeleton on screen for at least this duration. Content arriving during the flash window waits; content arriving later swaps immediately.
-- **`--xr-skeleton-transition-duration`** (default `150ms`): duration of the Reveal fade.
+- **`--xr-skeleton-min-duration`** (default `300ms`, anchored at `loading_start + delay`): once visible, keeps the Skeleton on screen for at least this duration. Content arriving during the flash window waits; content arriving later swaps immediately.
+- **`--xr-skeleton-transition-duration`** (default `150ms`): duration of the Skeleton's fade-in once the delay ends. The swap to content is instant.
 
-The defaults keep fast loads under Doherty's ~400ms threshold and bound the worst-case flash-window hold (`250ms + 600ms = 850ms`) under Miller/Nielsen's ~1s ceiling. Anchoring minimum duration at skeleton-visible adds hold latency only inside the flash window, never on slow loads.
+The defaults keep fast loads under Doherty's ~400ms threshold. A `300ms` floor is long enough that a visible Skeleton does not read as a flash, while keeping the worst-case flash-window hold (`250ms + 300ms = 550ms`) well under Miller/Nielsen's ~1s ceiling. Anchoring minimum duration at skeleton-visible adds hold latency only inside the flash window, never on slow loads.
 
 ## Mechanism and responsibility split
 

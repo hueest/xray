@@ -18,8 +18,8 @@ Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-fr
 | `--xr-bone-fill`                                              | `var(--xr-bone-color)`         | Custom Bone paint (for example, a sheen gradient).                                                         |
 | `--xr-frame-color`                                            | `var(--xr-bone-color)`         | Frame border color; set to `transparent` to hide all Frames.                                               |
 | `--xr-skeleton-delay`                                         | `250ms`                        | Grace delay before showing the skeleton.                                                                   |
-| `--xr-skeleton-min-duration`                                  | `600ms`                        | Minimum visible duration once shown.                                                                       |
-| `--xr-skeleton-transition-duration`                           | `150ms`                        | Reveal and swap fade duration.                                                                             |
+| `--xr-skeleton-min-duration`                                  | `300ms`                        | Minimum visible duration once shown.                                                                       |
+| `--xr-skeleton-transition-duration`                           | `150ms`                        | Fade-in duration once the delay ends.                                                                      |
 
 ## Recipes
 

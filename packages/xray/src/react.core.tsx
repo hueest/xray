@@ -172,7 +172,7 @@ export function resolveContent<T>(
 
 // Mirror `BASE_CSS` fallback values for `--xr-skeleton-*` tokens (ADR 0016).
 const DEFAULT_SKELETON_DELAY_MS = 250
-const DEFAULT_SKELETON_MIN_DURATION_MS = 600
+const DEFAULT_SKELETON_MIN_DURATION_MS = 300
 
 function parseMs(value: string, fallback: number): number {
   const text = value.trim()
