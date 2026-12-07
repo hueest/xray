@@ -321,6 +321,12 @@ function jsonExpr(value: unknown, budget: { count: number }): string {
   return group('{', '}', fields, true)
 }
 
+/**
+ * Sentinel `plate` export that lets an uncaptured Plate pass `vite build` while `<Skeleton>`
+ * renders its `fallback`.
+ */
+export const UNCAPTURED = 'uncaptured'
+
 // Blanket eslint-disable avoids fighting consumer lint rules on recorded data while keeping tsc on.
 const MODULE_HEADER = [
   '/* eslint-disable */',
@@ -335,7 +341,7 @@ const MODULE_HEADER = [
  * parsed devalue flattened Fixture payload without ever reviving page values (ADR 0015, ADR 0034).
  */
 export function renderPlateSourceModule(parts: {
-  plate?: StoredPlate | null
+  plate?: StoredPlate | typeof UNCAPTURED | null
   fixturePayload?: unknown
 }): string {
   const sections: string[] = [MODULE_HEADER]

@@ -61,3 +61,16 @@ Import each Plate in the same module as the component that renders it. A Plate b
 - Imported where routes are declared, every Plate lands in the entry chunk.
 
 The one exception is a Plate rendered as the fallback for a lazy screen. Because that fallback displays before the screen loads, import it in the chunk that renders the fallback.
+
+## A Plate with no capture
+
+`vite build` fails when an imported Plate has no capture, and the error names the Plate. A Skeleton with nothing to show renders a blank loading state, so the build catches it before shipping. The dev server only warns because the capture comes next.
+
+Capture the Plate, or commit its module with a single opt-out line if it has to ship first:
+
+```ts
+// src/plates/checkout.ts
+export const plate = 'uncaptured'
+```
+
+With that line in place, the build passes and `<Skeleton>` renders its `fallback` for that Plate. Inside another Skeleton's Plate, its Stitch stays empty. The first capture replaces the opt-out line.

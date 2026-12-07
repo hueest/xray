@@ -21,7 +21,7 @@ import __xr0 from 'virtual:xray/plates/news-feed'
 export default Object.assign({/* plate */}, { refs: { 'news-feed': __xr0 } })
 ```
 
-The bundler chunks only the transitive closure of Plates a page uses. On disk (`src/plates/<name>.ts`), a Stitch stores only the bare child name (`{ ref }`); imports are synthesized at load. An unknown child resolves to an empty Plate (blank Stitch, never a build error), and self-references are dropped. Reference cycles beyond self-references are not guarded, as ESM live bindings tolerate them and Skeleton graphs are not expected to cycle.
+The bundler chunks only the transitive closure of Plates a page uses. On disk (`src/plates/<name>.ts`), a Stitch stores only the bare child name (`{ ref }`); imports are synthesized at load. A child with no capture fails the build the same way a direct import does ([ADR 0034](./0034-plate-modules.md)); in dev it resolves to an empty Plate (blank Stitch) with a warning. Self-references are dropped. Reference cycles beyond self-references are not guarded, as ESM live bindings tolerate them and Skeleton graphs are not expected to cycle.
 
 In dev, the live store takes precedence over static `refs` so recapturing a child hot-swaps it inside every parent. `PlateView` seeds the store from its resolved `refs` on mount so Stitches resolve before any recapture and survive a parent Hot-swap.
 

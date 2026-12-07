@@ -29,9 +29,9 @@ Two independent layers prevent a Plate's CSS from terminating `<style>`:
 - **Validate-time (`isValidPlateCss`):** rejects any CSS blob containing `</style`, `<!--`, `-->`, `<![CDATA[`, or NUL. Because finished CSS legitimately contains braces, newlines, and Media Queries Level 4 `<`/`>` range syntax, this guards the whole blob rather than individual declarations.
 - **Render-time (`escapeStyleText`):** lives in a dependency-free module so valibot never enters render bundles. Splices an empty CSS comment (`/**/`) into those terminators wherever CSS is interpolated into raw HTML strings (`renderPlateHtml` and `dangerouslySetInnerHTML`).
 
-### 4. Corrupt committed plate modules degrade cleanly
+### 4. Corrupt committed plate modules fail builds and never render
 
-Reads from `src/plates/<name>.ts` run the same `parseStoredPlate` check as POSTs. A missing module is the normal pre-capture state. A present module that fails to load or validate (syntax error, wrong shape, version mismatch, or injected terminator) degrades to an empty Plate and logs a named `invalid-plate-file` warning in dev and at build. Warnings name only the file; no payload, CSS, or parser error is echoed to disk or clients.
+Reads from `src/plates/<name>.ts` run the same `parseStoredPlate` check as POSTs. A present module that fails to load or validate (syntax error, wrong shape, version mismatch, or injected terminator) never reaches render. In dev it resolves to an empty Plate and the loader warns (`plate-invalid`), while a save over it warns through the diagnostics formatter (`invalid-plate-file`). A build that imports it fails, the same as a missing Plate ([ADR 0034](./0034-plate-modules.md)), so production never ships a blank loading state. Messages name only the file; no payload, CSS, or parser error is echoed to disk or clients.
 
 A rejected POST logs its reason in server output only through Vite's logger: the path of the first failing field and what the schema expected (`tree.kids.0.cls: expected /^[\w-]+…$/`), never the payload value. Faults outside validation (invalid JSON or an unserializable Fixture) log their message stripped of control characters and truncated to 200 characters.
 
@@ -53,5 +53,5 @@ The loader imports `<name>.ts` to read it, executing the module like `vite.confi
 ## Consequences
 
 - `/__xray` enforces method, content-type, declared/streamed size caps, same-origin writes, and generic error responses (400, 403, 413, 405, 415) that never echo untrusted input.
-- Malformed or hostile Plates (posted or committed) degrade to empty with a file-named warning and cannot break out of `<style>`.
+- Malformed or hostile Plates (posted or committed) are rejected with a file-named message and cannot break out of `<style>`.
 - Valibot stays out of all browser bundles; `escapeStyleText` stays standalone and dependency-free.

@@ -48,6 +48,7 @@ Call `__XRAY__.status()` to inspect state as plain JSON, and `__XRAY__.lightbox(
 - Capture every Plate from a `<Skeleton>` that renders real content. If a Plate is rendered as a fallback elsewhere, wrap the real content with the same Plate.
 - Import each Plate in the module of the component that renders it. Importing Plates in route definitions pulls them into the entry chunk.
 - Treat a refused capture as a signal that `<Skeleton>` sits too high in the tree. Move it down or split it before raising Collect limits.
+- `vite build` fails on an imported Plate with no capture. Capture it first; only when it cannot be captured yet, commit `src/plates/<name>.ts` with `export const plate = 'uncaptured'` and say so.
 - Do not access `__XRAY__.internal`. It is reserved for the adapter and HUD and changes without notice.
 
 ## Done when
@@ -55,4 +56,4 @@ Call `__XRAY__.status()` to inspect state as plain JSON, and `__XRAY__.lightbox(
 - `stop()` resolves and no Plate lists an unintended `lost` band.
 - `git status` shows only the Plates you intended to change.
 - With `lightbox(true, [name])`, screenshots at every width align with the real content (same rows, same columns, no layout shift when turned off).
-- The project's format, lint, and typecheck commands pass.
+- The project's format, lint, typecheck, and build commands pass.

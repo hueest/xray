@@ -107,7 +107,7 @@ Per-Site options (`delay`, `captureWalker`, Collect limits, Crop lengths) pass a
 
 `xrayVitePlugin` registers two Vite plugins:
 
-- **`xray:data`** (always active): Resolves `virtual:xray/plates/*` and emits the Bake (tree chunks plus CSS imports) in dev and build.
+- **`xray:data`** (always active): Resolves `virtual:xray/plates/*` and emits the Bake (tree chunks plus CSS imports) in dev and build. An imported Plate with no capture fails the build and warns in dev unless its module opts out with `export const plate = 'uncaptured'` ([ADR 0034](https://github.com/hueest/xray/blob/main/docs/adr/0034-plate-modules.md)).
 - **`xray:dev`** (`apply: 'serve'` only): Injects the dev client via `transformIndexHtml`, serves `POST /__xray`, and aliases `@hueest/xray/react` to `@hueest/xray/react/dev`. Production builds use the lean production adapter with zero dev code.
 
 Virtual modules deliberately skip `this.addWatchFile` so capture writes do not trigger reload loops. A dedicated plates-directory watcher handles manual edits and git checkouts instead. When a capture writes, both virtual modules invalidate, yet only the `.css` module reloads over HMR so the component tree does not remount and re-capture.

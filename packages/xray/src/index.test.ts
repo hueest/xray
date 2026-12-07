@@ -27,8 +27,27 @@ import {
   renderPlateModule,
 } from './index.ts'
 
+interface Issue {
+  message: string
+  pluginCode: string
+}
+
 interface HookCtx {
   addWatchFile: (file: string) => void
+  warn: (issue: Issue) => void
+  error: (issue: Issue) => never
+}
+
+function hookCtx(): HookCtx & { warnings: Issue[] } {
+  const warnings: Issue[] = []
+  return {
+    addWatchFile: () => {},
+    warnings,
+    warn: (issue) => void warnings.push(issue),
+    error: (issue) => {
+      throw Object.assign(new Error(issue.message), { pluginCode: issue.pluginCode })
+    },
+  }
 }
 
 function defined<T>(value: T | null | undefined, label: string): T {
@@ -112,10 +131,11 @@ describe('xrayVitePlugin', () => {
 
   describe('load', () => {
     let root: string
-    const ctx: HookCtx = { addWatchFile: () => {} }
+    let ctx = hookCtx()
 
     beforeEach(() => {
       root = mkdtempSync(join(tmpdir(), 'xray-'))
+      ctx = hookCtx()
     })
     afterEach(() => {
       rmSync(root, { recursive: true, force: true })
@@ -131,10 +151,13 @@ describe('xrayVitePlugin', () => {
     async function loadPlate(
       name: string,
       platesDir?: string,
+      command: 'serve' | 'build' = 'serve',
     ): Promise<{ plate: Plate; css: string } | undefined> {
       const [data] = xrayVitePlugin(platesDir ? { platesDir } : {})
-      const configResolved = callable<(config: { root: string }) => void>(data?.configResolved)
-      configResolved.call(ctx, { root })
+      const configResolved = callable<(config: { root: string; command: string }) => void>(
+        data?.configResolved,
+      )
+      configResolved.call(ctx, { root, command })
       const load = callable<(this: HookCtx, id: string) => Promise<string | undefined>>(data?.load)
       const code = await load.call(ctx, `\0virtual:xray/plates/${name}`)
       if (code === undefined) return undefined
@@ -156,11 +179,47 @@ describe('xrayVitePlugin', () => {
       return { plate, css }
     }
 
-    it('falls back to an empty plate when nothing is committed yet', async () => {
-      expect(await loadPlate('my-banner')).toEqual({
-        plate: { v: PLATE_VERSION, name: 'my-banner', chunks: null },
-        css: '',
-      })
+    const empty = { plate: { v: PLATE_VERSION, name: 'my-banner', chunks: null }, css: '' }
+    const emptyStored: StoredPlate = {
+      v: PLATE_VERSION,
+      name: 'my-banner',
+      breakpoints: [],
+      spans: [],
+      tree: null,
+      css: '',
+    }
+    const plateFile = () => join(root, 'src', 'plates', 'my-banner.ts')
+
+    it('falls back to an empty plate in dev and says why', async () => {
+      expect(await loadPlate('my-banner')).toEqual(empty)
+      expect(ctx.warnings.map((issue) => issue.pluginCode)).toEqual(['plate-missing'])
+    })
+
+    it('fails a build on a Plate with no capture and tells the cases apart', async () => {
+      const failure = (name = 'my-banner') =>
+        loadPlate(name, undefined, 'build').then(
+          () => undefined,
+          (error: { pluginCode?: string }) => error.pluginCode,
+        )
+      expect(await failure()).toBe('plate-missing')
+      expect(await failure('../escape')).toBe('plate-name')
+
+      mkdirSync(join(root, 'src', 'plates'), { recursive: true })
+      writeFileSync(plateFile(), 'export const fixture = 1 as const\n')
+      expect(await failure()).toBe('plate-fixture-only')
+
+      writePlateModule(plateFile(), { ...emptyStored, v: PLATE_VERSION + 1 })
+      expect(await failure()).toBe('plate-invalid')
+    })
+
+    it('builds a Plate that opts out, and a Plate captured as empty', async () => {
+      mkdirSync(join(root, 'src', 'plates'), { recursive: true })
+      writeFileSync(plateFile(), "export const plate = 'uncaptured'\n")
+      expect(await loadPlate('my-banner', undefined, 'build')).toEqual(empty)
+
+      writePlateModule(plateFile(), emptyStored)
+      expect(await loadPlate('my-banner', undefined, 'build')).toEqual(empty)
+      expect(ctx.warnings).toEqual([])
     })
 
     it('serializes the committed StoredPlate into the two artifacts, from the configured dir', async () => {
@@ -190,29 +249,11 @@ describe('xrayVitePlugin', () => {
       expect(css).toBe('[data-xr-root] .xr-my-banner-1 { display: flex }')
     })
 
-    it('falls back to an empty plate on a version mismatch', async () => {
-      // Written to the DEFAULT platesDir (src/plates, ADR 0032) so the default-config
-      // loader reads it.
-      writePlateModule(join(root, 'src', 'plates', 'my-banner.ts'), {
-        v: PLATE_VERSION + 1,
-        name: 'my-banner',
-        breakpoints: [],
-        tree: null,
-        css: '',
-      })
-      expect(await loadPlate('my-banner')).toEqual({
-        plate: { v: PLATE_VERSION, name: 'my-banner', chunks: null },
-        css: '',
-      })
-    })
-
-    it('falls back to an empty plate when the committed module fails to import', async () => {
+    it('falls back to an empty plate in dev when the committed module does not load', async () => {
       mkdirSync(join(root, 'src', 'plates'), { recursive: true })
-      writeFileSync(join(root, 'src', 'plates', 'my-banner.ts'), 'export const plate = { not valid')
-      expect(await loadPlate('my-banner')).toEqual({
-        plate: { v: PLATE_VERSION, name: 'my-banner', chunks: null },
-        css: '',
-      })
+      writeFileSync(plateFile(), 'export const plate = { not valid')
+      expect(await loadPlate('my-banner')).toEqual(empty)
+      expect(ctx.warnings.map((issue) => issue.pluginCode)).toEqual(['plate-invalid'])
     })
 
     it('ignores non-xray ids', async () => {
@@ -230,7 +271,7 @@ describe('xrayVitePlugin', () => {
   // route on the module id).
   describe('virtual css modules', () => {
     let root: string
-    const ctx: HookCtx = { addWatchFile: () => {} }
+    const ctx = hookCtx()
 
     beforeEach(() => {
       root = mkdtempSync(join(tmpdir(), 'xray-css-'))
@@ -376,7 +417,7 @@ describe('xray:dev', () => {
 
 describe('the generated env file (ADR 0032 as amended by ADR 0034)', () => {
   let root: string
-  const ctx: HookCtx = { addWatchFile: () => {} }
+  const ctx = hookCtx()
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'xray-env-'))
   })
@@ -640,7 +681,7 @@ describe('handleCapturePost', () => {
     const text = readFileSync(file, 'utf8')
     expect(text).toMatch(/^\/\* eslint-disable \*\/\n\/\/ Generated by xray /)
     expect(text).not.toContain('export const fixture')
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only import of our own rendered output
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only import of rendered output
     const ns = (await import(/* @vite-ignore */ pathToFileURL(file).href)) as { plate: unknown }
     // Written AS-IS — no server-side merge/accumulation.
     expect(ns.plate).toEqual(stored)
@@ -681,6 +722,13 @@ describe('handleCapturePost', () => {
 
     const full = await post({ plate: stored })
     expect(full.report()).toMatchObject({ status: 'changed', lost: [], gained: [{ max: 1200 }] })
+  })
+
+  it('saves over a Plate that opted out as a new one', async () => {
+    writeFileSync(join(root, 'my-banner.ts'), "export const plate = 'uncaptured'\n")
+    const first = await post({ plate: stored })
+    expect(first.report()).toMatchObject({ status: 'new' })
+    expect(first.warnings).toEqual([])
   })
 
   it('announces the bands the Session captured, not every band', async () => {
@@ -873,7 +921,7 @@ describe('handleCapturePost', () => {
       const graph = mockGraphServer()
       const [data, dev] = xrayVitePlugin()
       const configResolved = callable<(config: { root: string }) => void>(data?.configResolved)
-      const ctx: HookCtx = { addWatchFile: () => {} }
+      const ctx = hookCtx()
       configResolved.call(ctx, { root })
       const handlers: Record<string, (file: string) => void> = {}
       const server = {
@@ -1016,7 +1064,7 @@ describe('handleCapturePost', () => {
     expect(result.status()).toBe(200)
     expect(result.warnings.join('\n')).toContain('could not be read')
     expect(result.warnings.join('\n')).toContain('my-banner.ts')
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only import of our own rendered output
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only import of rendered output
     const ns = (await import(
       /* @vite-ignore */ `${pathToFileURL(join(root, 'my-banner.ts')).href}?t=after`
     )) as { plate: unknown }
@@ -1074,6 +1122,21 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
     expect(text).toContain('export const fixture = { type: "news", n: 1 } as const')
     // A Fixture recorded before first capture: no plate section to preserve.
     expect(text).not.toContain('export const plate')
+  })
+
+  it('keeps the opt-out of a Plate that builds with no capture', async () => {
+    writeFileSync(platePath('banner'), "export const plate = 'uncaptured'\n")
+    const result = await post({ name: 'banner', data: '[{"type":1,"n":2},"news",1]' })
+    expect(result.status()).toBe(204)
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only import of rendered output
+    const ns = (await import(
+      /* @vite-ignore */ `${pathToFileURL(platePath('banner')).href}?kept`
+    )) as {
+      plate: unknown
+      fixture: unknown
+    }
+    expect(ns.plate).toBe('uncaptured')
+    expect(ns.fixture).toEqual({ type: 'news', n: 1 })
   })
 
   it('upserts the fixture into an EXISTING plate module, preserving the plate export', async () => {
@@ -1342,7 +1405,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
 
 describe('the /__xray middleware origin gate', () => {
   let root: string
-  const ctx: HookCtx = { addWatchFile: () => {} }
+  const ctx = hookCtx()
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'xray-origin-'))
     // The gate names the mismatch server-side; keep test output quiet.

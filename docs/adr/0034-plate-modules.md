@@ -32,7 +32,18 @@ export const fixture = {
 
 ### 2. Virtual pipeline stays unchanged
 
-The virtual plate module, per-plate CSS module, `BASE_CSS` deduplication, and build-time Bake read the same `StoredPlate` as before. A missing module, or one exporting only `fixture` before first Capture, falls back to `emptyPlate`.
+The virtual plate module, per-plate CSS module, `BASE_CSS` deduplication, and build-time Bake read the same `StoredPlate` as before.
+
+An imported Plate with no capture fails `vite build`. The loader distinguishes three cases, each with its own code and message: no module (`plate-missing`), a module exporting only `fixture` (`plate-fixture-only`), and a module whose `plate` fails validation, including a mismatched `PLATE_VERSION` (`plate-invalid`). Because a Stitch imports its child module, an uncaptured child fails the same way. In dev these cases resolve to `emptyPlate` and warn once per name, since capture comes next. A Plate captured as empty counts as captured and builds.
+
+There is no plugin option to disable this check. A Plate that must ship before it can be captured opts out explicitly in its own module:
+
+```ts
+// src/plates/checkout.ts
+export const plate = 'uncaptured'
+```
+
+With the opt-out, the build passes, `<Skeleton>` renders its `fallback`, and the HUD lists the Plate as not captured. A Stitch to it renders nothing in place because the `fallback` belongs to an unmounted `<Skeleton>`. The first Capture replaces the opt-out line and reports the Plate as new; Fixture Record preserves the opt-out line.
 
 ### 3. Server reads plate modules with `import()`
 

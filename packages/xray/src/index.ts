@@ -22,7 +22,7 @@ import {
   formatDiagnostic,
   makeDiagnostic,
 } from './diagnostics.ts'
-import { renderEnvFile, renderPlateSourceModule } from './plate-source.ts'
+import { renderEnvFile, renderPlateSourceModule, UNCAPTURED } from './plate-source.ts'
 import { isValidPlateName } from './name.ts'
 import { parseStoredPlate, storedPlateIssue } from './validate.ts'
 
@@ -118,6 +118,8 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
 
   const dir = () => resolve(root, platesDir)
 
+  let building = false
+  const warned = new Set<string>()
   const platePath = (name: string) => resolve(root, platesDir, `${name}.ts`)
   const envPath = () => resolve(root, platesDir, 'xray-env.gen.d.ts')
 
@@ -125,6 +127,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
     name: 'xray:data',
     configResolved(config) {
       root = config.root
+      building = config.command === 'build'
     },
     resolveId(id) {
       // Keep virtual CSS ids unprefixed so Vite routes them through its CSS pipeline.
@@ -144,10 +147,16 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
       }
       if (!id.startsWith(RESOLVED_PREFIX)) return undefined
       const name = id.slice(RESOLVED_PREFIX.length)
-      if (!isValidPlateName(name)) return renderPlateModule(emptyPlate(name))
       // Skip addWatchFile so capture writes do not remount boundaries; updates flow over `xray:plate`.
-      const { plate } = await importPlateSource(platePath(name))
-      return renderPlateModule(plate ?? emptyPlate(name), name)
+      const source = isValidPlateName(name) ? await importPlateSource(platePath(name)) : undefined
+      if (!source?.plate && !source?.uncaptured) {
+        // Fail builds on uncaptured Plates so production never ships a blank loading state; dev warns once.
+        const issue = uncapturedIssue(name, `${platesDir}/${name}.ts`, source)
+        if (building) this.error(issue)
+        if (!warned.has(name)) this.warn(issue)
+        warned.add(name)
+      }
+      return renderPlateModule(source?.plate ?? emptyPlate(name), name)
     },
   }
 
@@ -642,7 +651,7 @@ export async function handleFixturePost(
     const file = platePath(name)
     const fixturePayload = JSON.parse(raw.data) as unknown
     await withFileLock(file, async () => {
-      const { plate, invalid } = await importPlateSource(file)
+      const { plate, invalid, uncaptured } = await importPlateSource(file)
       if (invalid) {
         // The plate half cannot be read back, so writing would drop it.
         logger.warn(
@@ -652,7 +661,10 @@ export async function handleFixturePost(
         res.end('the plate module does not load')
         return
       }
-      const moduleText = renderPlateSourceModule({ plate, fixturePayload })
+      const moduleText = renderPlateSourceModule({
+        plate: uncaptured ? UNCAPTURED : plate,
+        fixturePayload,
+      })
       // Skip unchanged writes so mtime and file watchers stay quiet.
       if (existsSync(file) && readFileSync(file, 'utf8') === moduleText) {
         res.statusCode = 204
@@ -783,12 +795,14 @@ async function importPlateSource(file: string): Promise<{
   fixture: unknown
   hasFixture: boolean
   invalid: boolean
+  // Opt-out via `export const plate = 'uncaptured'`.
+  uncaptured: boolean
 }> {
   let mtime: number
   try {
     mtime = statSync(file).mtimeMs
   } catch {
-    return { plate: null, fixture: undefined, hasFixture: false, invalid: false }
+    return { plate: null, fixture: undefined, hasFixture: false, invalid: false, uncaptured: false }
   }
   // Include a monotonic revision to defeat same-millisecond mtime collisions in Node's ESM cache.
   const key = `${mtime}-${fileRevs.get(file) ?? 0}`
@@ -801,14 +815,43 @@ async function importPlateSource(file: string): Promise<{
       unknown
     >
   } catch {
-    return { plate: null, fixture: undefined, hasFixture: false, invalid: true }
+    return { plate: null, fixture: undefined, hasFixture: false, invalid: true, uncaptured: false }
   }
-  const plate = ns.plate == null ? null : parseStoredPlate(ns.plate)
+  const uncaptured = ns.plate === UNCAPTURED
+  const plate = ns.plate == null || uncaptured ? null : parseStoredPlate(ns.plate)
   return {
     plate,
     fixture: ns.fixture,
     hasFixture: 'fixture' in ns,
-    invalid: ns.plate != null && !plate,
+    invalid: ns.plate != null && !uncaptured && !plate,
+    uncaptured,
+  }
+}
+
+function uncapturedIssue(
+  name: string,
+  file: string,
+  source: Awaited<ReturnType<typeof importPlateSource>> | undefined,
+): { message: string; pluginCode: string } {
+  const optOut = `or commit ${file} with \`export const plate = '${UNCAPTURED}'\` to build without it`
+  if (!source) {
+    return { pluginCode: 'plate-name', message: `[xray] "${name}" is not a valid Plate name.` }
+  }
+  if (source.invalid) {
+    return {
+      pluginCode: 'plate-invalid',
+      message: `[xray] the Plate "${name}" does not load: ${file} is broken or was captured by another version of xray. Capture it again in dev.`,
+    }
+  }
+  if (source.hasFixture) {
+    return {
+      pluginCode: 'plate-fixture-only',
+      message: `[xray] the Plate "${name}" has a Fixture and no capture. Capture it in dev, ${optOut}.`,
+    }
+  }
+  return {
+    pluginCode: 'plate-missing',
+    message: `[xray] the Plate "${name}" has no capture. Capture it in dev, ${optOut}.`,
   }
 }
 
