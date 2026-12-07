@@ -1,8 +1,8 @@
 /**
- * Bumped on breaking `StoredPlate` format changes; mismatched plate files degrade to empty until
+ * Bumped on breaking `StoredPlate` format changes; mismatched plate files are rejected until
  * recaptured (ADR 0022).
  */
-export const PLATE_VERSION = 1
+export const PLATE_VERSION = 2
 
 /** Virtual-module prefix for importing Plates (`virtual:xray/plates/<name>`). */
 export const VIRTUAL_PREFIX = 'virtual:xray/plates/'
@@ -141,8 +141,16 @@ export interface ViewCapture {
 export interface StoredPlate extends GatedPlate {
   /** Pruned responsive width thresholds used to derive Coverage bands (ADR 0029). */
   breakpoints: number[]
-  /** Captured width spans for partial-session Coverage; absent on legacy plates (ADR 0029). */
-  spans?: Span[]
+  /** Captured width spans for Coverage; partial sessions record only visited bands (ADR 0029). */
+  spans: Span[]
+}
+
+/**
+ * Injective per-Plate class prefix (`xr-<name>-`) that isolates stitched Plates (ADR 0007).
+ * Encoding `/` as `--` stays injective because `isValidPlateName` bans `--` and edge hyphens.
+ */
+export function classBase(plateName: string): string {
+  return `xr-${plateName.replace(/\//g, '--')}-`
 }
 
 /** Renderer-owned class applied to every Skeleton root. */

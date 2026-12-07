@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { toChunks } from './chunk.ts'
 import { emit, EMPTY_STYLE, type IRBundle, type IRKind, type IRNode } from './ir.ts'
-import type { RenderNode } from './plate.ts'
+import { classBase, type RenderNode } from './plate.ts'
 import { templateIR } from './distil.ts'
 
 // Focused tests for the Phase-2 Template pass (collapse uniform sibling runs into
@@ -224,10 +224,10 @@ describe('toChunks (template chunk)', () => {
   it('serializes a count node to a { t, n } chunk carrying the cell HTML once', () => {
     const node: RenderNode = {
       count: 5,
-      cls: 'xr-x-1',
-      kids: [{ leaf: 'text-line', cls: 'xr-x-2' }],
+      cls: '1',
+      kids: [{ leaf: 'text-line', cls: '2' }],
     }
-    const chunks = toChunks([node])
+    const chunks = toChunks([node], classBase('x'))
     expect(chunks).toHaveLength(1)
     const chunk = chunks[0]
     if (chunk === undefined || typeof chunk === 'string' || !('t' in chunk)) {

@@ -8,12 +8,13 @@ describe('parseStoredPlate (the ADR 0022 disk/wire shape)', () => {
     v: PLATE_VERSION,
     name: 'product-dashboard',
     breakpoints: [768, 1024],
+    spans: [{ max: 768 }, { min: 768, max: 1024 }, { min: 1024 }],
     tree: {
-      cls: 'xr-product-dashboard-0',
+      cls: '0',
       kids: [
-        { leaf: 'box', cls: 'xr-product-dashboard-1' },
+        { leaf: 'box', cls: '1' },
         { ref: 'news-feed' },
-        { leaf: 'text-line', cls: 'xr-product-dashboard-2', count: 4 },
+        { leaf: 'text-line', cls: '2', count: 4 },
       ],
     },
     css: '[data-xr-root] .xr-product-dashboard-1 { display: flex }\n@media (min-width: 768px) { [data-xr-root] .xr-product-dashboard-0 { display: none !important } }',
@@ -24,15 +25,20 @@ describe('parseStoredPlate (the ADR 0022 disk/wire shape)', () => {
   })
 
   it('accepts a capture-less plate (null tree, empty css)', () => {
-    expect(
-      parseStoredPlate({ v: PLATE_VERSION, name: 'empty', breakpoints: [], tree: null, css: '' }),
-    ).toEqual({
+    const empty = {
       v: PLATE_VERSION,
       name: 'empty',
       breakpoints: [],
+      spans: [],
       tree: null,
       css: '',
-    })
+    }
+    expect(parseStoredPlate(empty)).toEqual(empty)
+  })
+
+  it('rejects a StoredPlate with no spans', () => {
+    const { spans: _, ...noSpans } = valid
+    expect(parseStoredPlate(noSpans)).toBeNull()
   })
 
   it('allows braces, newlines, and MQ4 range syntax in the css blob (legitimate post-classify CSS)', () => {
@@ -58,11 +64,11 @@ describe('parseStoredPlate (the ADR 0022 disk/wire shape)', () => {
 
   it('rejects a class list that could leave its attribute', () => {
     const withCls = (cls: string) => parseStoredPlate({ ...valid, tree: { kids: [{ cls }] } })
-    expect(withCls('xr-a-0 xr-a--b-1z')).not.toBeNull()
-    expect(withCls('xr-a-0"><img src=x onerror=alert(1)>')).toBeNull()
-    expect(withCls("xr-a-0' onclick='x")).toBeNull()
-    expect(withCls('xr-a-0\nxr-a-1')).toBeNull()
-    expect(parseStoredPlate({ ...valid, tree: { cls: 'xr-a-0">' } })).toBeNull()
+    expect(withCls('0 1z')).not.toBeNull()
+    expect(withCls('0"><img src=x onerror=alert(1)>')).toBeNull()
+    expect(withCls("0' onclick='x")).toBeNull()
+    expect(withCls('0\n1')).toBeNull()
+    expect(parseStoredPlate({ ...valid, tree: { cls: '0">' } })).toBeNull()
   })
 
   it('rejects a non-object body', () => {

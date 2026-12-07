@@ -6,7 +6,7 @@ status: accepted
 
 Per-node id-scoped rules (`[data-xr-root="name"] [data-xr="name:1234"] { ... }`) repeat identical declaration bodies and scope prefixes across hundreds of elements, inflating Plate CSS and style recalculation cost.
 
-Instead, Classify (running inside Serialize, ADR 0022) content-addresses rules by `(layered, spec, media, container, declarations)`. Each distinct key becomes one per-Plate class emitted once as `[data-xr-root] .xr-<plate>-<n> { ... }` in cascade order. Nodes carry their `cls` token list with no per-node `data-xr` attribute; only `data-xr-root` and `data-xr-boundary` remain on roots and Stitch boundaries.
+Instead, Classify (running inside Serialize, ADR 0022) content-addresses rules by `(layered, spec, media, container, declarations)`. Each distinct key becomes one per-Plate class emitted once as `[data-xr-root] .xr-<plate>-<n> { ... }` in cascade order. Nodes carry their `cls` token list with no per-node `data-xr` attribute; only `data-xr-root` and `data-xr-boundary` remain on roots and Stitch boundaries. Stored trees hold bare tokens without the repeating `xr-<plate>-` prefix, which otherwise dominates serialized tree size; chunk lowering restores the prefix from the Plate's name so rendered markup matches the full class names in CSS.
 
 ## Per-Plate sequential class names
 
@@ -21,7 +21,7 @@ Class names are namespaced by Plate (`xr-<plate>-...`). Two alternatives fail is
 - **Global content classes.** Two Plates that share a class (such as `img { height: auto }`) emit their CSS blocks in page order, so a later Plate's block can re-assert a lower-priority rule over an earlier Plate's winning rule. Keeping tokens per-Plate avoids cross-Plate cascade interference without hurting bundle size, since Plates are already separate modules.
 - **Attribute-value scoping (`[data-xr-root="name"] .x`).** Breaks nested Stitches (ADR 0006): a child node sits inside both parent and child roots, so a parent's descendant selector leaks into any child sharing the token.
 
-The name-to-prefix mapping must be injective so distinct Plate names never collide. `encodePlateName` (`classify.ts`) encodes `/` as `--` (`product/card` to `product--card`), and `isValidPlateName` (`name.ts`) disallows literal `--`, doubled hyphens, and edge hyphens inside segments so names like `a/-b` and `a-/b` cannot encode to the same prefix.
+The name-to-prefix mapping must be injective so distinct Plate names never collide. `classBase` (`plate.ts`) encodes `/` as `--` (`product/card` to `product--card`), and `isValidPlateName` (`name.ts`) disallows literal `--`, doubled hyphens, and edge hyphens inside segments so names like `a/-b` and `a-/b` cannot encode to the same prefix.
 
 ## Unlayered rules ordered by cascade rank
 

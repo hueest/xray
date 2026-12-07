@@ -176,13 +176,14 @@ describe('renderPlateSourceModule — the plate section and the whole module (AD
     v: 1,
     name: 'demo',
     breakpoints: [],
+    spans: [],
     tree: null,
     css: '',
   }
 
   it('renders the StoredPlate structure as a pretty named plate export', () => {
     expect(stripHeader(renderPlateSourceModule({ plate }))).toBe(
-      'export const plate = { v: 1, name: "demo", breakpoints: [], tree: null, css: "" }\n',
+      'export const plate = { v: 1, name: "demo", breakpoints: [], spans: [], tree: null, css: "" }\n',
     )
   })
 
@@ -195,7 +196,7 @@ describe('renderPlateSourceModule — the plate section and the whole module (AD
     )
     expect(text).toBe(
       [
-        'export const plate = { v: 1, name: "demo", breakpoints: [], tree: null, css: "" }',
+        'export const plate = { v: 1, name: "demo", breakpoints: [], spans: [], tree: null, css: "" }',
         '',
         'export const fixture = { a: 1 } as const',
         '',
@@ -225,7 +226,8 @@ describe('renderPlateSourceModule — the plate section and the whole module (AD
       v: 1,
       name: 'news-feed',
       breakpoints: [390, 768],
-      tree: { kids: [{ leaf: 'text-line', cls: 'xr-news-feed-1' }] },
+      spans: [{ max: 390 }, { min: 390, max: 768 }, { min: 768 }],
+      tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
       css: '[data-xr-root] .xr-news-feed-1 { display: flex }',
     }
     const fixtureValue = {

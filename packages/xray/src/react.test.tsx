@@ -39,8 +39,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const plate: Plate = serializePlate({
   v: PLATE_VERSION,
   name: 'my-banner',
-  tree: { kids: [{ cls: 'xr-flex', kids: [{ leaf: 'text-line' }] }] },
-  css: '[data-xr-root] .xr-flex { display: flex }',
+  tree: { kids: [{ cls: 'flex', kids: [{ leaf: 'text-line' }] }] },
+  css: '[data-xr-root] .xr-my-banner-flex { display: flex }',
 })
 
 const bare: Plate = serializePlate({ v: PLATE_VERSION, name: 'my-banner', tree: null, css: '' })
@@ -53,14 +53,14 @@ function defined<T>(value: T | null | undefined, label: string): T {
 const child: Plate = serializePlate({
   v: PLATE_VERSION,
   name: 'news-feed',
-  tree: { kids: [{ cls: 'xr-child1', leaf: 'box' }] },
+  tree: { kids: [{ cls: 'child1', leaf: 'box' }] },
   css: '',
 })
 const parent: Plate = {
   ...serializePlate({
     v: PLATE_VERSION,
     name: 'dashboard',
-    tree: { kids: [{ cls: 'xr-own', leaf: 'text-line' }, { ref: 'news-feed' }] },
+    tree: { kids: [{ cls: 'own', leaf: 'text-line' }, { ref: 'news-feed' }] },
     css: '',
   }),
   refs: { 'news-feed': child },
@@ -373,11 +373,11 @@ describe.each([
   it('mounts the referenced child plate at a stitch (static refs)', () => {
     render(<Skeleton plate={parent} loading />)
     // The parent's own leaf renders…
-    expect(container.querySelector('[data-xr-root="dashboard"] .xr-own')).not.toBeNull()
+    expect(container.querySelector('[data-xr-root="dashboard"] .xr-dashboard-own')).not.toBeNull()
     // …and the stitch mounts the child plate's own root + leaf.
     const childRoot = container.querySelector('[data-xr-root="news-feed"]')
     expect(childRoot).not.toBeNull()
-    expect(childRoot?.querySelector('.xr-child1')).not.toBeNull()
+    expect(childRoot?.querySelector('.xr-news-feed-child1')).not.toBeNull()
   })
 
   it('emits no <style> anywhere in a stitched tree (styling is the CSS pipeline’s job)', () => {
@@ -879,22 +879,22 @@ describe('live plate store (dev hot-swap without remount)', () => {
         <p>real</p>
       </DevSkeleton>,
     )
-    // Initially the store is empty → the prop plate renders (its `.xr-flex` node).
-    expect(container.querySelector('.xr-flex')).not.toBeNull()
-    expect(container.querySelector('.xr-fresh')).toBeNull()
+    // Initially the store is empty → the prop plate renders (its `.xr-my-banner-flex` node).
+    expect(container.querySelector('.xr-my-banner-flex')).not.toBeNull()
+    expect(container.querySelector('.xr-my-banner-fresh')).toBeNull()
 
     // A capture lands: the store plate renders in place, no remount.
     const fresh: Plate = serializePlate({
       v: PLATE_VERSION,
       name: 'my-banner',
-      tree: { kids: [{ cls: 'xr-fresh', leaf: 'box' }] },
+      tree: { kids: [{ cls: 'fresh', leaf: 'box' }] },
       css: '',
     })
     act(() => {
       globalThis.__XRAY__?.internal.updatePlate?.('my-banner', fresh)
     })
-    expect(container.querySelector('.xr-fresh')).not.toBeNull()
-    expect(container.querySelector('.xr-flex')).toBeNull()
+    expect(container.querySelector('.xr-my-banner-fresh')).not.toBeNull()
+    expect(container.querySelector('.xr-my-banner-flex')).toBeNull()
   })
 })
 
@@ -931,20 +931,24 @@ describe('stitches — store hot-swap (dev)', () => {
     render(<DevSkeleton plate={parent} loading />)
     // Seeded from the parent's refs → the child renders even though the store
     // started empty.
-    expect(container.querySelector('[data-xr-root="news-feed"] .xr-child1')).not.toBeNull()
+    expect(
+      container.querySelector('[data-xr-root="news-feed"] .xr-news-feed-child1'),
+    ).not.toBeNull()
 
     // Re-capturing the child hot-swaps it inside the parent, no remount.
     const freshChild: Plate = serializePlate({
       v: PLATE_VERSION,
       name: 'news-feed',
-      tree: { kids: [{ cls: 'xr-child7', leaf: 'media' }] },
+      tree: { kids: [{ cls: 'child7', leaf: 'media' }] },
       css: '',
     })
     act(() => {
       globalThis.__XRAY__?.internal.updatePlate?.('news-feed', freshChild)
     })
-    expect(container.querySelector('[data-xr-root="news-feed"] .xr-child7')).not.toBeNull()
-    expect(container.querySelector('[data-xr-root="news-feed"] .xr-child1')).toBeNull()
+    expect(
+      container.querySelector('[data-xr-root="news-feed"] .xr-news-feed-child7'),
+    ).not.toBeNull()
+    expect(container.querySelector('[data-xr-root="news-feed"] .xr-news-feed-child1')).toBeNull()
   })
 })
 
@@ -1068,7 +1072,7 @@ describe('Skeleton instant reveal — cascade (ADR 0020)', () => {
   const grandchild: Plate = serializePlate({
     v: PLATE_VERSION,
     name: 'grandchild',
-    tree: { kids: [{ cls: 'xr-gc', leaf: 'box' }] },
+    tree: { kids: [{ cls: 'gc', leaf: 'box' }] },
     css: '',
   })
   const childWithGrand: Plate = {

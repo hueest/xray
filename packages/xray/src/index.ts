@@ -400,8 +400,8 @@ function answerSave(
   stored: StoredPlate,
   status: SaveReport['status'],
 ): void {
-  const before = previous ? coverageOf(previous).spans : []
-  const after = coverageOf(stored).spans
+  const before = previous?.spans ?? []
+  const after = stored.spans
   const report: SaveReport = {
     name: stored.name,
     status,
@@ -444,20 +444,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-// Partition a plate's sorted breakpoints into complete coverage spans as a fallback for legacy plates.
-function spansFromBreakpoints(breakpoints: readonly number[]): Span[] {
-  const sorted = [...breakpoints].toSorted((a, b) => a - b)
-  if (sorted.length === 0) return [{}]
-  const spans: Span[] = [{ max: sorted[0] }]
-  for (let i = 0; i < sorted.length - 1; i++) spans.push({ min: sorted[i], max: sorted[i + 1] })
-  spans.push({ min: sorted.at(-1) })
-  return spans
-}
-
-// Read a stored Plate's captured spans (ADR 0029), falling back to full breakpoint coverage for legacy plates.
+// Read a stored Plate's captured spans (ADR 0029).
 function coverageOf(plate: StoredPlate): { breakpoints: number[]; spans: Span[] } {
-  const breakpoints = plate.breakpoints ?? []
-  return { breakpoints, spans: plate.spans ?? spansFromBreakpoints(breakpoints) }
+  return { breakpoints: plate.breakpoints, spans: plate.spans }
 }
 
 // Broadcast tree-only Plate chunks and Coverage over WS; CSS updates travel via CSS HMR (ADR 0026).
@@ -864,7 +853,7 @@ function uncapturedIssue(
  */
 export function renderPlateModule(merged: GatedPlate, name: string = merged.name): string {
   const refs = collectRefs(merged.tree).filter((ref) => ref !== name && isValidPlateName(ref))
-  const json = JSON.stringify(serializePlate({ ...merged, name }))
+  const json = JSON.stringify(serializePlate(merged, name))
   // Emit base.css before the plate's css via JS imports so Vite dedupes base.css once per app
   // while preserving source order.
   const cssImports = `import ${JSON.stringify(BASE_CSS_ID)}\nimport ${JSON.stringify(plateCssId(name))}`

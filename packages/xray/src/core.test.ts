@@ -9,11 +9,11 @@ import { renderPlateHtml } from './core.ts'
 // receives the css explicitly — the standard composition is
 // `composeCss(css)` (BASE_CSS + the plate's rules); the caller owns it.
 describe('renderPlateHtml', () => {
-  const plateCss = '[data-xr-root] .xr-flex { display: flex }'
+  const plateCss = '[data-xr-root] .xr-my-banner-flex { display: flex }'
   const plate: Plate = serializePlate({
     v: PLATE_VERSION,
     name: 'my-banner',
-    tree: { kids: [{ cls: 'xr-flex', kids: [{ leaf: 'text-line' }] }] },
+    tree: { kids: [{ cls: 'flex', kids: [{ leaf: 'text-line' }] }] },
     css: plateCss,
   })
 
@@ -65,13 +65,13 @@ describe('renderPlateHtml', () => {
     const feed: Plate = serializePlate({
       v: PLATE_VERSION,
       name: 'feed',
-      tree: { kids: [{ count: 3, cls: 'xr-cell', kids: [{ leaf: 'text-line', cls: 'xr-b' }] }] },
+      tree: { kids: [{ count: 3, cls: 'cell', kids: [{ leaf: 'text-line', cls: 'b' }] }] },
       css: '',
     })
     const html = renderPlateHtml(feed, composeCss(''))
     expect(html).toContain('data-xr-root="feed"')
     // One template cell in the plate, rendered as N cells in the markup.
-    expect((html.match(/xr-cell/g) ?? []).length).toBe(3)
+    expect((html.match(/xr-feed-cell/g) ?? []).length).toBe(3)
   })
 
   it('renders a stitch-free wrapper around a templated run', () => {
@@ -83,16 +83,16 @@ describe('renderPlateHtml', () => {
       tree: {
         kids: [
           {
-            cls: 'xr-wrap',
-            kids: [{ count: 2, cls: 'xr-cell', kids: [{ leaf: 'box', cls: 'xr-b' }] }],
+            cls: 'wrap',
+            kids: [{ count: 2, cls: 'cell', kids: [{ leaf: 'box', cls: 'b' }] }],
           },
         ],
       },
       css: '',
     })
     const html = renderPlateHtml(wrapped, composeCss(''))
-    expect(html).toContain('xr-wrap')
-    expect((html.match(/xr-cell/g) ?? []).length).toBe(2)
+    expect(html).toContain('xr-wrapped-wrap')
+    expect((html.match(/xr-wrapped-cell/g) ?? []).length).toBe(2)
   })
 
   it('still throws on a stitched plate — that needs a framework adapter', () => {

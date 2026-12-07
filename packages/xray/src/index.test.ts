@@ -80,6 +80,7 @@ const platedStored = (name: string): StoredPlate => ({
   v: PLATE_VERSION,
   name,
   breakpoints: [],
+  spans: [],
   tree: null,
   css: '',
 })
@@ -232,7 +233,8 @@ describe('xrayVitePlugin', () => {
         v: PLATE_VERSION,
         name: 'my-banner',
         breakpoints: [],
-        tree: { kids: [{ leaf: 'text-line', cls: 'xr-my-banner-1' }] },
+        spans: [{}],
+        tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
         css: '[data-xr-root] .xr-my-banner-1 { display: flex }',
       }
       writePlateModule(join(root, 'plates', 'my-banner.ts'), stored)
@@ -294,7 +296,8 @@ describe('xrayVitePlugin', () => {
         v: PLATE_VERSION,
         name: 'my-banner',
         breakpoints: [],
-        tree: { kids: [{ leaf: 'text-line', cls: 'xr-my-banner-1' }] },
+        spans: [{}],
+        tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
         css: '[data-xr-root] .xr-my-banner-1 { display: flex }',
       }
       writePlateModule(join(root, 'src', 'plates', 'my-banner.ts'), stored)
@@ -525,18 +528,16 @@ describe('the generated env file (ADR 0032 as amended by ADR 0034)', () => {
 })
 
 describe('readCoverage', () => {
-  it('reads per-plate breakpoints and DERIVES coverage bands from disk, skipping non-modules', async () => {
+  it('reads per-plate breakpoints and spans from disk, skipping non-modules', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'xray-cov-'))
     try {
-      // A committed StoredPlate (ADR 0022): disk carries no per-View spans
-      // — the bands derive from `breakpoints` (a StoredPlate sweeps every
-      // width in one session, so coverage is complete). [768, 1024] partitions into
-      // three covered bands: open-min, the middle pair, open-max.
+      // Full Sweep across two breakpoints partitions into three bands.
       writePlateModule(join(dir, 'dash.ts'), {
         v: PLATE_VERSION,
         name: 'dash',
         breakpoints: [768, 1024],
-        tree: { kids: [{ leaf: 'box', cls: 'xr-dash-1' }] },
+        spans: [{ max: 768 }, { min: 768, max: 1024 }, { min: 1024 }],
+        tree: { kids: [{ leaf: 'box', cls: '1' }] },
         css: '',
       })
       writeFileSync(join(dir, 'notes.txt'), 'ignored')
@@ -552,14 +553,15 @@ describe('readCoverage', () => {
     }
   })
 
-  it('derives one open band for a StoredPlate with no breakpoints', async () => {
+  it('reads one open band for a StoredPlate with no breakpoints', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'xray-cov0-'))
     try {
       writePlateModule(join(dir, 'solo.ts'), {
         v: PLATE_VERSION,
         name: 'solo',
         breakpoints: [],
-        tree: { kids: [{ leaf: 'text-line', cls: 'xr-solo-1' }] },
+        spans: [{}],
+        tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
         css: '',
       })
       expect(await readCoverage(dir)).toEqual({ solo: { breakpoints: [], spans: [{}] } })
@@ -568,7 +570,7 @@ describe('readCoverage', () => {
     }
   })
 
-  it('prefers STORED spans over the derived complete assumption (ADR 0029)', async () => {
+  it('reports only the bands a partial Session captured (ADR 0029)', async () => {
     // A partial browse session captured ONE band of four; the plate says so, and
     // coverage must repeat it instead of assuming every band complete.
     const dir = mkdtempSync(join(tmpdir(), 'xray-covs-'))
@@ -578,7 +580,7 @@ describe('readCoverage', () => {
         name: 'feed',
         breakpoints: [576, 1200],
         spans: [{ min: 1200 }],
-        tree: { kids: [{ leaf: 'box', cls: 'xr-feed-1' }] },
+        tree: { kids: [{ leaf: 'box', cls: '1' }] },
         css: '',
       })
       expect(await readCoverage(dir)).toEqual({
@@ -668,7 +670,8 @@ describe('handleCapturePost', () => {
     v: PLATE_VERSION,
     name: 'my-banner',
     breakpoints: [1200],
-    tree: { kids: [{ leaf: 'text-line', cls: 'xr-my-banner-1' }] },
+    spans: [{ max: 1200 }, { min: 1200 }],
+    tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
     css: '[data-xr-root] .xr-my-banner-1 { width: 10px }',
   }
 
@@ -1144,7 +1147,8 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
       v: PLATE_VERSION,
       name: 'banner',
       breakpoints: [390],
-      tree: { kids: [{ leaf: 'text-line', cls: 'xr-banner-1' }] },
+      spans: [{ max: 390 }, { min: 390 }],
+      tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
       css: '[data-xr-root] .xr-banner-1 { display: flex }',
     })
     const result = await post({ name: 'banner', data: '[{"type":1,"n":2},"news",1]' })
@@ -1273,6 +1277,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
       v: PLATE_VERSION,
       name: 'plain',
       breakpoints: [],
+      spans: [],
       tree: null,
       css: '',
     })
@@ -1476,7 +1481,8 @@ describe('the /__xray middleware origin gate', () => {
     v: PLATE_VERSION,
     name: 'my-banner',
     breakpoints: [],
-    tree: { kids: [{ leaf: 'text-line', cls: 'xr-my-banner-1' }] },
+    spans: [{}],
+    tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
     css: '',
   }
   // The middleware writes into the default platesDir (src/plates, ADR 0032);
@@ -1537,6 +1543,55 @@ describe('the /__xray middleware origin gate', () => {
   })
 })
 
+describe('serializePlate', () => {
+  it('lowers bare class tokens to the class names the css selects', () => {
+    const merged: GatedPlate = {
+      v: PLATE_VERSION,
+      name: 'product/card',
+      tree: {
+        cls: '0',
+        kids: [
+          { leaf: 'text-line', cls: '1 2' },
+          { cls: '1', kids: [{ ref: 'news-feed' }] },
+        ],
+      },
+      css: [
+        '[data-xr-root].xr-product--card-0 { --gap: 1rem }',
+        '[data-xr-root] .xr-product--card-1 { display: flex }',
+        '[data-xr-root] .xr-product--card-2 { width: 50px }',
+      ].join('\n'),
+    }
+    const plate = serializePlate(merged)
+    expect(plate).toEqual({
+      v: PLATE_VERSION,
+      name: 'product/card',
+      chunks: [
+        '<div class="xr-node xr-leaf xr-leaf-text-line xr-product--card-1 xr-product--card-2"></div>',
+        { c: 'xr-node xr-product--card-1', k: [{ r: 'news-feed' }] },
+      ],
+      rootCls: 'xr-product--card-0',
+    })
+    const selected = merged.css.match(/xr-product--card-\w+/g)
+    const lowered = JSON.stringify(plate).match(/xr-product--card-\w+/g)
+    expect(new Set(lowered)).toEqual(new Set(selected))
+  })
+
+  it('names the Plate as asked and keeps the class names of the name it was captured under', () => {
+    const merged: GatedPlate = {
+      v: PLATE_VERSION,
+      name: 'my-banner',
+      tree: { cls: '0', kids: [{ leaf: 'text-line', cls: '1' }] },
+      css: '[data-xr-root] .xr-my-banner-1 { display: flex }',
+    }
+    expect(serializePlate(merged, 'other-name')).toEqual({
+      v: PLATE_VERSION,
+      name: 'other-name',
+      chunks: ['<div class="xr-node xr-leaf xr-leaf-text-line xr-my-banner-1"></div>'],
+      rootCls: 'xr-my-banner-0',
+    })
+  })
+})
+
 // The two-artifact module shape (plan 005 round 2) is the ONLY shape
 // `renderPlateModule` produces: two side-effect css imports (the SHARED
 // `virtual:xray/base.css`, deduped by module identity, plus the plate's own
@@ -1594,7 +1649,7 @@ describe('renderPlateModule', () => {
     const withCss: GatedPlate = {
       v: PLATE_VERSION,
       name: 'my-banner',
-      tree: { kids: [{ leaf: 'text-line', cls: 'xr-my-banner-1' }] },
+      tree: { kids: [{ leaf: 'text-line', cls: '1' }] },
       css: '[data-xr-root] .xr-my-banner-1 { display: flex }',
     }
     const code = renderPlateModule(withCss)

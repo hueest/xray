@@ -69,17 +69,15 @@ const storedPlateSchema: v.GenericSchema<StoredPlate> = v.object({
   v: v.literal(PLATE_VERSION),
   name: v.pipe(v.string(), v.check(isValidPlateName, 'invalid plate name')),
   breakpoints: v.pipe(v.array(v.pipe(finiteNumber, v.minValue(0))), v.maxLength(MAX_BREAKPOINTS)),
-  // Optional for older plates without recorded coverage bands (ADR 0029).
-  spans: v.optional(
-    v.pipe(
-      v.array(
-        v.object({
-          min: v.optional(v.pipe(finiteNumber, v.minValue(0))),
-          max: v.optional(v.pipe(finiteNumber, v.minValue(0))),
-        }),
-      ),
-      v.maxLength(MAX_BREAKPOINTS + 1),
+  // Captured coverage bands (ADR 0029).
+  spans: v.pipe(
+    v.array(
+      v.object({
+        min: v.optional(v.pipe(finiteNumber, v.minValue(0))),
+        max: v.optional(v.pipe(finiteNumber, v.minValue(0))),
+      }),
     ),
+    v.maxLength(MAX_BREAKPOINTS + 1),
   ),
   tree: v.nullable(renderNodeSchema),
   css: v.pipe(v.string(), v.check(isValidPlateCss, 'invalid plate css')),
@@ -87,8 +85,8 @@ const storedPlateSchema: v.GenericSchema<StoredPlate> = v.object({
 
 /**
  * Validate a posted or committed `StoredPlate` (ADR 0022). Returns `null` on any structural,
- * version, size, or `<style>`-breakout failure so callers degrade to empty or HTTP 400 without
- * echoing untrusted input.
+ * version, size, or `<style>`-breakout failure so callers report an invalid plate module or HTTP
+ * 400 without echoing untrusted input.
  */
 export function parseStoredPlate(value: unknown): StoredPlate | null {
   const result = v.safeParse(storedPlateSchema, value)

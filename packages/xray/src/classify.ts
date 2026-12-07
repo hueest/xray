@@ -1,4 +1,5 @@
 import {
+  classBase,
   type PlateNode,
   type PlateRule,
   type RenderNode,
@@ -25,7 +26,7 @@ export function classify(
   // Namespace classes by plate name so stitched plates cannot reorder each
   // other's shared selectors (ADR 0006, ADR 0007). Attribute-value scoping
   // cannot replace this because descendant combinators cross nested roots.
-  const classBase = `${CLASS_PREFIX}${encodePlateName(plateName)}-`
+  const base = classBase(plateName)
   // Strip inert font decls before content-addressing so rules that differ only
   // by font properties deduplicate.
   const filtered = dropDeadDecls(rules)
@@ -57,7 +58,7 @@ export function classify(
     let name = nameForKey.get(key)
     if (name === undefined) {
       // Sequential ids compress better than hashes and stay collision-free under the plate prefix.
-      name = classBase + nameForKey.size.toString(36)
+      name = base + nameForKey.size.toString(36)
       nameForKey.set(key, name)
       body.set(name, { media, container, decls })
       usage.set(name, { root: false, desc: false })
@@ -95,21 +96,20 @@ export function classify(
     lines.push(text)
   }
 
-  return { tree: render(tree, nodeClasses), css: lines.join('\n') }
+  return { tree: render(tree, nodeClasses, base.length), css: lines.join('\n') }
 }
 
-function render(node: PlateNode, classes: Map<number, string[]>): RenderNode {
+// Strip the repeating Plate class prefix from stored tokens; chunk lowering restores it (ADR 0007).
+function render(node: PlateNode, classes: Map<number, string[]>, baseLength: number): RenderNode {
   const out: RenderNode = {}
   if (node.leaf) out.leaf = node.leaf
   if (node.ref !== undefined) out.ref = node.ref
   if (node.count !== undefined) out.count = node.count
   const cls = classes.get(node.id)
-  if (cls && cls.length > 0) out.cls = cls.join(' ')
-  if (node.kids) out.kids = node.kids.map((kid) => render(kid, classes))
+  if (cls && cls.length > 0) out.cls = cls.map((name) => name.slice(baseLength)).join(' ')
+  if (node.kids) out.kids = node.kids.map((kid) => render(kid, classes, baseLength))
   return out
 }
-
-const CLASS_PREFIX = 'xr-'
 
 // Bones paint no glyphs, so these font props are inert. Keep `vertical-align`
 // and `text-align` because they position inline-block bones.
@@ -158,11 +158,6 @@ function dropDeadDecls(rules: readonly PlateRule[]): PlateRule[] {
     })
     return decls.length === rule.decls.length ? rule : { ...rule, decls }
   })
-}
-
-// Injective because `isValidPlateName` bans `--` and edge hyphens.
-function encodePlateName(name: string): string {
-  return name.replace(/\//g, '--')
 }
 
 // `'full'` keys by exact specificity to prevent same-tier cascade inversions;

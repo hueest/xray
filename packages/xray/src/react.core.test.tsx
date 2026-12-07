@@ -351,8 +351,8 @@ describe('collectStitchNames (ADR 0020)', () => {
     const plate: Plate = serializePlate({
       v: PLATE_VERSION,
       name: 'parent',
-      tree: { kids: [{ cls: 'xr-wrap', kids: [{ ref: 'child' }] }] },
-      css: '.xr-wrap { display: flex }',
+      tree: { kids: [{ cls: 'wrap', kids: [{ ref: 'child' }] }] },
+      css: '.xr-parent-wrap { display: flex }',
     })
     expect(collectStitchNames(plate.chunks)).toEqual(['child'])
   })
