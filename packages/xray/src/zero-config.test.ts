@@ -36,7 +36,7 @@ function startDevServer(root: string): void {
     watcher: { add: () => {}, on: () => {} },
     middlewares: { use: () => {} },
     ws: { send: () => {} },
-    config: { logger: { warn: () => {} } },
+    config: { logger: { info: () => {}, warn: () => {} } },
   }
   callable<(server: unknown) => void>(dev?.configureServer).call(ctx, server)
 }

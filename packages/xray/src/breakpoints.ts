@@ -1,4 +1,4 @@
-import type { PlateRule } from './plate.ts'
+import type { PlateRule, SaveReport, Span } from './plate.ts'
 
 const FONT_SIZE_PX = 16
 
@@ -85,4 +85,38 @@ export function complementConditions(span: ViewSpan): string[] {
   if (span.min !== undefined) out.push(`(max-width: ${span.min - 0.02}px)`)
   if (span.max !== undefined) out.push(`(min-width: ${span.max}px)`)
   return out
+}
+
+/** Return the intervals in `spans` not covered by any span in `minus`. */
+export function spansMinus(spans: readonly Span[], minus: readonly Span[]): Span[] {
+  let rest = spans.map((span) => ({ min: span.min ?? 0, max: span.max ?? Infinity }))
+  for (const cut of minus) {
+    const cutMin = cut.min ?? 0
+    const cutMax = cut.max ?? Infinity
+    rest = rest
+      .flatMap((span) => [
+        { min: span.min, max: Math.min(span.max, cutMin) },
+        { min: Math.max(span.min, cutMax), max: span.max },
+      ])
+      .filter((span) => span.min < span.max)
+  }
+  return rest.map((span) => ({
+    ...(span.min === 0 ? {} : { min: span.min }),
+    ...(span.max === Infinity ? {} : { max: span.max }),
+  }))
+}
+
+function spanLabel(span: Span): string {
+  if (span.min === undefined) return span.max === undefined ? 'all widths' : `‹${span.max}`
+  return span.max === undefined ? `≥${span.min}` : `${span.min}–${span.max}`
+}
+
+function spanList(label: string, spans: readonly Span[]): string {
+  return spans.length === 0 ? '' : `, ${label} ${spans.map(spanLabel).join(' ')}`
+}
+
+/** Format a single-line save summary (e.g. `nav: changed, lost ≥1280`). */
+export function describeSave(report: SaveReport): string {
+  const { name, status, lost, gained } = report
+  return `${name}: ${status}${spanList('lost', lost)}${spanList('gained', gained)}`
 }

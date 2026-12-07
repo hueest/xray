@@ -19,7 +19,7 @@ Your page acts as the controller and the extension acts as a minimal executor. T
 1. Enable the HUD with `xrayVitePlugin({ hud: true })`.
 2. Put the page into the state you want captured (open menus, apply filters, or reveal interaction-gated UI). The Sweep captures that live state at every width.
 3. Close Chrome DevTools on the tab. The extension uses Chrome's debugger viewport emulation, which DevTools blocks while open.
-4. Press **record**. The button displays a progress ring as widths advance; when finished, the session writes automatically and the ticker shows `✓ n plates`.
+4. Press **record**. The button displays a progress ring as widths advance; when finished, the Session writes automatically and the ticker shows `✓ n`, the count of Plates that changed.
 5. Commit the updated files in `src/plates/`.
 
 Use a row's per-Plate record button to sweep only that Plate's width bands.

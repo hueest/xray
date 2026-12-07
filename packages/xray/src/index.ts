@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { dirname, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stringify as devalueStringify } from 'devalue'
@@ -8,10 +9,12 @@ import {
   type CropLimits,
   emptyPlate,
   type GatedPlate,
+  type SaveReport,
   type Span,
   type StoredPlate,
   VIRTUAL_PREFIX,
 } from './plate.ts'
+import { describeSave, spansMinus } from './breakpoints.ts'
 import { collectRefs, serializePlate } from './chunk.ts'
 import {
   type CaptureDiagnostic,
@@ -294,7 +297,7 @@ function bootstrapCode(
     '      })',
     '    })',
     '  },',
-    // Return the promise and reject on non-2xx so Sweeps await server confirmation (ADR 0022).
+    // Return the promise and parse the SaveReport; reject on non-2xx so stops await confirmation (ADR 0022).
     '  sink(payload) {',
     `    return fetch('${ENDPOINT}', {`,
     "      method: 'POST',",
@@ -302,6 +305,7 @@ function bootstrapCode(
     '      body: JSON.stringify(payload),',
     '    }).then((response) => {',
     "      if (!response.ok) throw new Error('xray sink POST failed: ' + response.status)",
+    '      return response.json()',
     '    })',
     '  },',
     '})',
@@ -336,6 +340,7 @@ interface CaptureRequest {
 
 interface CaptureResponse {
   statusCode: number
+  setHeader?(name: string, value: string): unknown
   end(chunk?: string): unknown
 }
 
@@ -344,6 +349,7 @@ interface PlateBroadcaster {
 }
 
 interface ServerLogger {
+  info(message: string): void
   warn(message: string): void
 }
 
@@ -373,6 +379,31 @@ function reportServerDiagnostics(
   const logger = server.config?.logger
   if (logger) logger.warn(text)
   else console.warn(text)
+}
+
+// Respond with the save report and log it, warning when a save drops Coverage bands.
+function answerSave(
+  server: CaptureServer,
+  res: CaptureResponse,
+  previous: StoredPlate | null,
+  stored: StoredPlate,
+  status: SaveReport['status'],
+): void {
+  const before = previous ? coverageOf(previous).spans : []
+  const after = coverageOf(stored).spans
+  const report: SaveReport = {
+    name: stored.name,
+    status,
+    lost: status === 'changed' ? spansMinus(before, after) : [],
+    gained: status === 'changed' ? spansMinus(after, before) : [],
+  }
+  const text = `[xray] ${describeSave(report)}`
+  const logger = server.config?.logger ?? console
+  if (report.lost.length > 0) logger.warn(text)
+  else logger.info(text)
+  res.statusCode = 200
+  res.setHeader?.('content-type', 'application/json')
+  res.end(JSON.stringify(report))
 }
 
 // Plates past this size almost always mean `<Skeleton>` sits too high in the tree.
@@ -676,9 +707,9 @@ export async function handleCapturePost(
         ? (JSON.parse(devalueStringify(existing.fixture)) as unknown)
         : undefined
       const serialized = renderPlateSourceModule({ plate: stored, fixturePayload })
-      if (existsSync(file) && readFileSync(file, 'utf8') === serialized) {
-        res.statusCode = 204
-        res.end()
+      // Compare values so formatted files count as unchanged and keep their mtime.
+      if (existing.plate && isDeepStrictEqual(existing.plate, stored)) {
+        answerSave(server, res, existing.plate, stored, 'unchanged')
         return
       }
       const serializedBytes = Buffer.byteLength(serialized)
@@ -697,8 +728,8 @@ export async function handleCapturePost(
       announcePlate(server.ws, stored.name, stored)
       // Fire-and-forget invalidation; do not block the POST response on dev HMR.
       void invalidatePlateModules(server, stored.name)
-      res.statusCode = 204
-      res.end()
+      const replaced = existing.plate !== null || existing.invalid
+      answerSave(server, res, existing.plate, stored, replaced ? 'changed' : 'new')
     })
   } catch {
     // Keep error responses generic so parser details and posted content never echo back.

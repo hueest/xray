@@ -9,6 +9,7 @@ import type {
   Span,
   XrayModeState,
 } from './plate.ts'
+import { describeSave } from './breakpoints.ts'
 import { WORDMARK_URI } from './hud-wordmark.ts'
 
 /** Handle returned by `installXrayHud` to unmount the shadow-DOM HUD and unsubscribe its stores. */
@@ -243,6 +244,14 @@ function Hud(props: { hook: CaptureHook }) {
     return `${Math.round((sweep.index / sweep.total) * 100)}%`
   }
 
+  const report = () => session().report ?? []
+  // Fall back to `savedCount` when the sink returns no per-Plate report.
+  const changedCount = () =>
+    report().length === 0
+      ? session().savedCount
+      : report().filter((plate) => plate.status !== 'unchanged').length
+  const lostViews = () => report().filter((plate) => plate.lost.length > 0)
+
   const ticker = () => {
     const s = session()
     if (s.save === 'writing') return <span class="tick">writing…</span>
@@ -287,7 +296,9 @@ function Hud(props: { hook: CaptureHook }) {
     return (
       <span class="tick">
         <Show when={s.save === 'saved' && s.savedCount > 0}>
-          <span class="ok">✓ {s.savedCount} </span>
+          <span class="ok" title={`${changedCount()} changed on disk`}>
+            ✓ {changedCount()}{' '}
+          </span>
         </Show>
         <span class="em">
           {totals().covered}/{totals().total}
@@ -356,6 +367,19 @@ function Hud(props: { hook: CaptureHook }) {
               <b>✕ write failed</b>
               {session().saveError ?? 'the dev server refused the write'} — views kept, press ● to
               retry
+            </span>
+          </div>
+        </div>
+      </Show>
+      <Show when={session().save === 'saved' && lostViews().length > 0}>
+        <div class="foot">
+          <div class="card err">
+            <span class="txt">
+              <b>Saved with fewer views</b>
+              <For each={lostViews()}>
+                {(plate) => <span class="line">{describeSave(plate)}</span>}
+              </For>
+              <span class="hint">Record again and visit them, or restore the Plate with git.</span>
             </span>
           </div>
         </div>
@@ -703,6 +727,8 @@ const STYLE = `
   }
   .card .txt { font-size: 10.5px; line-height: 1.5; color: var(--muted) }
   .card .txt b { color: var(--bone-solid); display: block }
+  .card .txt .line { display: block; padding-left: 1em; text-indent: -1em }
+  .card .txt .hint { display: block; padding-top: 4px }
   .card.err { border-color: oklch(0.62 0.17 25 / 0.4) }
   .card.err .txt b { color: var(--crimson) }
   .card.promo {

@@ -40,9 +40,9 @@ Node strips erasable TypeScript natively without flags on `engines: { node: "^22
 
 ### 4. Whole-file re-renders behind a per-file lock
 
-Every write re-renders the whole canonical file rather than splicing regions. Capture imports the existing `fixture` value and re-serializes it alongside the new `plate`; Record imports the existing `plate` and writes both. Unchanged renders skip writing so the watcher stays quiet, and a per-file lock serializes concurrent Capture and Record sequences so neither discards the other's half.
+Every write re-renders the whole canonical file rather than splicing regions. Capture imports the existing `fixture` value and re-serializes it alongside the new `plate`; Record imports the existing `plate` and writes both. A Capture whose Plate equals the one on disk as a value, and a Record whose rendered output equals the file, skip writing so the watcher stays quiet and a formatted module survives an unchanged Capture. A per-file lock serializes concurrent Capture and Record sequences so neither discards the other's half.
 
-Because codegen owns the file, edited values survive round trips while manual formatting and comments do not. Generated files open with `/* eslint-disable */` so consumer lint rules (magic numbers, `new Date(...)`, inline `import()` types in `xray-env.gen.d.ts`) do not fight generated data, while TypeScript drift checking stays active.
+Because codegen owns the file, edited values survive round trips while manual formatting and comments last only until the next write. Generated files open with `/* eslint-disable */` so consumer lint rules (magic numbers, `new Date(...)`, inline `import()` types in `xray-env.gen.d.ts`) do not fight generated data, while TypeScript drift checking stays active.
 
 ### 5. Unified loading and invalidation
 

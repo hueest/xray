@@ -68,7 +68,7 @@ Commit `xray-env.gen.d.ts` beside your Plate modules. Because the default `src/p
 
 Keep two codegen details in mind:
 
-- Every Capture or Record rewrites the full module, so value edits survive while hand-written comments and custom formatting do not.
+- Every write re-renders the full module, so value edits survive while hand-written comments and custom formatting last only until the next write.
 - Keep `as const` on the `fixture` export so literal types validate against discriminated unions. Cyclic data falls back to an untyped form that skips type checking.
 
 ## Notes

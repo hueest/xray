@@ -17,10 +17,12 @@ export default defineConfig({
 
 Recording runs as a Session: start, capture, stop, and write.
 
-- **With the [Sweep extension](/guides/sweep/) connected:** Pressing record runs the full Sweep across every discovered viewport width, displays a progress ring on the button, and ends the session automatically (`✓ n plates` in the ticker).
+- **With the [Sweep extension](/guides/sweep/) connected:** Pressing record runs the full Sweep across every discovered viewport width, displays a progress ring on the button, and ends the session automatically (`✓ n` in the ticker).
 - **Without the extension:** Recording is manual. Each ready `<Skeleton>` captures at your current width. Resize the browser to fill missing bands (shown as hollow segments in the plates list), then stop recording to write to disk.
 
-Stopping a Session writes buffered Plates using replace semantics: the Views captured in that session become the Plate. Nothing writes until you stop. If a write fails, recorded Views stay in memory and retry the next time you record.
+Stopping a Session writes buffered Plates using replace semantics: the Views captured in that Session become the Plate. Nothing writes to disk until you stop. If a write fails, recorded Views stay in memory and retry the next time you record. When a save leaves a Plate with fewer Views than it had on disk, a HUD card names the Plate and the lost bands, and the dev server logs the same line.
+
+The dev server writes Plate modules in its own formatting, so run your formatter over `src/plates/` after a save that changes a Plate. Saves compare Plate values rather than raw file text, so a save with no changes reports `unchanged` and leaves your formatted file untouched.
 
 Each row in the plates list also has its own record button to record (or sweep) only that Plate.
 

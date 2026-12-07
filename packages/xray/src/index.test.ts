@@ -404,7 +404,7 @@ describe('the generated env file (ADR 0032 as amended by ADR 0034)', () => {
       },
       middlewares: { use: () => {} },
       ws: { send: () => {} },
-      config: { logger: { warn: () => {} } },
+      config: { logger: { info: () => {}, warn: () => {} } },
     }
     const configureServer = callable<(server: unknown) => void>(dev?.configureServer)
     configureServer.call(ctx, server)
@@ -567,8 +567,10 @@ describe('handleCapturePost', () => {
     opts: { headers?: Record<string, string | undefined>; method?: string } = {},
   ): Promise<{
     status: () => number
+    report: () => unknown
     events: SentEvent[]
     warnings: string[]
+    infos: string[]
   }> {
     const listeners: Record<string, (chunk?: Buffer | string) => void> = {}
     const req = {
@@ -581,14 +583,26 @@ describe('handleCapturePost', () => {
       },
       destroy() {},
     }
-    const res = { statusCode: 0, end: () => {} }
+    let responseBody = ''
+    const res = {
+      statusCode: 0,
+      end: (chunk?: string) => {
+        responseBody = chunk ?? ''
+      },
+    }
     const events: SentEvent[] = []
     const warnings: string[] = []
+    const infos: string[] = []
     // Supply a Vite-like logger so diagnostics route to it (not console), and
     // we can assert the exact server output text.
     const server = {
       ws: { send: (msg: SentEvent) => events.push(msg) },
-      config: { logger: { warn: (message: string) => warnings.push(message) } },
+      config: {
+        logger: {
+          info: (message: string) => infos.push(message),
+          warn: (message: string) => warnings.push(message),
+        },
+      },
     }
     // The handler attaches its body listeners synchronously before its first
     // await, so firing them right after the call is safe; the response only
@@ -597,7 +611,13 @@ describe('handleCapturePost', () => {
     listeners.data?.(Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)))
     listeners.end?.()
     await done
-    return { status: () => res.statusCode, events, warnings }
+    return {
+      status: () => res.statusCode,
+      report: () => JSON.parse(responseBody) as unknown,
+      events,
+      warnings,
+      infos,
+    }
   }
 
   // The POST envelope (ADR 0022): a finished, in-browser-projected
@@ -613,7 +633,7 @@ describe('handleCapturePost', () => {
 
   it('writes the plate module as-is and announces the lowered plate over the ws', async () => {
     const result = await post({ plate: stored })
-    expect(result.status()).toBe(204)
+    expect(result.status()).toBe(200)
     const file = join(root, 'my-banner.ts')
     // The committed artifact is a plate MODULE (ADR 0034): the codegen header
     // plus the StoredPlate as the named plate export, no fixture section.
@@ -632,6 +652,28 @@ describe('handleCapturePost', () => {
     expect(result.events[0]?.data.plate.chunks).toBeTruthy()
   })
 
+  it('answers what the save did to the Plate and prints it', async () => {
+    const first = await post({ plate: stored })
+    expect(first.report()).toEqual({ name: 'my-banner', status: 'new', lost: [], gained: [] })
+    expect(first.infos).toEqual(['[xray] my-banner: new'])
+
+    const same = await post({ plate: stored })
+    expect(same.report()).toMatchObject({ status: 'unchanged' })
+
+    // The Plate on disk covers every band of [1200]; this Session visited only the wide one.
+    const partial = await post({ plate: { ...stored, spans: [{ min: 1200 }] } })
+    expect(partial.report()).toEqual({
+      name: 'my-banner',
+      status: 'changed',
+      lost: [{ max: 1200 }],
+      gained: [],
+    })
+    expect(partial.warnings).toEqual(['[xray] my-banner: changed, lost ‹1200'])
+
+    const full = await post({ plate: stored })
+    expect(full.report()).toMatchObject({ status: 'changed', lost: [], gained: [{ max: 1200 }] })
+  })
+
   it('announces the bands the Session captured, not every band', async () => {
     const partial = { ...stored, breakpoints: [576, 1200], spans: [{ min: 1200 }] }
     const result = await post({ plate: partial })
@@ -645,9 +687,21 @@ describe('handleCapturePost', () => {
     // the wait keeps the unchanged-mtime assertion meaningful.
     await new Promise((resolve) => setTimeout(resolve, 5))
     const second = await post({ plate: stored })
-    expect(second.status()).toBe(204)
+    expect(second.status()).toBe(200)
     expect(second.events).toEqual([])
     expect(statSync(join(root, 'my-banner.ts')).mtimeMs).toBe(before)
+  })
+
+  it('reads a Plate a formatter rewrote as unchanged and leaves the file alone', async () => {
+    await post({ plate: stored })
+    const file = join(root, 'my-banner.ts')
+    // Advance past the first write's mtime millisecond so the module reloads.
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const formatted = `// formatted\n${readFileSync(file, 'utf8').replaceAll('\n', '\n\n')}`
+    writeFileSync(file, formatted)
+    const again = await post({ plate: stored })
+    expect(again.report()).toMatchObject({ status: 'unchanged' })
+    expect(readFileSync(file, 'utf8')).toBe(formatted)
   })
 
   it('re-renders an existing Fixture into the module, preserving its value (ADR 0034 §4)', async () => {
@@ -661,7 +715,7 @@ describe('handleCapturePost', () => {
       css: '[data-xr-root] .xr-my-banner-1 { width: 20px }',
     }
     const result = await post({ plate: recaptured })
-    expect(result.status()).toBe(204)
+    expect(result.status()).toBe(200)
     const text = readFileSync(join(root, 'my-banner.ts'), 'utf8')
     expect(text).toContain('width: 20px')
     expect(text).toContain('export const fixture = { n: 1, tag: "a" } as const')
@@ -705,7 +759,7 @@ describe('handleCapturePost', () => {
         events,
         server: {
           ws: { send: (msg: AnnouncedEvent) => events.push(msg) },
-          config: { logger: { warn: () => {} } },
+          config: { logger: { info: () => {}, warn: () => {} } },
           moduleGraph: {
             getModuleById: (id: string) => modules.get(id),
             invalidateModule: (mod: unknown) => {
@@ -753,7 +807,7 @@ describe('handleCapturePost', () => {
     // makes that bug class structurally impossible — this test pins it.
     it('announces a tree-only plate (no css field) over the ws event', async () => {
       const graph = mockGraphServer()
-      expect(await postWith(graph, { plate: stored })).toBe(204)
+      expect(await postWith(graph, { plate: stored })).toBe(200)
       expect(graph.events).toHaveLength(1)
       const announced = graph.events[0]?.data.plate
       expect(announced).toBeDefined()
@@ -764,7 +818,7 @@ describe('handleCapturePost', () => {
 
     it('on a successful write: invalidates the JS tree module (no reload) AND reloads the css module', async () => {
       const graph = mockGraphServer()
-      expect(await postWith(graph, { plate: stored })).toBe(204)
+      expect(await postWith(graph, { plate: stored })).toBe(200)
       // Fire-and-forget: give the microtask a tick to run before asserting.
       await Promise.resolve()
       await Promise.resolve()
@@ -778,14 +832,13 @@ describe('handleCapturePost', () => {
 
     it('does NOT invalidate anything on the unchanged-write no-op path', async () => {
       const graph = mockGraphServer()
-      expect(await postWith(graph, { plate: stored })).toBe(204)
+      expect(await postWith(graph, { plate: stored })).toBe(200)
       await Promise.resolve()
       await Promise.resolve()
       const invalidatedAfterFirst = graph.invalidated.length
       const reloadedAfterFirst = graph.reloaded.length
-      // The identical re-post hits the unchanged-write 204 early return —
-      // no announce, no invalidation, so an idle open page is never poked.
-      expect(await postWith(graph, { plate: stored })).toBe(204)
+      // Identical re-posts return early without announcing or invalidating.
+      expect(await postWith(graph, { plate: stored })).toBe(200)
       await Promise.resolve()
       await Promise.resolve()
       expect(graph.events).toHaveLength(1)
@@ -796,7 +849,7 @@ describe('handleCapturePost', () => {
     it('is a no-op for a plate whose modules were never resolved (fresh name, no page import yet)', async () => {
       const graph = mockGraphServer()
       const fresh = { ...stored, name: 'never-imported' }
-      expect(await postWith(graph, { plate: fresh })).toBe(204)
+      expect(await postWith(graph, { plate: fresh })).toBe(200)
       await Promise.resolve()
       await Promise.resolve()
       // Neither module id exists in the graph (getModuleById → undefined):
@@ -898,7 +951,7 @@ describe('handleCapturePost', () => {
     const res = { statusCode: 0, end: () => {} }
     const server = {
       ws: { send: () => {} },
-      config: { logger: { warn: () => {} } },
+      config: { logger: { info: () => {}, warn: () => {} } },
     }
     const done = handleCapturePost(req, res, server, (name) => join(root, `${name}.ts`))
     // 5 chunks of ~1MB each = ~5MB, over the 4MB cap.
@@ -922,7 +975,7 @@ describe('handleCapturePost', () => {
         },
       ],
     })
-    expect(result.status()).toBe(204)
+    expect(result.status()).toBe(200)
     // Server output speaks the shared vocabulary.
     expect(result.warnings.join('\n')).toContain('"my-banner"')
     expect(result.warnings.join('\n')).toContain('dropped bones below the fold')
@@ -943,7 +996,7 @@ describe('handleCapturePost', () => {
     const result = await post({ plate: stored })
     // The capture still lands (invalid file treated as absent), and the dropped
     // file is explained without echoing its contents.
-    expect(result.status()).toBe(204)
+    expect(result.status()).toBe(200)
     expect(result.warnings.join('\n')).toContain('could not be read')
     expect(result.warnings.join('\n')).toContain('my-banner.ts')
   })
@@ -951,7 +1004,7 @@ describe('handleCapturePost', () => {
   it('warns when the plate export is not a StoredPlate, and still captures over it', async () => {
     writeFileSync(join(root, 'my-banner.ts'), 'export const plate = { nope: true }\n')
     const result = await post({ plate: stored })
-    expect(result.status()).toBe(204)
+    expect(result.status()).toBe(200)
     expect(result.warnings.join('\n')).toContain('could not be read')
     expect(result.warnings.join('\n')).toContain('my-banner.ts')
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only import of our own rendered output
@@ -1202,7 +1255,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
     recordListeners.data?.(Buffer.from(JSON.stringify({ name: 'banner', data: '[7]' })))
     recordListeners.end?.()
     await Promise.all([captureDone, recordDone])
-    expect(captureRes.statusCode).toBe(204)
+    expect(captureRes.statusCode).toBe(200)
     expect(recordRes.statusCode).toBe(204)
     const text = readFileSync(platePath('banner'), 'utf8')
     expect(text).toContain('export const plate =')
@@ -1220,7 +1273,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
       const captured = await postCapture({
         plate: { ...platedStored('banner'), breakpoints: [round] },
       })
-      expect(captured).toBe(204)
+      expect(captured).toBe(200)
     }
     const text = readFileSync(platePath('banner'), 'utf8')
     expect(text).toContain('breakpoints: [2]')
@@ -1234,7 +1287,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
     // fixture-only module (same mtime key) and write the plate half away.
     expect((await post({ name: 'banner', data: '[1]' })).status()).toBe(204)
     const t1 = statSync(platePath('banner')).mtime
-    expect(await postCapture({ plate: platedStored('banner') })).toBe(204)
+    expect(await postCapture({ plate: platedStored('banner') })).toBe(200)
     utimesSync(platePath('banner'), t1, t1)
     expect((await post({ name: 'banner', data: '[2]' })).status()).toBe(204)
     const text = readFileSync(platePath('banner'), 'utf8')
@@ -1306,7 +1359,7 @@ describe('the /__xray middleware origin gate', () => {
         },
       },
       ws: { send: () => {} },
-      config: { logger: { warn: () => {} } },
+      config: { logger: { info: () => {}, warn: () => {} } },
     }
     const configureServer = callable<(server: unknown) => void>(dev?.configureServer)
     configureServer.call(ctx, server)
@@ -1370,7 +1423,7 @@ describe('the /__xray middleware origin gate', () => {
     // The middleware fires the async handler and returns; the response and the
     // write land once the handler's promise settles.
     await vi.waitFor(() => {
-      expect(res.statusCode).toBe(204)
+      expect(res.statusCode).toBe(200)
     })
     expect(existsSync(plateFile())).toBe(true)
   })
@@ -1378,7 +1431,7 @@ describe('the /__xray middleware origin gate', () => {
   it('allows a POST with no Origin header (curl, a node script)', async () => {
     const res = post('/', { plate: stored }, { host: 'localhost:5173' })
     await vi.waitFor(() => {
-      expect(res.statusCode).toBe(204)
+      expect(res.statusCode).toBe(200)
     })
     expect(existsSync(plateFile())).toBe(true)
   })

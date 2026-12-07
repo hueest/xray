@@ -340,6 +340,16 @@ export interface SitesStore {
   subscribe: (onChange: () => void) => () => void
 }
 
+/** Per-Plate outcome returned by the dev server after a Session save. */
+export interface SaveReport {
+  name: string
+  status: 'new' | 'changed' | 'unchanged'
+  /** Coverage bands present on disk before the save that the saved Plate omits. */
+  lost: Span[]
+  /** Coverage bands present in the saved Plate that were absent on disk before. */
+  gained: Span[]
+}
+
 /** Live recording Session state for the HUD ticker and progress ring. */
 export interface SessionSnapshot {
   /** Viewport widths captured in the current Session, keyed by plate name. */
@@ -348,6 +358,8 @@ export interface SessionSnapshot {
   save: 'idle' | 'writing' | 'saved' | 'failed'
   /** Number of plates written by the last successful stop. */
   savedCount: number
+  /** Per-Plate save outcomes from the last stop; cleared when the next Session starts. */
+  report?: readonly SaveReport[]
   /** Error message from the last failed write. */
   saveError?: string
   /** In-flight extension Sweep progress. */

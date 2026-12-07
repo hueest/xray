@@ -16,6 +16,8 @@ Browse captures (navigation, resize, interaction) and Sweep emulated-width passe
 
 Disk writes happen only when the Session stops (replace semantics: the recorded Views become the Plate) or when a per-plate record toggle turns off, which writes that Plate's slice immediately.
 
+Each write returns a save report. The dev server compares the posted Plate against the on-disk module's exported `plate` as values, so a formatted module compares equal and stays untouched. The report records `new`, `changed`, or `unchanged`, plus any lost or gained bands derived from the two Plates' stored spans. The server prints the same summary (`nav: changed, lost ≥1280`), logging a warning when bands are lost. Replace-on-save stays and version control remains the review step; the report makes replacements visible immediately.
+
 ### 2. Sweep amplifies recording with full automation
 
 Engaging record with a sweep-capable extension connected sweeps every derived width into the Session and, on success, ends the Session through the same stop and write path a manual stop uses. A failed Sweep never auto-writes: the Session stays active with the error surfaced so the user decides whether to retry or stop and save partial Views.
@@ -30,7 +32,7 @@ Global record absorbs an active per-name scope. Multi-plate per-name recording i
 
 ### 4. The HUD is a projection
 
-The client exposes read-only stores for mounted Sites, session state (Views per name, `writing`/`saved`/`failed` save status, Sweep progress), per-plate Diagnostics, extension capabilities, Fixture status (`participates`, `recorded`, `replaying`), active mode, and boundary highlights. The HUD renders those stores and calls mode setters without owning capture state.
+The client exposes read-only stores for mounted Sites, session state (Views per name, `writing`/`saved`/`failed` save status, last stop's save report, Sweep progress), per-plate Diagnostics, extension capabilities, Fixture status (`participates`, `recorded`, `replaying`), active mode, and boundary highlights. The HUD renders those stores and calls mode setters without owning capture state.
 
 ## Considered alternatives
 

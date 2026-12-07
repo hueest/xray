@@ -195,6 +195,22 @@ describe('installXrayClient', () => {
     expect(sink.mock.calls[0]?.[0]?.plate.name).toBe('plate-a')
   })
 
+  it('keeps what the sink reports about a save until the next Session starts', async () => {
+    const report = {
+      name: 'my-site',
+      status: 'changed' as const,
+      lost: [{ min: 1280 }],
+      gained: [],
+    }
+    uninstall = installXrayClient({ sink: () => report, delay: 10, capture: true })
+    globalThis.__XRAY__?.captured('my-site', mountSite())
+    await waitForRecorded('my-site')
+    stopRecording()
+    await vi.waitFor(() => expect(globalThis.__XRAY__?.session?.get().report).toEqual([report]))
+    globalThis.__XRAY__?.capture?.set(true)
+    expect(globalThis.__XRAY__?.session?.get().report).toBeUndefined()
+  })
+
   it('a failed write on stop is caught, warned, and retained for retry (no unhandled rejection)', async () => {
     // The recording finalize (stop → write) is wrapped: a rejected sink must NOT surface
     // as an unhandled rejection; it is caught, warned, and the buffer is RETAINED so the

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   complementConditions,
   deriveBreakpoints,
+  spansMinus,
   viewSpanFor,
   spanConditions,
 } from './breakpoints.ts'
@@ -85,5 +86,16 @@ describe('span conditions', () => {
       '(min-width: 1200px)',
     ])
     expect(spanConditions({})).toEqual([])
+  })
+})
+
+describe('spansMinus', () => {
+  it('returns the bands one set of spans has and another lacks', () => {
+    const all = [{ max: 768 }, { min: 768, max: 1280 }, { min: 1280 }]
+    expect(spansMinus(all, [{ min: 768, max: 1280 }])).toEqual([{ max: 768 }, { min: 1280 }])
+    expect(spansMinus(all, all)).toEqual([])
+    expect(spansMinus([{}], [{ min: 390, max: 768 }])).toEqual([{ max: 390 }, { min: 768 }])
+    // Spans that do not line up: the overlap goes, the rest stays.
+    expect(spansMinus([{ min: 576, max: 1200 }], [{ min: 768 }])).toEqual([{ min: 576, max: 768 }])
   })
 })

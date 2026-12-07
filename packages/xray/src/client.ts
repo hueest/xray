@@ -13,6 +13,7 @@ import type {
   Plate,
   PlateCoverage,
   PlateStore,
+  SaveReport,
   SessionSnapshot,
   SessionStore,
   SitesStore,
@@ -60,8 +61,11 @@ export interface ClientOptions {
    * `false`.
    */
   capture?: boolean
-  /** Sink for finished Capture envelopes; Sweeps await it for server backpressure. */
-  sink: (envelope: CaptureEnvelope) => void | Promise<void>
+  /**
+   * Sink for finished Capture envelopes; awaited for server confirmation and optional `SaveReport`
+   * feedback.
+   */
+  sink: (envelope: CaptureEnvelope) => void | SaveReport | Promise<void | SaveReport>
   /** Automatic Fixture Record policy (`'manual'`, `'first-ready'`, or `'always'`, ADR 0015). */
   record?: 'manual' | 'first-ready' | 'always'
   /** Boot Fixture Replay policy (`false`, `'prefer'`, or `'missing-only'`, ADR 0015). */
@@ -391,6 +395,7 @@ export function installXrayClient(options: ClientOptions): () => void {
     let failed = 0
     let saved = 0
     let saveError: string | undefined
+    const reports: SaveReport[] = []
     await Promise.all(
       entries.map(async ([name, buf]) => {
         const stored = projectSessionBuffer(buf)
@@ -401,7 +406,8 @@ export function installXrayClient(options: ClientOptions): () => void {
           ...(diagnostics.length > 0 ? { diagnostics } : {}),
         }
         try {
-          await options.sink(envelope)
+          const report = await options.sink(envelope)
+          if (report) reports.push(report)
           saved += 1
         } catch (error) {
           failed += 1
@@ -414,7 +420,13 @@ export function installXrayClient(options: ClientOptions): () => void {
         }
       }),
     )
-    notifySession({ save: failed > 0 ? 'failed' : 'saved', savedCount: saved, saveError })
+    // Accumulate per-Plate reports across scoped Sweep stops until the next Session starts.
+    const written = new Set(reports.map((report) => report.name))
+    const report = [
+      ...(sessionSnapshot.report ?? []).filter((earlier) => !written.has(earlier.name)),
+      ...reports,
+    ]
+    notifySession({ save: failed > 0 ? 'failed' : 'saved', savedCount: saved, saveError, report })
   }
 
   // Single ingest path for browse and Sweep captures; writes wait for `finalizeSession`.
@@ -503,7 +515,7 @@ export function installXrayClient(options: ClientOptions): () => void {
     if (on) {
       recordNames.clear()
       lastStop = finalizeSession()
-      notifySession({ sweepError: undefined })
+      notifySession({ sweepError: undefined, report: undefined })
       resetObservations()
       observeWidth(win.innerWidth, recordingCovers)
       for (const site of sites) void scheduleCapture(site)
@@ -782,7 +794,7 @@ export function installXrayClient(options: ClientOptions): () => void {
       if (recordNames.size === 0) resetObservations()
       recordNames.add(name)
       notifyMode()
-      notifySession({ sweepError: undefined })
+      notifySession({ sweepError: undefined, report: undefined })
       for (const site of sites) if (site.name === name) void scheduleCapture(site)
       observeWidth(win.innerWidth, recordingCovers)
       if (extension.get().caps.includes('emulate')) {

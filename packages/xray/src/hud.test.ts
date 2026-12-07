@@ -329,6 +329,22 @@ describe('deck', () => {
     expect(shadow().querySelector('.card.err')).toBeNull()
     expect(text('.tick')).toContain('✓ 2')
   })
+
+  it('write lifecycle: a save that lost views says which', async () => {
+    const stores = await standardScene()
+    stores.setSession({
+      save: 'saved',
+      savedCount: 2,
+      report: [
+        { name: 'hero', status: 'unchanged', lost: [], gained: [] },
+        { name: 'nav', status: 'changed', lost: [{ min: 1280 }], gained: [] },
+      ],
+    })
+    await tick()
+    expect(text('.tick')).toContain('✓ 1')
+    expect(text('.card.err')).toContain('nav: changed, lost ≥1280')
+    expect(text('.card.err')).not.toContain('hero')
+  })
 })
 
 describe('cards', () => {
