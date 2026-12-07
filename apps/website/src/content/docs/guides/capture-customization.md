@@ -1,9 +1,9 @@
 ---
 title: Capture customization
-description: Use Hints and capture Walkers to control what xray keeps, collapses, or drops.
+description: Use Hints, capture Walkers, and Crop to control what xray keeps, collapses, or drops.
 ---
 
-Automatic capture handles most components out of the box. When an element such as a chart, decorative SVG, embedded widget, or avatar stack leaks unwanted internal DOM into a skeleton, customize the capture with **Hints** or a **Walker**. Both are capture-only: they shape the stored Plate without changing how Plates render.
+Automatic capture handles most components out of the box. When an element such as a chart, decorative SVG, embedded widget, or avatar stack leaks unwanted internal DOM into a skeleton, customize the capture with **Hints** or a **Walker**. Use **[Crop](#crop)** to control how much of a long component a Plate keeps. All three are capture-only: they shape the stored Plate without changing how Plates render.
 
 ## Hints
 
@@ -67,3 +67,28 @@ Capture decisions evaluate in a fixed order:
 4. **`data-xr-bone-kind` runs next**, followed by the default classifier.
 
 Use a Walker for shared design-system policies and `data-xr-bone-kind` for one-off element overrides.
+
+## Crop
+
+A Plate keeps the Bones visible while the skeleton renders and drops the rest. Measured from the Plate's top-left corner, Bones more than `2400px` down or 1.5 View widths across are dropped. Dropped Bones reserve no layout space and cause no layout shift when real content expands the page.
+
+Configure either axis with `crop`. Pass a number in pixels, any CSS length string, or `Infinity` to keep everything on that axis:
+
+```tsx
+// Project default in vite.config.ts
+xrayVitePlugin({ crop: { height: 3000 } })
+
+// Keep every row for a single Skeleton
+;<Skeleton plate={plate} loading={loading} cropHeight={Infinity}>
+  <Report />
+</Skeleton>
+
+// Core API
+captureElement([el], { name: 'demo', crop: { height: Infinity } })
+```
+
+Crop runs at capture time, so changes take effect on the next capture rather than on page reload.
+
+CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A viewport unit such as `'150vh'` follows the capture window height (`2400px` during a [Sweep](/guides/sweep/), or your browser window height during a manual capture). Use `px` or `rem` when you want identical Plates across machines.
+
+Scrolling and clipping containers also crop their own content at 1.5 times their visible size regardless of `crop`. For example, a horizontal carousel keeps the visible cards plus half a container width more no matter what `cropWidth` is set to. Fixed elements and stuck sticky elements stay visible when the page scrolls, so the Plate fold never drops them.

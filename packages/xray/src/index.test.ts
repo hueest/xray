@@ -333,6 +333,11 @@ describe('xray:dev', () => {
     const code = load(resolved)
     expect(code).toContain("from '@hueest/xray/internal/client'")
     expect(code).toContain('delay: 350')
+    expect(code).toContain('crop: { height: undefined, width: undefined }')
+    const [, cropped] = xrayVitePlugin({ crop: { height: Infinity, width: '150vw' } })
+    expect(callable<(id: string) => string | undefined>(cropped?.load)(resolved)).toContain(
+      'crop: { height: Infinity, width: "150vw" }',
+    )
     // capture defaults off; the bootstrap wires that initial state to the client
     expect(code).toContain('capture: false')
     expect(code).toContain("fetch('/__xray'")

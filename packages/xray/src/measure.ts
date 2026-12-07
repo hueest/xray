@@ -1,4 +1,11 @@
-import { BOUNDARY_ATTR, type PlateRule, type LeafKind, ROOT_ATTR, SPEC_CONTEXT } from './plate.ts'
+import {
+  BOUNDARY_ATTR,
+  type CropLimits,
+  type PlateRule,
+  type LeafKind,
+  ROOT_ATTR,
+  SPEC_CONTEXT,
+} from './plate.ts'
 import {
   eachView,
   effectiveKids,
@@ -32,6 +39,8 @@ export interface CaptureOptions {
   name: string
   /** Collect limits (ADR 0022); refuse capture if the surviving tree exceeds any axis. */
   collect?: CollectLimits
+  /** Plate-level Crop bounds from the Plate's top-left corner. Default: 2400px down, 150vw across. */
+  crop?: CropLimits
   /** Optional capture-only programmable Walker (ADR 0018); never persisted. */
   walker?: XrayCaptureWalker
   /**
@@ -437,6 +446,8 @@ export type CollectLimits = {
 export interface CaptureViewOptions {
   /** Collect limits; throws `CaptureTooLargeError` before CSS extraction when exceeded. */
   collect?: CollectLimits
+  /** Plate-level Crop bounds from the Plate's top-left corner. Default: 2400px down, 150vw across. */
+  crop?: CropLimits
   /** Optional capture-only programmable Walker (ADR 0018); never persisted. */
   walker?: XrayCaptureWalker
   /**
@@ -493,16 +504,17 @@ function build(
 // bones (Superset, Crop), then compress surviving on-screen runs (Template last).
 function runPasses(
   bundle: IRBundle,
-  viewportHeight: number,
-  viewportWidth: number,
+  crop: { height: number; width: number },
   diagnostics: DiagnosticsCollector,
 ): void {
   foldGlyphRowsIR(bundle.root)
   flattenIR(bundle.root)
   supersetIR(bundle.root, diagnostics)
-  cropIR(bundle.root, viewportHeight, viewportWidth, diagnostics)
+  cropIR(bundle.root, crop, diagnostics)
   templateIR(bundle)
 }
+
+const NO_CROP = { height: Number.POSITIVE_INFINITY, width: Number.POSITIVE_INFINITY }
 
 /**
  * Run the per-View Distil passes across every View of `plate` and merge pass diagnostics into each
@@ -511,8 +523,8 @@ function runPasses(
 export function distilPlate(plate: PlateIR): void {
   eachView(plate, (view) => {
     const diagnostics = createDiagnostics()
-    // Default unset `viewportHeight` to Infinity so a 0 fold does not crop everything.
-    runPasses(view.bundle, view.viewportHeight ?? Number.POSITIVE_INFINITY, view.width, diagnostics)
+    // Default unset `crop` to Infinity so manually-built bundles fold only at clipping ancestors.
+    runPasses(view.bundle, view.crop ?? NO_CROP, diagnostics)
     const list = diagnostics.list()
     if (list.length > 0) view.diagnostics = [...(view.diagnostics ?? []), ...list]
   })
@@ -564,6 +576,29 @@ export function captureBundle(
   return measureBundle(roots, options).bundle
 }
 
+// Fixed vertical default matches the Sweep height so captures stay consistent across screen sizes.
+const DEFAULT_CROP_HEIGHT = 2400
+const DEFAULT_CROP_WIDTHS = 1.5
+
+function cropPx(value: number | string, axis: 'height' | 'width', win: Window): number {
+  const length = typeof value === 'string' ? cssLengthPx(value, win) : value
+  if (length >= 0) return length
+  throw new Error(`xray: crop.${axis} must be a length of zero or more, got "${value}"`)
+}
+
+// Resolve any CSS length or `calc()` via a hidden probe using `outline-offset`, which accepts only lengths.
+function cssLengthPx(value: string, win: Window): number {
+  const probe = win.document.createElement('div')
+  probe.style.display = 'none'
+  // Use `!important` against page rules, and add 1px so an unresolved `var()` (0) differs from 0px (1).
+  probe.style.setProperty('outline-offset', `calc(${value} + 1px)`, 'important')
+  if (probe.style.outlineOffset === '') return Number.NaN
+  win.document.documentElement.append(probe)
+  const length = Number.parseFloat(win.getComputedStyle(probe).outlineOffset) - 1
+  probe.remove()
+  return length
+}
+
 /**
  * Measure one View's subtree and append it to `plate` (or create a new unnamed `PlateIR`),
  * deferring Distil passes to `distilPlate` (ADR 0022).
@@ -575,10 +610,13 @@ export function captureView(
 ): PlateIR {
   const { bundle, win, diagnostics } = measureBundle(roots, options)
   const list = diagnostics.list()
-  // Snapshot viewport height now because `window` moves on during a Sweep (ADR 0022).
+  // Resolve Crop lengths now because CSS lengths need the page and `window` moves during a Sweep (ADR 0022).
   const view: ViewIR = {
     width: win.innerWidth,
-    viewportHeight: win.innerHeight,
+    crop: {
+      height: cropPx(options.crop?.height ?? DEFAULT_CROP_HEIGHT, 'height', win),
+      width: cropPx(options.crop?.width ?? win.innerWidth * DEFAULT_CROP_WIDTHS, 'width', win),
+    },
     bundle,
     ...(list.length > 0 ? { diagnostics: list } : {}),
   }

@@ -121,6 +121,10 @@ interface SkeletonBase<T, F> {
   maxBreadth?: number
   /** Per-Site Collect depth limit override (ADR 0022, dev only). */
   maxDepth?: number
+  /** Per-Site vertical Crop limit override in px, CSS length, or `Infinity` (ADR 0022, dev only). */
+  cropHeight?: number | string
+  /** Per-Site horizontal Crop limit override in px, CSS length, or `Infinity` (ADR 0022, dev only). */
+  cropWidth?: number | string
 }
 
 /**

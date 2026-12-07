@@ -103,7 +103,7 @@ import plate from 'virtual:xray/plates/my-banner'
 </Skeleton>
 ```
 
-Per-Site options (`delay`, `captureWalker`, Collect limits) pass as props on `<Skeleton>`. Breakpoints, virtual-module namespaces, and plate naming derive automatically.
+Per-Site options (`delay`, `captureWalker`, Collect limits, Crop lengths) pass as props on `<Skeleton>`. Breakpoints, virtual-module namespaces, and plate naming derive automatically.
 
 `xrayVitePlugin` registers two Vite plugins:
 

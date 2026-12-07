@@ -194,6 +194,23 @@ describe('captureView: the per-Plate bundle core (step 4.2)', () => {
     expect(plate.breakpoints).toEqual([])
   })
 
+  it('resolves the crop lengths to px for the View', () => {
+    const el = () => mount('<div class="card"><span>hi</span></div>')
+    expect(captureView([el()]).views[0]?.crop).toEqual({
+      height: 2400,
+      width: 1.5 * window.innerWidth,
+    })
+    // A CSS length goes through `calc()`, which happy-dom does not compute.
+    const custom = captureView([el()], { crop: { height: 500, width: Infinity } })
+    expect(custom.views[0]?.crop).toEqual({ height: 500, width: Infinity })
+  })
+
+  it('refuses a crop length that is not a length', () => {
+    const el = mount('<div class="card"><span>hi</span></div>')
+    expect(() => captureView([el], { crop: { height: 'tall' } })).toThrow()
+    expect(() => captureView([el], { crop: { width: -1 } })).toThrow()
+  })
+
   it('appends a View to the passed-in PlateIR (one bundle per session)', () => {
     const plate: PlateIR = { name: 'p', views: [], breakpoints: [768] }
     const first = captureView([mount('<div class="a"><span>hi</span></div>')], {}, plate)
@@ -208,33 +225,27 @@ describe('captureView: the per-Plate bundle core (step 4.2)', () => {
   })
 })
 
-// `distilPlate` runs the reduction tail (glyph-fold → Flatten → Template →
-// Superset → Crop) over every View of a PlateIR via `eachView` (step 4.3; ADR 0022
-// §3). Hand-built IR with explicit boxes — the passes are pure `IR → IR` over
-// snapshotted geometry (happy-dom has no layout), so real numbers stand in. Crop is
-// the pass that reads each View's snapshotted `viewportHeight`, so a far-below-fold
-// node proves both the per-View wiring and the height threading.
+// Runs Distil over hand-built IR boxes since happy-dom has no layout.
 describe('distilPlate: the reduction tail over a PlateIR (step 4.3)', () => {
-  it('runs Crop per View, threading each View’s snapshotted viewportHeight', () => {
+  it('runs Crop per View, threading each View’s snapshotted crop lengths', () => {
     const plate: PlateIR = {
       name: 'p',
       breakpoints: [768],
       views: [
-        { width: 390, viewportHeight: 800, bundle: bundleWithBelowFoldNode() },
-        { width: 1280, viewportHeight: 800, bundle: bundleWithBelowFoldNode() },
+        { width: 390, crop: { height: 1200, width: 585 }, bundle: bundleWithBelowFoldNode() },
+        { width: 1280, crop: { height: 1200, width: 1920 }, bundle: bundleWithBelowFoldNode() },
       ],
     }
     distilPlate(plate)
     for (const view of plate.views) {
       const [above, below] = view.bundle.root.kids
-      expect(above?.dropped).toBeUndefined() // y=10, above the 800px fold — survives
-      expect(below?.dropped?.reason).toBe('cropped') // y=5000, far below the fold — dropped
+      expect(above?.dropped).toBeUndefined()
+      expect(below?.dropped?.reason).toBe('cropped')
     }
   })
 
-  it('leaves nothing cropped when the fold (viewportHeight) is unset', () => {
-    // No viewportHeight → base-case fold disabled (0); with no clipping ancestor,
-    // even the y=5000 node survives (a per-node clip context would still fold).
+  it('leaves nothing cropped when the crop lengths are unset', () => {
+    // Without crop limits, the Plate fold is disabled while clipping ancestors still fold.
     const plate: PlateIR = {
       name: 'p',
       breakpoints: [],

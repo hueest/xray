@@ -14,6 +14,7 @@ export interface LiteStyleDeclaration {
   lineHeight: string
   fontSize: string
   position: string
+  top: string
   transform: string
   margin: string
   padding: string
@@ -60,6 +61,7 @@ export const EMPTY_STYLE: LiteStyleDeclaration = Object.freeze({
   lineHeight: '',
   fontSize: '',
   position: '',
+  top: '',
   transform: '',
   margin: '',
   padding: '',
@@ -218,8 +220,11 @@ export interface IRBundle {
  */
 export interface ViewIR {
   width: number
-  /** Captured viewport height used by Crop as the base-case vertical fold after a Sweep. */
-  viewportHeight?: number
+  /**
+   * Resolved Plate-level Crop lengths in px down and across from the Plate's top-left corner,
+   * snapshotted by Measure before `window` moves during a Sweep (ADR 0022).
+   */
+  crop?: { height: number; width: number }
   /** Inclusive lower bound of the viewport width range this View owns. */
   min?: number
   /** Exclusive upper bound of the viewport width range this View owns. */
@@ -280,6 +285,7 @@ export function snapshotStyle(cs: CSSStyleDeclaration): LiteStyleDeclaration {
     lineHeight: cs.lineHeight ?? '',
     fontSize: cs.fontSize ?? '',
     position: cs.position ?? '',
+    top: cs.top ?? '',
     transform: cs.transform ?? '',
     margin: cs.margin ?? '',
     padding: cs.padding ?? '',

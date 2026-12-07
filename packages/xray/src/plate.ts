@@ -390,6 +390,16 @@ export interface CoverageStore {
   subscribe: (onChange: () => void) => () => void
 }
 
+/**
+ * Plate-level Crop bounds down and across from the Plate's top-left corner (ADR 0022). Numbers are
+ * px, strings are CSS lengths resolved at capture, and `Infinity` disables cropping on that axis.
+ * Defaults: `height: 2400`, `width: '150vw'`.
+ */
+export interface CropLimits {
+  height?: number | string
+  width?: number | string
+}
+
 /** Dev-only global hook installed by the client before app boot. Absent in production builds. */
 export interface CaptureHook {
   captured: (
@@ -401,6 +411,7 @@ export interface CaptureHook {
       walker?: unknown
       mode?: 'auto' | 'manual'
       collect?: { maxNodes?: number; maxBreadth?: number; maxDepth?: number }
+      crop?: CropLimits
     },
   ) => (() => void) | undefined
   /** Global Light Box toggle facade over `mode`. */

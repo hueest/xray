@@ -5,18 +5,13 @@ import { serializePlateIR } from '../serialize.ts'
 import type { GatedPlate, PlateNode, PlateRule } from '../plate.ts'
 import type { CaptureDiagnostic } from '../diagnostics.ts'
 
-/**
- * TEST-ONLY single-View entry points over the uniform bundle path (ADR 0022 §5). The production API
- * exposes no single-View capture, but many suites assert on per-stage projections; these compose
- * the same stages — measure (`captureView`, which snapshots `viewportHeight = window.innerHeight`)
- * → reduce (`distilPlate`, which reads that snapshot) → project — so those suites get a stable
- * single-View surface without a second production capture path. `project.test.ts` pins the 1-View
- * equivalence of this path to the live `captureElement`.
- */
+// Single-View test helpers composing captureView, distilPlate, and Serialize
+// so suites can inspect individual stages without a second production capture path.
 
-/** `capture(roots, options): GatedPlate` — the persisted single-View shape. */
+/** Captures a single View into a GatedPlate. */
 export function capture(roots: readonly Element[], options: CaptureOptions): GatedPlate {
   const plate = captureView(roots, {
+    crop: options.crop,
     walker: options.walker,
     captureRootIsBoundary: options.captureRootIsBoundary,
   })

@@ -273,7 +273,7 @@ describe('a folded node is an effective text LEAF for Superset / Crop (ADR 0022 
     // below it, so the folded bar crops. (Its raw text box top is also 900 here — the
     // point is Crop reads the union via `boneBox`, not that the two differ.) The
     // horizontal fold is wide (Infinity) so only the VERTICAL axis bites here.
-    cropIR(tree, 500, Number.POSITIVE_INFINITY, diagnostics)
+    cropIR(tree, { height: 750, width: Number.POSITIVE_INFINITY }, diagnostics)
     expect(tx.dropped).toEqual({ reason: 'cropped' })
     // The icon was already folded-dropped, not separately cropped.
     expect(ic.dropped).toEqual({ reason: 'folded' })

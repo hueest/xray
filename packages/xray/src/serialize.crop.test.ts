@@ -116,24 +116,22 @@ function root(kids: IRNode[]): IRNode {
   return { id: 0, el: null, kind: 'root', kids, depth: 0, decls: { fallback: [] }, style: style() }
 }
 
-/**
- * Run Crop for the VERTICAL axis under test: the horizontal fold is wide (Infinity) so only
- * `viewportHeight` (and the y-clip ancestors) bite — keeping every existing vertical test's
- * behavior identical under the 2D arity.
- */
+// Root at the origin so test coordinates read as page offsets.
+function plateAtCorner(kids: IRNode[]): IRNode {
+  return root([container(99, kids, box(0, 0, 100, 100))])
+}
+
+// Tests the vertical axis only; disables the horizontal fold.
 function crop(tree: IRNode, viewportHeight: number): number {
   const diagnostics = createDiagnostics()
-  cropIR(tree, viewportHeight, Number.POSITIVE_INFINITY, diagnostics)
+  cropIR(tree, { height: 1.5 * viewportHeight, width: Number.POSITIVE_INFINITY }, diagnostics)
   return diagnostics.list().find((d) => d.code === 'dropped-cropped')?.count ?? 0
 }
 
-/**
- * Run Crop for the HORIZONTAL axis under test: the vertical fold is wide (Infinity) so only
- * `viewportWidth` (and the x-clip ancestors) bite.
- */
+// Tests the horizontal axis only; disables the vertical fold.
 function cropX(tree: IRNode, viewportWidth: number): number {
   const diagnostics = createDiagnostics()
-  cropIR(tree, Number.POSITIVE_INFINITY, viewportWidth, diagnostics)
+  cropIR(tree, { height: Number.POSITIVE_INFINITY, width: 1.5 * viewportWidth }, diagnostics)
   return diagnostics.list().find((d) => d.code === 'dropped-cropped')?.count ?? 0
 }
 
@@ -142,7 +140,7 @@ describe('cropIR — below-the-fold drop (Phase 2)', () => {
     // viewport 1000, buffer 1.5 → fold 1500.
     const below = leaf(1, 'box', box(0, 1600, 100, 40)) // top 1600 > 1500 → dropped
     const above = leaf(2, 'box', box(0, 1400, 100, 40)) // top 1400 < 1500 → kept
-    const tree = root([below, above])
+    const tree = plateAtCorner([below, above])
     expect(crop(tree, 1000)).toBe(1)
     expect(below.dropped).toEqual({ reason: 'cropped' })
     expect(above.dropped).toBeUndefined()
@@ -222,7 +220,7 @@ describe('cropIR — below-the-fold drop (Phase 2)', () => {
   it('orphans a container whose only child is cropped', () => {
     const onlyChild = leaf(2, 'box', box(0, 1600, 100, 40)) // below the 1500 fold
     const branch = container(1, [onlyChild], box(0, 1600, 100, 40))
-    const tree = root([branch])
+    const tree = plateAtCorner([branch])
     crop(tree, 1000)
     expect(onlyChild.dropped).toEqual({ reason: 'cropped' })
     expect(branch.dropped).toEqual({ reason: 'orphaned' })
@@ -253,7 +251,7 @@ describe('cropIR — below-the-fold drop (Phase 2)', () => {
       style: style(),
     }
     const para = container(2, [textBlock], box(0, 1700, 160, 60)) // the <p>, below the fold
-    const tree = root([para])
+    const tree = plateAtCorner([para])
     expect(crop(tree, 1000)).toBe(1)
     expect(textBlock.dropped).toEqual({ reason: 'cropped' })
     expect(para.dropped).toEqual({ reason: 'orphaned' })
@@ -264,6 +262,77 @@ describe('cropIR — below-the-fold drop (Phase 2)', () => {
     const tree = root([ghost])
     expect(crop(tree, 1000)).toBe(0)
     expect(ghost.dropped).toBeUndefined()
+  })
+  it('measures the folds from the Plate, wherever it sits in the window', () => {
+    const card = (top: number) => {
+      const near = leaf(2, 'box', box(0, top + 100, 100, 40))
+      const far = leaf(3, 'box', box(0, top + 1600, 100, 40))
+      const inScroller = leaf(5, 'box', box(0, top + 800, 100, 40))
+      const scroller = clipContainer(4, [inScroller], box(0, top, 100, 500), {
+        overflowY: 'auto',
+        scrollHeight: 2000,
+        clientHeight: 400,
+      })
+      const tree = root([container(1, [near, far, scroller], box(0, top, 100, 1700))])
+      crop(tree, 1000)
+      return [near, far, inScroller].map((node) => node.dropped?.reason)
+    }
+    expect(card(0)).toEqual([undefined, 'cropped', 'cropped'])
+    expect(card(3000)).toEqual(card(0))
+  })
+
+  it('finds the Plate under a capture root that has no box', () => {
+    // display: contents roots have no box, so Crop uses the child's box as the corner.
+    const near = leaf(2, 'box', box(0, 3100, 100, 40))
+    const far = leaf(3, 'box', box(0, 4600, 100, 40))
+    const card = container(1, [near, far], box(0, 3000, 100, 1700))
+    const tree = root([container(9, [card])])
+    expect(crop(tree, 1000)).toBe(1)
+    expect(near.dropped).toBeUndefined()
+    expect(far.dropped).toEqual({ reason: 'cropped' })
+  })
+
+  it('keeps a pinned header when the page is scrolled far past it', () => {
+    // Page scrolled 3000px so the sticky header sits 3000px past the Plate top.
+    const logo = leaf(2, 'media', box(0, 10, 40, 40))
+    const header = container(1, [logo], box(0, 0, 100, 60))
+    header.style = style({ position: 'sticky', top: '0px' })
+    const body = leaf(3, 'box', box(0, -2900, 100, 40))
+    const tree = root([container(4, [header, body], box(0, -3000, 100, 6000))])
+    expect(crop(tree, 1000)).toBe(0)
+    expect(logo.dropped).toBeUndefined()
+  })
+
+  it('crops a sticky heading that still scrolls with the page', () => {
+    const heading = leaf(2, 'box', box(0, 5000, 100, 40), {
+      style: style({ position: 'sticky', top: '0px' }),
+    })
+    const tree = plateAtCorner([heading])
+    expect(crop(tree, 1000)).toBe(1)
+  })
+
+  it('does not take the Plate corner from a pinned root', () => {
+    // Fixed element at y=0 must not pull the Plate origin away from the card at y=3000.
+    const toast = leaf(1, 'box', box(0, 0, 100, 40), { style: style({ position: 'fixed' }) })
+    const inCard = leaf(3, 'box', box(0, 3100, 100, 40))
+    const tree = root([toast, container(2, [inCard], box(0, 3000, 100, 400))])
+    expect(crop(tree, 1000)).toBe(0)
+    expect(inCard.dropped).toBeUndefined()
+  })
+
+  it('folds a scroller from its own corner, wherever it sits against the Plate', () => {
+    // Scroller spans y=100..200 above the Plate origin (y=400), so its own fold is 250.
+    const seen = leaf(3, 'media', box(0, 150, 40, 40))
+    const hidden = leaf(4, 'media', box(0, 300, 40, 40))
+    const scroller = clipContainer(2, [seen, hidden], box(0, 100, 100, 100), {
+      overflowY: 'auto',
+      scrollHeight: 400,
+      clientHeight: 100,
+    })
+    const tree = root([container(1, [scroller], box(0, 400, 100, 200))])
+    expect(crop(tree, 1000)).toBe(1)
+    expect(seen.dropped).toBeUndefined()
+    expect(hidden.dropped).toEqual({ reason: 'cropped' })
   })
 })
 
@@ -316,7 +385,7 @@ describe('cropIR — horizontal (off-screen-right) drop (2D, Phase 2)', () => {
     // viewport 1440 → buffered fold 1.5 × 1440 = 2160.
     const offRight = leaf(1, 'box', box(2500, 0, 200, 100)) // left 2500 > 2160 → dropped
     const inView = leaf(2, 'box', box(1200, 0, 200, 100)) // left 1200 < 2160 → kept
-    const tree = root([offRight, inView])
+    const tree = plateAtCorner([offRight, inView])
     expect(cropX(tree, 1440)).toBe(1)
     expect(offRight.dropped).toEqual({ reason: 'cropped' })
     expect(inView.dropped).toBeUndefined()
@@ -330,7 +399,7 @@ describe('cropIR — horizontal (off-screen-right) drop (2D, Phase 2)', () => {
     const inside = leaf(3, 'box', box(100, 100, 100, 40)) // inside both → kept
     const tree = root([offBottom, offRight, inside])
     const diagnostics = createDiagnostics()
-    cropIR(tree, 1000, 1440, diagnostics)
+    cropIR(tree, { height: 1500, width: 2160 }, diagnostics)
     expect(offBottom.dropped).toEqual({ reason: 'cropped' })
     expect(offRight.dropped).toEqual({ reason: 'cropped' })
     expect(inside.dropped).toBeUndefined()

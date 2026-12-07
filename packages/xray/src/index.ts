@@ -5,6 +5,7 @@ import { stringify as devalueStringify } from 'devalue'
 import type { Plugin } from 'vite'
 import {
   BASE_CSS,
+  type CropLimits,
   emptyPlate,
   type GatedPlate,
   type Span,
@@ -22,7 +23,15 @@ import { renderEnvFile, renderPlateSourceModule } from './plate-source.ts'
 import { isValidPlateName } from './name.ts'
 import { parseStoredPlate } from './validate.ts'
 
-export type { Plate, PlateNode, PlateRule, LeafKind, StoredPlate, ViewCapture } from './plate.ts'
+export type {
+  CropLimits,
+  Plate,
+  PlateNode,
+  PlateRule,
+  LeafKind,
+  StoredPlate,
+  ViewCapture,
+} from './plate.ts'
 export { collectRefs } from './chunk.ts'
 export { isValidPlateName } from './name.ts'
 
@@ -50,6 +59,12 @@ export interface XrayOptions {
     maxBreadth?: number
     maxDepth?: number
   }
+  /**
+   * Plate-level Crop bounds down and across from the Plate's top-left corner (ADR 0022). Numbers
+   * are px, strings are CSS lengths resolved at capture, and `Infinity` disables cropping on that
+   * axis. Default: `{ height: 2400, width: '150vw' }`.
+   */
+  crop?: CropLimits
   /** Dev-only Fixture Record and Replay boot defaults (ADR 0015, ADR 0034). */
   fixtures?: {
     /**
@@ -169,7 +184,16 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
     load(id) {
       if (id === RESOLVED_FIXTURES_ID) return fixturesModule(resolve(root, platesDir), platesDir)
       if (id !== RESOLVED_BOOT_ID) return undefined
-      return bootstrapCode(delay, settleCap, collect, hud, capture, recordMode, replayMode)
+      return bootstrapCode(
+        delay,
+        settleCap,
+        collect,
+        options.crop,
+        hud,
+        capture,
+        recordMode,
+        replayMode,
+      )
     },
     configureServer(server) {
       const regenEnv = fixtureTypes
@@ -230,11 +254,16 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
   return [data, dev]
 }
 
+function cropLiteral(value: number | string | undefined): string {
+  return typeof value === 'string' ? JSON.stringify(value) : String(value)
+}
+
 // Install client before HUD so the HUD finds the initialized stores.
 function bootstrapCode(
   delay: number,
   settleCap: number,
   collect: XrayOptions['collect'],
+  crop: CropLimits | undefined,
   hud: boolean,
   capture: boolean,
   recordMode: 'manual' | 'first-ready' | 'always',
@@ -247,6 +276,8 @@ function bootstrapCode(
     `  delay: ${delay},`,
     `  settleCap: ${settleCap},`,
     `  collect: ${JSON.stringify(collect ?? {})},`,
+    // Avoid JSON.stringify because `Infinity` serializes as null.
+    `  crop: { height: ${cropLiteral(crop?.height)}, width: ${cropLiteral(crop?.width)} },`,
     `  capture: ${capture},`,
     `  record: ${JSON.stringify(recordMode)},`,
     `  replay: ${JSON.stringify(replayMode)},`,

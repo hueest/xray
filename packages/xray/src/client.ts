@@ -5,6 +5,7 @@ import { blinkCapture } from './blink.ts'
 import { createHighlighter } from './highlight.ts'
 import type {
   CoverageStore,
+  CropLimits,
   ExtensionStore,
   FixtureStore,
   ModeStore,
@@ -52,6 +53,8 @@ export interface ClientOptions {
   settleCap?: number
   /** Collect-stage size limits overriding defaults (ADR 0022). */
   collect?: CollectLimits
+  /** Plate-level Crop bounds from the Plate's top-left corner. Default: 2400px down, 150vw across. */
+  crop?: CropLimits
   /**
    * Initial recording state at boot; per-tab storage or `?xray-capture` overrides it. Default:
    * `false`.
@@ -76,6 +79,7 @@ interface Site {
   mode: 'auto' | 'manual'
   walker?: XrayCaptureWalker
   collect?: CollectLimits
+  crop?: CropLimits
   disposed: boolean
   // Sticky once a Collect limit trips so resize/re-settle stops re-walking an oversized tree.
   tooLarge: boolean
@@ -291,6 +295,10 @@ export function installXrayClient(options: ClientOptions): () => void {
       // Manual roots skip the self-stitch guard so the host box itself is captured (ADR 0014).
       local = captureView(roots, {
         collect: resolveCollect(site.collect),
+        crop: {
+          height: site.crop?.height ?? options.crop?.height,
+          width: site.crop?.width ?? options.crop?.width,
+        },
         walker: site.walker,
         captureRootIsBoundary: site.mode === 'manual',
       })
@@ -969,6 +977,7 @@ export function installXrayClient(options: ClientOptions): () => void {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the dev adapter only ever passes an XrayCaptureWalker closure here.
         walker: opts?.walker as XrayCaptureWalker | undefined,
         collect: opts?.collect,
+        crop: opts?.crop,
         disposed: false,
         tooLarge: false,
         dirty: false,

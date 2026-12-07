@@ -353,25 +353,54 @@ function pruneEmptyBranches(node: IRNode): void {
   if (node.kids.every((kid) => kid.dropped !== undefined)) node.dropped = { reason: 'orphaned' }
 }
 
-// Buffer past the visible fold to cover render-time reflow; applied only at leaf
-// checks so it never compounds across nested clipping containers.
+// Buffer clipping-ancestor folds for render-time reflow; applied per ancestor without compounding.
+// Plate-level folds take no buffer.
 const CROP_BUFFER = 1.5
 
 /**
- * Crop pass: annotate Bones past the vertical or horizontal fold of their nearest clipping ancestor
- * (or the viewport) `dropped: 'cropped'`, then orphan-prune emptied containers (ADR 0022).
+ * Crop pass: annotate Bones past the Plate-level fold or their nearest clipping ancestor's buffered
+ * fold `dropped: 'cropped'`, then orphan-prune emptied containers (ADR 0022).
  *
- * Drops without spacers because off-screen or overflow-clipped shifts do not cause CLS. Horizontal
- * cropping targets the right edge (LTR).
+ * Drops without spacers because off-screen or overflow-clipped shifts do not cause CLS. Measures
+ * Plate-level folds from the Plate's top-left corner (ignoring pinned fixed/stuck-sticky nodes) and
+ * targets the right edge horizontally (LTR).
  */
 export function cropIR(
   root: IRNode,
-  viewportHeight: number,
-  viewportWidth: number,
+  crop: { height: number; width: number },
   diagnostics: DiagnosticsCollector,
 ): void {
-  cropNode(root, viewportHeight, viewportWidth, null, diagnostics)
+  const origin = plateOrigin(root)
+  cropNode(root, origin.y + crop.height, origin.x + crop.width, null, diagnostics)
   pruneEmptyBranches(root)
+}
+
+// Fixed and stuck-sticky nodes track the window rather than the Plate, so they skip Plate-level folds.
+function isPinned(node: IRNode): boolean {
+  const { position, top } = node.style
+  if (position === 'fixed') return true
+  if (position !== 'sticky' || !node.box) return false
+  return Math.abs(node.box.y - Number.parseFloat(top)) < 1
+}
+
+// Measure from the Plate's outermost non-pinned boxes so scroll position at capture does not shift the fold.
+function plateOrigin(root: IRNode): { x: number; y: number } {
+  let x = Number.POSITIVE_INFINITY
+  let y = Number.POSITIVE_INFINITY
+  const visit = (node: IRNode): void => {
+    for (const kid of effectiveKids(node)) {
+      if (isPinned(kid)) continue
+      const edges = edgesOf(kid)
+      if (!edges) {
+        visit(kid)
+        continue
+      }
+      x = Math.min(x, edges.left)
+      y = Math.min(y, edges.top)
+    }
+  }
+  visit(root)
+  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 }
 }
 
 function nodeClipsY(node: IRNode): boolean {
@@ -398,25 +427,34 @@ function nodeClipsX(node: IRNode): boolean {
 
 function cropNode(
   node: IRNode,
-  clipBottom: number,
-  clipRight: number,
+  inheritedFoldBottom: number,
+  inheritedFoldRight: number,
   inheritedAncestorBox: Edges | null,
   diagnostics: DiagnosticsCollector,
 ): void {
   const own = edgesOf(node)
+  const pinned = isPinned(node)
+  const foldBottom = pinned ? Number.POSITIVE_INFINITY : inheritedFoldBottom
+  const foldRight = pinned ? Number.POSITIVE_INFINITY : inheritedFoldRight
   const kind = effectiveKind(node)
   if (isLeaf(kind) && !node.dropped) {
     const rect = own ?? (isSolidLeaf(kind) ? null : inheritedAncestorBox)
-    if (rect && (rect.top >= CROP_BUFFER * clipBottom || rect.left >= CROP_BUFFER * clipRight)) {
+    if (rect && (rect.top >= foldBottom || rect.left >= foldRight)) {
       node.dropped = { reason: 'cropped' }
       diagnostics.add('dropped-cropped', { count: 1 })
     }
   }
-  // Tighten unbuffered folds only for genuinely overflowing clip containers so wrapping layouts stay uncropped.
-  const childClipBottom = nodeClipsY(node) && own ? Math.min(clipBottom, own.bottom) : clipBottom
-  const childClipRight = nodeClipsX(node) && own ? Math.min(clipRight, own.right) : clipRight
+  // Tighten folds only for genuinely overflowing clip containers so wrapping layouts stay uncropped.
+  const childFoldBottom =
+    nodeClipsY(node) && own
+      ? Math.min(foldBottom, own.top + CROP_BUFFER * (own.bottom - own.top))
+      : foldBottom
+  const childFoldRight =
+    nodeClipsX(node) && own
+      ? Math.min(foldRight, own.left + CROP_BUFFER * (own.right - own.left))
+      : foldRight
   for (const kid of effectiveKids(node))
-    cropNode(kid, childClipBottom, childClipRight, own ?? inheritedAncestorBox, diagnostics)
+    cropNode(kid, childFoldBottom, childFoldRight, own ?? inheritedAncestorBox, diagnostics)
 }
 
 const MIN_TEMPLATE_RUN = 3

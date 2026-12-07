@@ -67,7 +67,7 @@ _Avoid_: completeness, progress
 
 ### Crop
 
-The Distil pass that drops every Bone past the visible bottom or right edge (the fold) of its nearest scrolling or clipping ancestor, or the viewport, per View. No spacer is reserved because off-screen content causes no layout shift. Distinct from Superset (overlap) and Flatten (wrapper chains).
+The Distil pass that drops every Bone past the **fold** on either axis, per View. A fold is 1.5 times the visible height or width of a Bone's nearest scrolling or clipping ancestor, or a fixed distance down and across from the Plate's top-left corner (2400px down and 1.5 View widths across by default, configurable via `crop`). Measuring from the Plate keeps visible skeleton content regardless of page position, and pinned elements (`position: fixed` or stuck `position: sticky`) are exempt from the Plate fold. No spacer is reserved because off-screen content causes no layout shift. Distinct from Superset (overlap) and Flatten (wrapper chains).
 _Avoid_: fold (collides with Glyph-fold), clip, truncate, defer
 
 ### Diagnostic

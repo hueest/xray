@@ -124,6 +124,8 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
     maxNodes,
     maxBreadth,
     maxDepth,
+    cropHeight,
+    cropWidth,
   } = props
   const manual = props.root === 'manual'
   const lightBoxOn = useLightBox(plate.name)
@@ -170,6 +172,8 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
       maxNodes={maxNodes}
       maxBreadth={maxBreadth}
       maxDepth={maxDepth}
+      cropHeight={cropHeight}
+      cropWidth={cropWidth}
     >
       {children}
     </Content>
@@ -195,6 +199,8 @@ interface ContentProps<T> {
   maxNodes?: number
   maxBreadth?: number
   maxDepth?: number
+  cropHeight?: number | string
+  cropWidth?: number | string
   children?: ReactNode | SkeletonRenderProp<T>
 }
 
@@ -228,6 +234,8 @@ function CaptureBoundary<T>({
   maxNodes,
   maxBreadth,
   maxDepth,
+  cropHeight,
+  cropWidth,
 }: ContentProps<T>) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -238,8 +246,9 @@ function CaptureBoundary<T>({
       walker: captureWalker,
       mode: 'auto',
       collect: collectLimits(maxNodes, maxBreadth, maxDepth),
+      crop: { height: cropHeight, width: cropWidth },
     })
-  }, [plate.name, delay, captureWalker, maxNodes, maxBreadth, maxDepth])
+  }, [plate.name, delay, captureWalker, maxNodes, maxBreadth, maxDepth, cropHeight, cropWidth])
   const effective = useFixtureData<T>(plate.name, data, isRenderProp<T>(children))
   const attrs = { [BOUNDARY_ATTR]: plate.name, style: { display: 'contents' } as const }
   return (
@@ -259,6 +268,8 @@ function ManualBoundary<T>({
   maxNodes,
   maxBreadth,
   maxDepth,
+  cropHeight,
+  cropWidth,
 }: ContentProps<T>) {
   const disposeRef = useRef<(() => void) | undefined>(undefined)
   const attachedRef = useRef(false)
@@ -275,9 +286,10 @@ function ManualBoundary<T>({
         // Capture the host element itself so its own box and layout styles survive (ADR 0014).
         mode: 'manual',
         collect: collectLimits(maxNodes, maxBreadth, maxDepth),
+        crop: { height: cropHeight, width: cropWidth },
       })
     },
-    [plate.name, delay, captureWalker, maxNodes, maxBreadth, maxDepth],
+    [plate.name, delay, captureWalker, maxNodes, maxBreadth, maxDepth, cropHeight, cropWidth],
   )
   useEffect(() => () => disposeRef.current?.(), [])
   useEffect(() => {

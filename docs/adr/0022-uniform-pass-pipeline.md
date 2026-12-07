@@ -28,7 +28,7 @@ Passes have signature `PlateIR -> PlateIR` rather than acting as per-node visito
 
 Each stage sees the annotations left by earlier stages: measure faithfully, classify ink and surfaces, drop imperceptible, covered, and off-screen Bones, then compress the surviving visible Bones with Template last so it counts on-screen survivors rather than raw DOM nodes.
 
-- **IR-only reads:** passes read only snapshotted fields, never live DOM APIs. Clip bounds thread down the IR during Crop; ancestor signals that climb above the capture root (nearest painted background, base font size) are resolved once at Measure and inherited through the IR.
+- **IR-only reads:** passes read only snapshotted fields, never live DOM APIs. Fold bounds thread down the IR during Crop; ancestor signals that climb above the capture root (nearest painted background, base font size) are resolved once at Measure and inherited through the IR.
 - **Effective geometry:** because earlier passes do not mutate structure, merging annotations record an effective box on the surviving node. Downstream geometry passes read the override when present (else raw `box`) and skip `dropped` nodes.
 - **Opaque Stitches:** a Stitch has no box ([ADR 0006](./0006-nested-skeletons-stitch-by-reference.md)), so no pass treats it as a container, subset, fold target, flatten target, or crop candidate, and no pass descends into it.
 
@@ -58,7 +58,11 @@ Measure keeps only the skips that cannot wait: Stitch boundaries, `data-xr-ignor
 
 - **Flatten:** removes passthrough or coincident wrapper chains while preserving layout and accumulated spacing; never crosses a Stitch. Keeps wrappers carrying properties their box does not show: a border, a pinned `line-height`, or a `text-align`, `direction`, or `writing-mode` differing from the parent.
 - **Superset:** drops any Bone whose box lies wholly inside a solid (`box` or `media`) Bone's box, regardless of stacking or opacity. Outline or paint-less containers keep their children.
-- **Crop:** drops Bones past the bottom or right fold of the nearest scrolling/clipping ancestor (or viewport), buffered by `CROP_BUFFER` on both axes, and prunes orphaned containers. Emits no spacer because off-screen content causes no layout shift.
+- **Crop:** drops Bones past the bottom or right fold and prunes orphaned containers, emitting no spacer because off-screen content causes no layout shift (LTR-first horizontally). Two folds apply:
+  - **Clipping ancestors:** scrolling or `overflow`-clipping ancestors fold at `CROP_BUFFER` times their visible height and width from their own top-left corner.
+  - **Plate fold:** measured from the Plate's top-left corner (the minimum top and left of its outermost boxes, descending through `display: contents` roots) rather than the viewport so off-screen components do not capture empty. Defaults to `2400px` vertically (matching Sweep height for consistent cross-machine Plates) and `'150vw'` horizontally.
+  - **Pinned elements:** `position: fixed` elements and `position: sticky` elements resting at their `top` inset neither set the Plate corner nor get dropped by the Plate fold (clipping ancestors inside them still fold their content). Unstuck sticky elements crop normally; `bottom`-stuck elements are not detected because the pass has no window height.
+  - **Configuration:** `crop` sets axis limits on the Vite plugin, `<Skeleton>` (`cropHeight`, `cropWidth`), and `captureElement`, accepting pixel numbers, capture-time CSS lengths, or `Infinity`.
 - **Template:** collapses a run of consecutive similar sibling cells to one representative cell plus `count` when at least two-thirds match, preventing a minority variant from distorting the run.
 
 ## Considered alternatives

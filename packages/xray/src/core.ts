@@ -10,7 +10,7 @@ export type {
 } from './measure.ts'
 export { serializePlate, collectRefs } from './chunk.ts'
 export { BASE_CSS, composeCss, emptyPlate } from './plate.ts'
-export type { Plate, GatedPlate, ViewCapture, PlateNode, LeafKind } from './plate.ts'
+export type { Plate, GatedPlate, ViewCapture, PlateNode, LeafKind, CropLimits } from './plate.ts'
 
 import { captureView, distilPlate, type CaptureOptions } from './measure.ts'
 import { serializePlateIR } from './serialize.ts'
@@ -28,6 +28,7 @@ export function captureElement(
 ): { plate: Plate; css: string } {
   const plateIR = captureView(roots, {
     collect: options.collect,
+    crop: options.crop,
     walker: options.walker,
     captureRootIsBoundary: options.captureRootIsBoundary,
   })
