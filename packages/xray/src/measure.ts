@@ -643,6 +643,8 @@ function inferLeafKind(el: Element): LeafKind {
   return MEDIA_TAGS.has(el.tagName.toUpperCase()) ? 'media' : 'box'
 }
 
+const INHERITED_LAYOUT = ['textAlign', 'direction', 'writingMode'] as const
+
 function defaultClassify(
   el: Element,
   cs: CSSStyleDeclaration,
@@ -665,6 +667,9 @@ function defaultClassify(
     paint: resolved.paint,
     salience: resolved.salience,
   }
+  const parent = el.parentElement
+  const pcs = parent && state.styles.get(parent)
+  if (pcs && INHERITED_LAYOUT.some((prop) => cs[prop] !== pcs[prop])) node.setsInherited = true
   state.nodes.push(node)
   const fallback = node.decls.fallback
   if (markKind !== undefined) node.markKind = markKind
@@ -679,9 +684,7 @@ function defaultClassify(
     // Replaced elements with degenerate boxes (such as overflow-painting chart SVGs)
     // fall back to their sole parent's content box as the honest paint area.
     let { width, height } = rect
-    const parent = el.parentElement
-    if ((width < 8 || height < 8) && parent && parent.childElementCount === 1) {
-      const pcs = state.styles.get(parent)
+    if ((width < 8 || height < 8) && parent && pcs && parent.childElementCount === 1) {
       const prect = parent.getBoundingClientRect()
       const pw = prect.width - pad(pcs.paddingLeft) - pad(pcs.paddingRight)
       const ph = prect.height - pad(pcs.paddingTop) - pad(pcs.paddingBottom)

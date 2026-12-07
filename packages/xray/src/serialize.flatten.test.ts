@@ -124,6 +124,22 @@ describe('flattenIR — passthrough wrapper collapse (annotate-only, ADR 0022 §
     expect(out.kids?.[0]?.kids?.[0]?.id).toBe(img.id)
   })
 
+  it('keeps a wrapper that carries what its box does not show', () => {
+    const kept: Partial<IRNode>[] = [
+      { setsInherited: true },
+      { decls: { fallback: ['line-height: 16px'] } },
+      { style: style({ ...WRAPPER_STYLE, borderBottomWidth: '1px' }) },
+    ]
+    for (const over of kept) {
+      const img = leaf(2)
+      const w = wrapper(1, [img], over)
+      const tree = root([w])
+      flattenIR(tree)
+      expect(w.flattened).toBeUndefined()
+      expect(project(tree).tree.kids?.[0]?.id).toBe(w.id)
+    }
+  })
+
   it('keeps a wrapper whose box differs from its child (padding/border insets it)', () => {
     const img = leaf(2)
     const w = wrapper(1, [img], { box: { x: 0, y: 0, width: 116, height: 36 } })

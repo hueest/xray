@@ -191,6 +191,11 @@ export interface IRNode {
   folded?: { box: IRRect; decls: { fallback: string[]; size?: string[] } }
   /** Passthrough wrapper Annotation spliced out by `effectiveKids` at Serialize (ADR 0022). */
   flattened?: boolean
+  /**
+   * Element overrides `text-align`, `direction`, or `writing-mode` from its parent, so Flatten
+   * keeps the wrapper even when its box matches its child.
+   */
+  setsInherited?: boolean
   /** Target plate name for a Stitch (`kind === 'stitch'`). */
   ref?: string
 }

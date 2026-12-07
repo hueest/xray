@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { toChunks } from './chunk.ts'
-import { EMPTY_STYLE, type IRBundle, type IRKind, type IRNode } from './ir.ts'
+import { emit, EMPTY_STYLE, type IRBundle, type IRKind, type IRNode } from './ir.ts'
 import type { RenderNode } from './plate.ts'
 import { templateIR } from './distil.ts'
 
@@ -152,6 +152,21 @@ describe('templateIR', () => {
     tmpl(bundle)
     expect(bundle.root.kids).toHaveLength(1)
     expect(bundle.root.kids[0]?.count).toBe(4)
+  })
+
+  it('keeps the count when the cells are flattened wrappers', () => {
+    const wrappedCell = (): IRNode => {
+      const wrapper = ir('container', {
+        kids: [ir('media', { size: ['width: 40px', 'height: 40px'] })],
+      })
+      wrapper.flattened = true
+      return wrapper
+    }
+    const bundle = root([wrappedCell(), wrappedCell(), wrappedCell()])
+    tmpl(bundle)
+    const kids = emit(bundle).tree.kids
+    expect(kids).toHaveLength(1)
+    expect(kids?.[0]).toMatchObject({ leaf: 'media', count: 3 })
   })
 
   it('never templates a run whose cells contain a stitch', () => {

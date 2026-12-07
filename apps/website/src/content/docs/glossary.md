@@ -92,7 +92,7 @@ _Avoid_: mock, stub, snapshot, "captured fixture"
 
 ### Flatten
 
-The Distil pass that collapses geometry-redundant wrapper chains (a wrapper whose box matches its child, or an ancestor that only adds spacing) while preserving accumulated spacing. Preserves responsive layout and never crosses a Stitch.
+The Distil pass that collapses geometry-redundant wrapper chains (a wrapper whose box matches its child, or an ancestor that only adds spacing) while preserving accumulated spacing. Keeps wrappers that carry properties their box does not show, such as a border, a pinned line height, or an inherited alignment or direction. Preserves responsive layout and never crosses a Stitch.
 _Avoid_: prune, contract, collapse, fuse
 
 ### Gate

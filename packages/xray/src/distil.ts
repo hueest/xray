@@ -10,7 +10,7 @@ import {
 } from './ir.ts'
 import { normalizeDisplay } from './css.ts'
 import { type DiagnosticsCollector } from './diagnostics.ts'
-import { establishesInlineFlow, isInlineish, px, pxValue } from './style-cache.ts'
+import { establishesInlineFlow, isInlineish, pad, px, pxValue } from './style-cache.ts'
 
 // Small epsilon catches `opacity: 0.001` visually-hidden patterns while keeping faint readable ink.
 const INVISIBLE_OPACITY = 0.01
@@ -229,11 +229,15 @@ function markWrapperChain(node: IRNode): void {
   }
 }
 
-// Keep wrappers carrying custom-property definitions, margin, positioning, transforms,
-// or non-coincident boxes (including boxless stitches) so splicing never shifts layout.
+// Keep wrappers carrying custom-property definitions, inherited layout props, pinned line-height,
+// borders (hairlines fit inside the 1px box tolerance), margin, positioning, transforms, or
+// non-coincident boxes (including boxless stitches) so splicing never shifts layout.
 function isPassthroughWrapper(node: IRNode): boolean {
   if (node.kind !== 'container' || node.kids.length !== 1) return false
   if (node.decls.carried && node.decls.carried.length > 0) return false
+  if (node.setsInherited) return false
+  if (node.decls.fallback.some((decl) => decl.startsWith('line-height:'))) return false
+  if (BORDER_WIDTHS.some((side) => pad(node.style[side]) > 0)) return false
   const child = node.kids[0]
   if (!child || !boxesCoincide(node.box, child.box)) return false
   if (!marginIsZero(node.style.margin)) return false
@@ -241,6 +245,13 @@ function isPassthroughWrapper(node: IRNode): boolean {
   if (node.style.transform && node.style.transform !== 'none') return false
   return true
 }
+
+const BORDER_WIDTHS = [
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+] as const
 
 function boxesCoincide(a: IRRect | undefined, b: IRRect | undefined): boolean {
   if (!a || !b) return false
@@ -484,7 +495,9 @@ function synthesizeTemplate(run: readonly IRNode[], dropped: Set<number>): IRNod
   const template = modalCells[0] ?? run[0]
   if (!template) throw new Error('xray: empty template run')
   applyMedianDims(template, modalCells)
-  template.count = run.length
+  // A flattened cell serializes as its sole child, so a count on the wrapper would never render.
+  const repeated = template.flattened ? effectiveKids(template)[0] : template
+  if (repeated) repeated.count = run.length
   for (const cell of run) if (cell !== template) collectSubtreeIds(cell, dropped)
   return template
 }

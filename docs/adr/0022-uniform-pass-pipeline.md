@@ -56,7 +56,7 @@ Measure keeps only the skips that cannot wait: Stitch boundaries, `data-xr-ignor
 
 ## Pass semantics
 
-- **Flatten:** removes passthrough or coincident wrapper chains while preserving layout and accumulated spacing; never crosses a Stitch.
+- **Flatten:** removes passthrough or coincident wrapper chains while preserving layout and accumulated spacing; never crosses a Stitch. Keeps wrappers carrying properties their box does not show: a border, a pinned `line-height`, or a `text-align`, `direction`, or `writing-mode` differing from the parent.
 - **Superset:** drops any Bone whose box lies wholly inside a solid (`box` or `media`) Bone's box, regardless of stacking or opacity. Outline or paint-less containers keep their children.
 - **Crop:** drops Bones past the bottom or right fold of the nearest scrolling/clipping ancestor (or viewport), buffered by `CROP_BUFFER` on both axes, and prunes orphaned containers. Emits no spacer because off-screen content causes no layout shift.
 - **Template:** collapses a run of consecutive similar sibling cells to one representative cell plus `count` when at least two-thirds match, preventing a minority variant from distorting the run.
