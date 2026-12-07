@@ -367,7 +367,8 @@ function textLineCountRep(
   })
   for (let i = 1; i < bands.length; i++) {
     const band = bands[i]
-    if (!band) continue
+    // Wrapper never exceeds the rounded capture width, so bands above ceil(containerWidth) never match.
+    if (!band || band.minWidth > Math.ceil(containerWidth)) continue
     state.extraRules.push({
       ids: [boneId],
       decls: [`height: calc(${band.lines} * ${px(lh)})`],

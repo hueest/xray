@@ -206,11 +206,14 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
   describe('the rep, with canvas metrics + pretext mocked', () => {
     beforeEach(enableCanvasMetrics)
 
-    // 3 lines at the 300px capture width; steps to 2 at 320, to 1 at 480.
+    // 3 lines at the 300px capture width; 4 lines under 280px, 5 under 200px. Past
+    // the capture width it would step to 2 at 320 and 1 at 480.
     const threeLine = (): Element => {
       scenario = {
         bands: [
-          [0, 3],
+          [0, 5],
+          [200, 4],
+          [280, 3],
           [320, 2],
           [480, 1],
         ],
@@ -252,12 +255,12 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
     it('emits @container (min-width) bands with calc(N × lh) and a baseline', () => {
       const { css } = capture([threeLine()], { name: 'x' })
       // Baseline (narrowest, most lines) ungated; the two steps gated by min-width.
-      expect(css).toContain('height: calc(3 * 24px)')
+      expect(css).toContain('height: calc(5 * 24px)')
       expect(css).toMatch(
-        /@container xr-t\d+ \(min-width: 320px\) \{[^}]*height: calc\(2 \* 24px\)/,
+        /@container xr-t\d+ \(min-width: 200px\) \{[^}]*height: calc\(4 \* 24px\)/,
       )
       expect(css).toMatch(
-        /@container xr-t\d+ \(min-width: 480px\) \{[^}]*height: calc\(1 \* 24px\)/,
+        /@container xr-t\d+ \(min-width: 280px\) \{[^}]*height: calc\(3 \* 24px\)/,
       )
       // No frozen text height (the pill bar's `width: …px; height: …px` form) on
       // the bone — every height it carries is a `calc(N × lh)` band. (Matched with
@@ -267,11 +270,39 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
 
     it('orders the bands so the widest matching min-width wins (ascending source order)', () => {
       const { css } = capture([threeLine()], { name: 'x' })
-      // The 480px band must be emitted AFTER the 320px band so it wins at wide
-      // widths by source order (equal specificity, min-width cascade).
-      expect(css.indexOf('min-width: 320px')).toBeLessThan(css.indexOf('min-width: 480px'))
+      // Emit the 280px band after the 200px band so the wider match wins by source order.
+      expect(css.indexOf('min-width: 200px')).toBeLessThan(css.indexOf('min-width: 280px'))
       // And the ungated baseline is emitted before any gated band.
-      expect(css.indexOf('calc(3 * 24px)')).toBeLessThan(css.indexOf('min-width: 320px'))
+      expect(css.indexOf('calc(5 * 24px)')).toBeLessThan(css.indexOf('min-width: 200px'))
+    })
+
+    it('emits no band past the capture width', () => {
+      // The wrapper is never wider than the 300px it was captured at, so the
+      // 320px and 480px steps could not match.
+      const { css } = capture([threeLine()], { name: 'x' })
+      expect(css).not.toContain('min-width: 320px')
+      expect(css).not.toContain('min-width: 480px')
+    })
+
+    it('keeps a band the stored width rounds up to', () => {
+      // 299.98px is stored as `width: 300px`, which the 300px step matches.
+      scenario = {
+        bands: [
+          [0, 5],
+          [200, 3],
+          [300, 2],
+        ],
+        naturalWidth: 80,
+      }
+      const p = mountRun({
+        text: 'a paragraph that fits on two lines one hair wider',
+        blockWidth: 299.98,
+        lines: 3,
+        lineHeight: 24,
+      })
+      const { css } = capture([p], { name: 'x' })
+      expect(css).toContain('width: 300px')
+      expect(css).toContain('min-width: 300px')
     })
 
     it('caps the bands at an active -webkit-line-clamp (clamped text is never taller)', () => {
@@ -299,10 +330,6 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
       expect(css).toContain('height: calc(2 * 24px)')
       expect(css).not.toContain('calc(3 * 24px)')
       expect(css).not.toContain('calc(5 * 24px)')
-      // Still steps to 1 line once the run fits (min-width 400 in this scenario).
-      expect(css).toMatch(
-        /@container xr-t\d+ \(min-width: 400px\) \{[^}]*height: calc\(1 \* 24px\)/,
-      )
     })
 
     it('the container-name is plate-local-unique across two multi-line runs', () => {
@@ -504,8 +531,8 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
     it('captureIdForm surfaces the band rules with their @container condition', () => {
       scenario = {
         bands: [
-          [0, 2],
-          [280, 1],
+          [0, 3],
+          [150, 2],
         ],
         naturalWidth: 60,
       }

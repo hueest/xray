@@ -28,6 +28,8 @@ Ship a width-faithful profile the browser re-wraps: leaf-scoped, name-qualified 
 
 Any injected query container is leaf-scoped, name-qualified, and placed only on a full-width block carrying the node's layout role. That prevents intercepting an author's `@container` chain or collapsing shrink-to-fit boxes. Reuse an existing author container when it is already the Bone's immediate sizing context.
 
+Bands stop at the captured width. The wrapper keeps the width its run was captured at and can only narrow, so bands above that width never match.
+
 ### 3. Perceptual summary and visual-only Salience
 
 A Plate is a perceptual summary, not a DOM transcription. Ink-driven grouping and Absorb live in [ADR 0021](./0021-ink-driven-grouping.md); structural distillation passes (Flatten, Superset, Crop, Template) live in [ADR 0022](./0022-uniform-pass-pipeline.md).
