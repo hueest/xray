@@ -32,7 +32,7 @@ function install(options?: Partial<ClientOptions>): { sink: ReturnType<typeof vi
 }
 
 function hook() {
-  const h = globalThis.__XRAY__
+  const h = globalThis.__XRAY__?.internal
   assert(h, 'client should be installed')
   return h
 }

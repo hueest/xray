@@ -41,12 +41,12 @@ function mountSite(): HTMLElement {
 // Wait until the active Session records at least one View for `name`.
 async function waitForRecorded(name: string): Promise<void> {
   await vi.waitFor(() =>
-    expect(globalThis.__XRAY__?.session?.get().views.get(name)?.length).toBeGreaterThan(0),
+    expect(globalThis.__XRAY__?.internal.session?.get().views.get(name)?.length).toBeGreaterThan(0),
   )
 }
 function stopRecording(): void {
   // Toggle Capture off → finalizeRecording writes every accumulated plate once.
-  globalThis.__XRAY__?.capture?.set(false)
+  globalThis.__XRAY__?.internal.capture?.set(false)
 }
 /** Force `window.innerWidth` (the View width the capture reads) in happy-dom. */
 function setWidth(width: number): void {
@@ -67,7 +67,7 @@ describe('installXrayClient', () => {
     const sink = vi.fn<(envelope: CaptureEnvelope) => void>()
     uninstall = installXrayClient({ sink, delay: 10, capture: true })
     const el = mountSite()
-    const dispose = globalThis.__XRAY__?.captured('my-site', el)
+    const dispose = globalThis.__XRAY__?.internal.captured('my-site', el)
     // Recording accumulates + live-previews; the disk write happens once, on stop.
     await waitForRecorded('my-site')
     expect(sink).not.toHaveBeenCalled()
@@ -97,7 +97,7 @@ describe('installXrayClient', () => {
       '<section class="panel" data-xr-boundary="my-panel" style="padding: 16px">' +
       '<p>Hello</p></section>'
     const el = requireElement(document.querySelector('section'), 'section')
-    globalThis.__XRAY__?.captured('my-panel', el, { mode: 'manual' })
+    globalThis.__XRAY__?.internal.captured('my-panel', el, { mode: 'manual' })
     await waitForRecorded('my-panel')
     stopRecording()
     await vi.waitFor(() => {
@@ -117,7 +117,7 @@ describe('installXrayClient', () => {
     const sink = vi.fn<(envelope: CaptureEnvelope) => void>()
     uninstall = installXrayClient({ sink, delay: 30, capture: true })
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     // keep mutating for a while; capture must not fire mid-churn
     const content = requireElement(el.querySelector('.content'), '.content')
     const mutate = async () => {
@@ -144,7 +144,7 @@ describe('installXrayClient', () => {
     uninstall = installXrayClient({ sink, delay: 10, capture: true })
     window.matchMedia('(min-width: 768px)')
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     await waitForRecorded('my-site')
     stopRecording()
     await vi.waitFor(() => {
@@ -158,7 +158,7 @@ describe('installXrayClient', () => {
     const sink = vi.fn<(envelope: CaptureEnvelope) => void>()
     uninstall = installXrayClient({ sink, delay: 10, capture: true })
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     // A capture lands (live preview) but nothing is written to disk while recording.
     await waitForRecorded('my-site')
     window.dispatchEvent(new Event('resize'))
@@ -179,8 +179,11 @@ describe('installXrayClient', () => {
     document.body.innerHTML =
       '<div id="a" style="display: contents"><div><p>A</p></div></div>' +
       '<div id="b" style="display: contents"><div><p>B</p></div></div>'
-    globalThis.__XRAY__?.captured('plate-a', requireElement(document.getElementById('a'), '#a'))
-    const disposeB = globalThis.__XRAY__?.captured(
+    globalThis.__XRAY__?.internal.captured(
+      'plate-a',
+      requireElement(document.getElementById('a'), '#a'),
+    )
+    const disposeB = globalThis.__XRAY__?.internal.captured(
       'plate-b',
       requireElement(document.getElementById('b'), '#b'),
     )
@@ -199,12 +202,14 @@ describe('installXrayClient', () => {
       gained: [],
     }
     uninstall = installXrayClient({ sink: () => report, delay: 10, capture: true })
-    globalThis.__XRAY__?.captured('my-site', mountSite())
+    globalThis.__XRAY__?.internal.captured('my-site', mountSite())
     await waitForRecorded('my-site')
     stopRecording()
-    await vi.waitFor(() => expect(globalThis.__XRAY__?.session?.get().report).toEqual([report]))
-    globalThis.__XRAY__?.capture?.set(true)
-    expect(globalThis.__XRAY__?.session?.get().report).toBeUndefined()
+    await vi.waitFor(() =>
+      expect(globalThis.__XRAY__?.internal.session?.get().report).toEqual([report]),
+    )
+    globalThis.__XRAY__?.internal.capture?.set(true)
+    expect(globalThis.__XRAY__?.internal.session?.get().report).toBeUndefined()
   })
 
   it('a failed write on stop is caught, warned, and retained for retry (no unhandled rejection)', async () => {
@@ -220,7 +225,7 @@ describe('installXrayClient', () => {
     })
     uninstall = installXrayClient({ sink, delay: 10, capture: true })
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     await waitForRecorded('my-site')
     stopRecording()
     await vi.waitFor(() => {
@@ -236,7 +241,7 @@ describe('installXrayClient', () => {
 
     // The retained buffer retries when a new recording starts (server recovered).
     down = false
-    globalThis.__XRAY__?.capture?.set(true)
+    globalThis.__XRAY__?.internal.capture?.set(true)
     await vi.waitFor(() => {
       expect(sink).toHaveBeenCalledTimes(2)
     })
@@ -256,8 +261,8 @@ describe('installXrayClient', () => {
     const a = requireElement(document.getElementById('a'), '#a')
     const b = requireElement(document.getElementById('b'), '#b')
     // Register the later-in-DOM one first, to prove order — not registration — decides.
-    globalThis.__XRAY__?.captured('dup', b)
-    globalThis.__XRAY__?.captured('dup', a)
+    globalThis.__XRAY__?.internal.captured('dup', b)
+    globalThis.__XRAY__?.internal.captured('dup', a)
     await waitForRecorded('dup')
     stopRecording()
     await vi.waitFor(() => {
@@ -282,7 +287,7 @@ describe('capture coalescing (scheduling)', () => {
     uninstall = installXrayClient({ sink, delay: 20, capture: true })
     const el = mountSite()
     const content = requireElement(el.querySelector('.content'), '.content')
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     // First capture lands. THEN mutate the DOM and fire several resizes in a burst:
     // those coalesce into one follow-up capturing the new DOM, which (same width)
     // REPLACES the buffered View — so the plate written on stop includes the added nodes.
@@ -309,7 +314,7 @@ describe('collect limits guard', () => {
     document.body.innerHTML =
       '<div id="site" style="display: contents"><div><span>a</span><span>b</span><span>c</span><span>d</span></div></div>'
     const el = requireElement(document.getElementById('site'), '#site')
-    globalThis.__XRAY__?.captured('big', el)
+    globalThis.__XRAY__?.internal.captured('big', el)
     await vi.waitFor(() => {
       expect(warn).toHaveBeenCalled()
     })
@@ -335,7 +340,7 @@ describe('collect limits guard', () => {
     document.body.innerHTML =
       '<div id="site" style="display: contents"><div><span>a</span><span>b</span><span>c</span><span>d</span></div></div>'
     const el = requireElement(document.getElementById('site'), '#site')
-    globalThis.__XRAY__?.captured('wide', el)
+    globalThis.__XRAY__?.internal.captured('wide', el)
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     expect(sink).not.toHaveBeenCalled()
     expect(warn.mock.calls[0]?.[0]).toContain('over the breadth limit 2')
@@ -351,7 +356,7 @@ describe('collect limits guard', () => {
     document.body.innerHTML =
       '<div id="site" style="display: contents"><div><div><div><span>x</span></div></div></div></div>'
     const el = requireElement(document.getElementById('site'), '#site')
-    globalThis.__XRAY__?.captured('deep', el)
+    globalThis.__XRAY__?.internal.captured('deep', el)
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     expect(sink).not.toHaveBeenCalled()
     expect(warn.mock.calls[0]?.[0]).toContain('over the depth limit 2')
@@ -362,7 +367,7 @@ describe('collect limits guard', () => {
 describe('lightbox store', () => {
   it('installs a persistent lightbox toggle that notifies subscribers', () => {
     uninstall = installXrayClient({ sink: () => {} })
-    const lightbox = globalThis.__XRAY__?.lightbox
+    const lightbox = globalThis.__XRAY__?.internal.lightbox
     expect(lightbox?.get()).toBe(false)
     const onChange = vi.fn()
     const unsubscribe = lightbox?.subscribe(onChange)
@@ -380,11 +385,11 @@ describe('lightbox store', () => {
 
   it('survives reinstall via sessionStorage', () => {
     uninstall = installXrayClient({ sink: () => {} })
-    globalThis.__XRAY__?.lightbox?.set(true)
+    globalThis.__XRAY__?.internal.lightbox?.set(true)
     uninstall()
     uninstall = installXrayClient({ sink: () => {} })
-    expect(globalThis.__XRAY__?.lightbox?.get()).toBe(true)
-    globalThis.__XRAY__?.lightbox?.set(false)
+    expect(globalThis.__XRAY__?.internal.lightbox?.get()).toBe(true)
+    globalThis.__XRAY__?.internal.lightbox?.set(false)
     window.sessionStorage.removeItem('xray:lightbox')
   })
 })
@@ -399,7 +404,7 @@ describe('fixtures store (ADR 0015)', () => {
       async () => {},
     )
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     if (!fixtures) throw new Error('fixtures store missing')
     // devalue round-trips Map/Date that JSON can't.
     const data = { when: new Date(0), tags: new Map([['a', 1]]) }
@@ -423,13 +428,13 @@ describe('fixtures store (ADR 0015)', () => {
 
   it('throws loudly when recording a plate with no registered live data', async () => {
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink: async () => {} })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     await expect(fixtures?.record('never-registered')).rejects.toThrow(/no render-prop `data`/)
   })
 
   it('throws loudly on unrecordable data (devalue contract)', async () => {
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink: async () => {} })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     fixtures?.register('fn-data', () => 1)
     await expect(fixtures?.record('fn-data')).rejects.toThrow()
   })
@@ -437,7 +442,7 @@ describe('fixtures store (ADR 0015)', () => {
   it('seeds decoded values without clobbering this session, unless forced (ADR 0033)', () => {
     const recordFixtureSink = vi.fn(async () => {})
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     if (!fixtures) throw new Error('fixtures store missing')
     const onChange = vi.fn()
     fixtures.subscribe(onChange)
@@ -467,7 +472,7 @@ describe('fixtures store (ADR 0015)', () => {
       async () => {},
     )
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     if (!fixtures) throw new Error('fixtures store missing')
 
     // One Skeleton mounts, then unmounts (runs its disposer). Its data must be gone.
@@ -485,7 +490,7 @@ describe('fixtures store (ADR 0015)', () => {
       async () => {},
     )
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     if (!fixtures) throw new Error('fixtures store missing')
 
     // Two Skeletons of the same plate mount with different data; the SECOND (last
@@ -507,7 +512,7 @@ describe('fixtures store (ADR 0015)', () => {
       async () => {},
     )
     uninstall = installXrayClient({ sink: () => {}, recordFixtureSink })
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     if (!fixtures) throw new Error('fixtures store missing')
     fixtures.register('a', { id: 1 })
     fixtures.register('b', { id: 2 })
@@ -525,31 +530,31 @@ describe('replay toggle (ADR 0015)', () => {
 
   it('defaults off and activates when replay is configured', () => {
     uninstall = installXrayClient({ sink: () => {} })
-    expect(globalThis.__XRAY__?.replay?.get()).toBe(false)
+    expect(globalThis.__XRAY__?.internal.replay?.get()).toBe(false)
     uninstall()
     uninstall = installXrayClient({ sink: () => {}, replay: 'missing-only' })
-    expect(globalThis.__XRAY__?.replay?.get()).toBe(true)
-    expect(globalThis.__XRAY__?.replayMode).toBe('missing-only')
+    expect(globalThis.__XRAY__?.internal.replay?.get()).toBe(true)
+    expect(globalThis.__XRAY__?.internal.replayMode).toBe('missing-only')
   })
 })
 
 describe('capture toggle', () => {
   it('defaults off when capture is omitted', () => {
     uninstall = installXrayClient({ sink: () => {} })
-    expect(globalThis.__XRAY__?.capture?.get()).toBe(false)
+    expect(globalThis.__XRAY__?.internal.capture?.get()).toBe(false)
   })
 
   it('skips capture while off, then captures mounted sites when flipped on', async () => {
     const sink = vi.fn<(envelope: CaptureEnvelope) => void>()
     uninstall = installXrayClient({ sink, delay: 10, capture: false })
-    const capture = globalThis.__XRAY__?.capture
+    const capture = globalThis.__XRAY__?.internal.capture
     expect(capture?.get()).toBe(false)
 
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     // Nothing fires while capture is off — the site is registered, not walked.
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(globalThis.__XRAY__?.session?.get().views.size).toBe(0)
+    expect(globalThis.__XRAY__?.internal.session?.get().views.size).toBe(0)
     expect(sink).not.toHaveBeenCalled()
 
     // Starting a Session captures already-mounted Sites immediately; stopping writes once.
@@ -587,7 +592,7 @@ describe('recording session (the Capture toggle)', () => {
         host.insertAdjacentHTML('beforeend', '<p class="wide">w</p>')
       else if (window.innerWidth < 768 && extra) extra.remove()
     })
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     await waitForRecorded('my-site')
     // Resize into the wider band; wait out the resize debounce (300ms) + settle so the
     // recording captures the second View.
@@ -613,7 +618,7 @@ describe('recording session (the Capture toggle)', () => {
     window.matchMedia('(min-width: 768px)')
     setWidth(1000)
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     await waitForRecorded('my-site')
     // Resize WITHIN the same (>=768) band — each capture replaces the band's View.
     setWidth(1300)
@@ -636,7 +641,7 @@ describe('recording session (the Capture toggle)', () => {
       capture: true,
     })
     const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
+    globalThis.__XRAY__?.internal.captured('my-site', el)
     await waitForRecorded('my-site')
     // Blink waits for the write rather than firing during recording.
     expect(flash).not.toHaveBeenCalled()
@@ -645,10 +650,10 @@ describe('recording session (the Capture toggle)', () => {
     expect(flash).toHaveBeenCalledWith(el)
 
     status = 'unchanged'
-    globalThis.__XRAY__?.capture?.set(true)
+    globalThis.__XRAY__?.internal.capture?.set(true)
     await waitForRecorded('my-site')
     stopRecording()
-    await vi.waitFor(() => expect(globalThis.__XRAY__?.session?.get().save).toBe('saved'))
+    await vi.waitFor(() => expect(globalThis.__XRAY__?.internal.session?.get().save).toBe('saved'))
     expect(flash).toHaveBeenCalledTimes(1)
   })
 
@@ -658,8 +663,14 @@ describe('recording session (the Capture toggle)', () => {
     document.body.innerHTML =
       '<div id="a" style="display: contents"><div><p>A</p></div></div>' +
       '<div id="b" style="display: contents"><div><p>B</p></div></div>'
-    globalThis.__XRAY__?.captured('plate-a', requireElement(document.getElementById('a'), '#a'))
-    globalThis.__XRAY__?.captured('plate-b', requireElement(document.getElementById('b'), '#b'))
+    globalThis.__XRAY__?.internal.captured(
+      'plate-a',
+      requireElement(document.getElementById('a'), '#a'),
+    )
+    globalThis.__XRAY__?.internal.captured(
+      'plate-b',
+      requireElement(document.getElementById('b'), '#b'),
+    )
     await waitForRecorded('plate-a')
     await waitForRecorded('plate-b')
     expect(sink).not.toHaveBeenCalled()
@@ -676,7 +687,7 @@ describe('recording session (the Capture toggle)', () => {
     window.matchMedia('(min-width: 768px)')
     // Capture the narrow View, then UNMOUNT (navigate away) — the site disposes.
     setWidth(390)
-    const dispose = globalThis.__XRAY__?.captured(
+    const dispose = globalThis.__XRAY__?.internal.captured(
       'my-site',
       (() => {
         document.body.innerHTML = '<div id="s1" style="display:contents"><div><p>x</p></div></div>'
@@ -690,7 +701,10 @@ describe('recording session (the Capture toggle)', () => {
     setWidth(1024)
     document.body.innerHTML =
       '<div id="s2" style="display:contents"><div><p>x</p><p>wide</p></div></div>'
-    globalThis.__XRAY__?.captured('my-site', requireElement(document.getElementById('s2'), '#s2'))
+    globalThis.__XRAY__?.internal.captured(
+      'my-site',
+      requireElement(document.getElementById('s2'), '#s2'),
+    )
     await new Promise((r) => setTimeout(r, 120))
 
     stopRecording()

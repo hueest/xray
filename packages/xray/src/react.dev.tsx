@@ -32,8 +32,8 @@ const alwaysFalse = () => false
 
 // Check per-plate and global Light Box via `mode`, falling back to bare `lightbox` for partial hooks.
 function useLightBox(name: string): boolean {
-  const mode = globalThis.__XRAY__?.mode
-  const lightbox = globalThis.__XRAY__?.lightbox
+  const mode = globalThis.__XRAY__?.internal.mode
+  const lightbox = globalThis.__XRAY__?.internal.lightbox
   const subscribe = useCallback(
     (onChange: () => void) =>
       mode?.subscribe(onChange) ?? lightbox?.subscribe(onChange) ?? noSubscribe(),
@@ -47,7 +47,7 @@ function useLightBox(name: string): boolean {
 }
 
 function useReplayOn(): boolean {
-  const replay = globalThis.__XRAY__?.replay
+  const replay = globalThis.__XRAY__?.internal.replay
   return useSyncExternalStore(
     replay?.subscribe ?? noSubscribe,
     replay?.get ?? alwaysFalse,
@@ -60,7 +60,7 @@ function useReplayOn(): boolean {
 // children have no `data` seam and bypass participation.
 function useFixtureData<T>(name: string, data: T | undefined, renderProp: boolean): T | undefined {
   const replayOn = useReplayOn()
-  const fixturesStore = globalThis.__XRAY__?.fixtures
+  const fixturesStore = globalThis.__XRAY__?.internal.fixtures
   const subscribe = useCallback(
     (onChange: () => void) => fixturesStore?.subscribe(onChange) ?? noSubscribe(),
     [fixturesStore],
@@ -75,10 +75,10 @@ function useFixtureData<T>(name: string, data: T | undefined, renderProp: boolea
   // cleanup drops unmounted Sites from `liveData`.
   useEffect(() => {
     if (!renderProp) return undefined
-    const fx = globalThis.__XRAY__?.fixtures
+    const fx = globalThis.__XRAY__?.internal.fixtures
     if (!fx) return undefined
     const dispose = fx.register(name, data)
-    const mode = globalThis.__XRAY__?.recordMode ?? 'manual'
+    const mode = globalThis.__XRAY__?.internal.recordMode ?? 'manual'
     if (mode === 'always' || (mode === 'first-ready' && !fx.has(name))) {
       void fx.record(name).catch((error: unknown) => {
         console.error(`[xray] fixture record failed for "${name}":`, error)
@@ -89,7 +89,7 @@ function useFixtureData<T>(name: string, data: T | undefined, renderProp: boolea
 
   if (!renderProp) return data
   if (!replayOn || !recordedFixture) return data
-  const mode = globalThis.__XRAY__?.replayMode ?? 'prefer'
+  const mode = globalThis.__XRAY__?.internal.replayMode ?? 'prefer'
   if (mode === 'missing-only' && data != null) return data
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Fixture stores the same shape the consumer recorded for T (ADR 0015).
   return recordedFixture.data as T
@@ -97,7 +97,7 @@ function useFixtureData<T>(name: string, data: T | undefined, renderProp: boolea
 
 // Prefer the live store's hot-swapped Plate over the static import.
 function useLivePlate(plate: Plate): Plate {
-  const store = globalThis.__XRAY__?.plates
+  const store = globalThis.__XRAY__?.internal.plates
   const subscribe = useCallback(
     (onChange: () => void) => store?.subscribe(plate.name, onChange) ?? noSubscribe(),
     [store, plate.name],
@@ -134,12 +134,15 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
   const showSkeleton = useSkeletonTiming(loading, rootRef)
   // Track mounted presence independently of Content so light-boxed plates stay listed in the HUD
   // and fall back to highlighting the skeleton root.
-  useEffect(() => globalThis.__XRAY__?.mounted?.(plate.name, () => rootRef.current), [plate.name])
+  useEffect(
+    () => globalThis.__XRAY__?.internal.mounted?.(plate.name, () => rootRef.current),
+    [plate.name],
+  )
   // Track Fixture participation across the Skeleton's lifetime so Light Box does not drop the Site.
   const renderProp = isRenderProp<T>(children)
   useEffect(() => {
     if (!renderProp) return undefined
-    return globalThis.__XRAY__?.fixtures?.registerSite?.(plate.name)
+    return globalThis.__XRAY__?.internal.fixtures?.registerSite?.(plate.name)
   }, [renderProp, plate.name])
   // Instant-reveal Continuation (ADR 0020); mark from `livePlate` so hot-swapped Stitches register.
   const [instant] = useState(() => isStitchLive(plate.name))
@@ -150,7 +153,10 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
   // Report visible Stitches to the HUD under both loading and Light Box, separate from Continuation.
   useEffect(() => {
     if (!showSkeleton && !lightBoxOn) return undefined
-    return globalThis.__XRAY__?.stitched?.(plate.name, collectStitchNames(livePlate.chunks))
+    return globalThis.__XRAY__?.internal.stitched?.(
+      plate.name,
+      collectStitchNames(livePlate.chunks),
+    )
   }, [showSkeleton, lightBoxOn, livePlate.chunks, plate.name])
   const skeleton = (
     <PlateView
@@ -241,7 +247,7 @@ function CaptureBoundary<T>({
   useEffect(() => {
     const el = ref.current
     if (!el) return undefined
-    return globalThis.__XRAY__?.captured(plate.name, el, {
+    return globalThis.__XRAY__?.internal.captured(plate.name, el, {
       delay,
       walker: captureWalker,
       mode: 'auto',
@@ -280,7 +286,7 @@ function ManualBoundary<T>({
       if (!el) return
       el.setAttribute(BOUNDARY_ATTR, plate.name)
       attachedRef.current = true
-      disposeRef.current = globalThis.__XRAY__?.captured(plate.name, el, {
+      disposeRef.current = globalThis.__XRAY__?.internal.captured(plate.name, el, {
         delay,
         walker: captureWalker,
         // Capture the host element itself so its own box and layout styles survive (ADR 0014).
@@ -322,7 +328,7 @@ function PlateView({
   instant?: boolean
 }) {
   useEffect(() => {
-    const store = globalThis.__XRAY__?.plates
+    const store = globalThis.__XRAY__?.internal.plates
     if (!store || !plate.refs) return
     for (const [name, child] of Object.entries(plate.refs)) store.seed(name, child)
   }, [plate.refs])
@@ -339,7 +345,7 @@ function PlateView({
 
 // Subscribe Stitches to the live store so child captures Hot-swap inside mounted parents.
 function RefNode({ name, staticRefs }: { name: string; staticRefs?: Record<string, Plate> }) {
-  const store = globalThis.__XRAY__?.plates
+  const store = globalThis.__XRAY__?.internal.plates
   const subscribe = useCallback(
     (onChange: () => void) => store?.subscribe(name, onChange) ?? noSubscribe(),
     [store, name],

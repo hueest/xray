@@ -827,7 +827,7 @@ const STYLE = `
  * capture state (ADR 0027).
  */
 export function installXrayHud(): HudHandle {
-  const hook = globalThis.__XRAY__
+  const hook = globalThis.__XRAY__?.internal
   if (!hook || typeof document === 'undefined') {
     console.warn('[xray] HUD not installed: the dev client is not running.')
     return { dispose() {} }

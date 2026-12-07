@@ -115,9 +115,10 @@ Virtual modules deliberately skip `this.addWatchFile` so capture writes do not t
 ## Dev tools
 
 - **HUD:** Opt-in shadow-DOM deck showing record and Light Box controls, status ticker, and per-Plate Coverage bands.
-- **Light Box:** Forces mounted `<Skeleton>` components to display their skeletons globally or per Plate. Persists per tab in `sessionStorage`, activates via `?xray-lightbox`, and scripts via `__XRAY__.mode.setLightbox(true)`.
+- **Light Box:** Forces mounted `<Skeleton>` components to display their skeletons globally or per Plate. Persists per tab in `sessionStorage`, activates via `?xray-lightbox`, and scripts via `__XRAY__.lightbox(true)`.
 - **Session and Blink:** Recording accumulates captures in memory and writes on stop. Blink confirms each save that changed a Plate on disk.
 - **Sweep:** Drives viewport widths through the companion extension to capture all Views in one press.
+- **Agent calls:** `status()`, `capture()`, `stop()`, `sweep()`, and `lightbox()` on `__XRAY__` drive the same Session and Light Box from an eval and return plain JSON. Without the extension, `capture()` returns the remaining widths to visit so you resize the viewport between calls. Internal stores for the adapter and HUD live under `__XRAY__.internal` (see the [agent calls guide](/guides/agents/)).
 - **Fixtures:** Record render-input `data` alongside the Plate and Replay it for deterministic captures.
 
 ## Theming

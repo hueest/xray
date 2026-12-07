@@ -94,13 +94,13 @@ function firstCommand(commands: ExtCommand[]): ExtCommand {
 }
 
 function modeStore() {
-  const mode = globalThis.__XRAY__?.mode
+  const mode = globalThis.__XRAY__?.internal.mode
   assert(mode, 'expected the mode store')
   return mode
 }
 
 function sessionStore() {
-  const session = globalThis.__XRAY__?.session
+  const session = globalThis.__XRAY__?.internal.session
   assert(session, 'expected the session store')
   return session
 }
@@ -133,7 +133,7 @@ function mountSite(name: string): void {
   )
   const el = document.getElementById(id)
   if (!el) throw new Error(`missing #${id}`)
-  globalThis.__XRAY__?.captured(name, el)
+  globalThis.__XRAY__?.internal.captured(name, el)
 }
 
 /**
@@ -160,7 +160,7 @@ function mountJsResponsiveSite(name: string, threshold = 600): void {
   }
   sync()
   window.addEventListener('resize', sync)
-  globalThis.__XRAY__?.captured(name, el)
+  globalThis.__XRAY__?.internal.captured(name, el)
 }
 
 /**
@@ -196,7 +196,7 @@ function mountCssResponsiveSite(name: string, breakpoints: readonly number[]): v
     sync()
     window.addEventListener('resize', sync)
   }
-  globalThis.__XRAY__?.captured(name, el)
+  globalThis.__XRAY__?.internal.captured(name, el)
 }
 
 // Ack each Sweep command sequentially until reset; bounded so a stuck Sweep fails instead of hanging.
@@ -602,7 +602,7 @@ describe('captured absence (ADR 0029)', () => {
     let dispose: (() => void) | undefined
     const sync = () => {
       if (window.innerWidth >= 800 && !dispose) {
-        dispose = globalThis.__XRAY__?.captured('feed', el)
+        dispose = globalThis.__XRAY__?.internal.captured('feed', el)
       } else if (window.innerWidth < 800 && dispose) {
         dispose()
         dispose = undefined
@@ -650,7 +650,7 @@ describe('captured absence (ADR 0029)', () => {
     setWidth(1024)
     sync()
     window.addEventListener('resize', sync)
-    globalThis.__XRAY__?.captured('empty-feed', el)
+    globalThis.__XRAY__?.internal.captured('empty-feed', el)
 
     await engage()
     await drainSweep(commands)
@@ -826,5 +826,108 @@ describe('CSS-only @media sweep (off-range collapse regression)', () => {
     const envelope = sink.mock.calls[0]?.[0]
     expect(envelope?.plate.name).toBe('hero')
     expect(envelope?.plate.css).toContain('display: none !important')
+  })
+})
+
+describe('agent calls', () => {
+  function agent() {
+    const xray = globalThis.__XRAY__
+    assert(
+      xray?.status && xray.capture && xray.stop && xray.sweep && xray.lightbox,
+      'expected the agent calls',
+    )
+    return {
+      status: xray.status,
+      capture: xray.capture,
+      stop: xray.stop,
+      sweep: xray.sweep,
+      lightbox: xray.lightbox,
+    }
+  }
+
+  function reportingSink() {
+    return vi.fn((envelope: CaptureEnvelope) =>
+      Promise.resolve({
+        name: envelope.plate.name,
+        status: 'new' as const,
+        lost: [],
+        gained: [],
+      }),
+    )
+  }
+
+  it('captures width by width without the extension, then saves on stop', async () => {
+    const sink = reportingSink()
+    installWithExtBridge({ sink })
+    setWidth(1280)
+    mountCssResponsiveSite('feed', [600])
+    const xray = agent()
+
+    expect(await xray.capture()).toEqual({ width: 1280, captured: ['feed'], remaining: [390] })
+    const recording = xray.status()
+    expect(recording).toMatchObject({
+      mode: 'record',
+      sweeps: false,
+      remaining: [390],
+      plates: { feed: { widths: [1280] } },
+    })
+    // An agent reads this through an eval, so it has to survive a JSON round trip.
+    expect(JSON.parse(JSON.stringify(recording))).toEqual(recording)
+    expect(sink).not.toHaveBeenCalled()
+
+    setWidth(390)
+    window.dispatchEvent(new Event('resize'))
+    expect(await xray.capture()).toEqual({ width: 390, captured: ['feed'], remaining: [] })
+
+    expect(await xray.stop()).toEqual([{ name: 'feed', status: 'new', lost: [], gained: [] }])
+    expect(sink).toHaveBeenCalledTimes(1)
+    expect(sink.mock.calls[0]?.[0]?.plate.css).toContain('display: none !important')
+    expect(xray.status()).toMatchObject({ mode: 'idle', save: 'saved', remaining: [] })
+  })
+
+  it('captures and saves only the named Plates', async () => {
+    const sink = reportingSink()
+    installWithExtBridge({ sink })
+    mountSite('hero')
+    mountSite('nav')
+    const xray = agent()
+
+    expect(await xray.capture(['hero'])).toMatchObject({ captured: ['hero'], remaining: [] })
+    expect(xray.status()).toMatchObject({ mode: 'record', names: ['hero'] })
+    expect((await xray.stop()).map((saved) => saved.name)).toEqual(['hero'])
+    expect(sink).toHaveBeenCalledTimes(1)
+  })
+
+  it('sweep() visits every width through the extension and resolves after the write', async () => {
+    const sink = reportingSink()
+    const { commands } = installWithExtBridge({ sink })
+    mountCssResponsiveSite('hero', [768])
+    helloEmulate()
+    const xray = agent()
+
+    const swept = xray.sweep()
+    await drainSweep(commands)
+    expect((await swept).map((saved) => saved.name)).toEqual(['hero'])
+    expect(emulateWidths(commands)).toEqual([390, 768])
+    expect(sink).toHaveBeenCalledTimes(1)
+    expect(xray.status()).toMatchObject({ mode: 'idle', sweeps: true, save: 'saved' })
+  })
+
+  it('rejects a call that cannot run instead of warning', async () => {
+    installWithExtBridge()
+    mountSite('hero')
+    const xray = agent()
+
+    await expect(xray.sweep()).rejects.toThrow()
+    expect(xray.status().mode).toBe('idle')
+
+    xray.lightbox(true, ['hero'])
+    expect(xray.status()).toMatchObject({ mode: 'lightbox', names: ['hero'] })
+    await expect(xray.capture()).rejects.toThrow()
+    xray.lightbox(false, ['hero'])
+
+    await xray.capture()
+    expect(() => xray.lightbox(true)).toThrow()
+    await xray.stop()
   })
 })

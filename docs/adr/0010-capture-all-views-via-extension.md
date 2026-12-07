@@ -23,6 +23,18 @@ Target widths are discovered in-session from the `matchMedia` spy unioned with b
 
 The extension (`apps/extension`) stays a thin, UI-less executor. It holds no widths, loops, or timers: it relays allowlisted CDP commands over a content-script bridge on behalf of the page (protocol, capability handshake, and per-tab activation are covered in ADR 0030).
 
+## Agent calls
+
+An agent's browser tool evaluates snippets and resizes the viewport in separate steps, reading return values rather than console output. The public page surface therefore exposes five calls on `__XRAY__` that return plain JSON and resolve once the page settles: `status()`, `capture(names?)`, `stop()`, `sweep(names?)`, and `lightbox(on, names?)`.
+
+- **Single Session path.** Every call drives the same mode machine as the HUD (ADR 0027) and awaits it. With the extension connected, `capture()` starts a Session that sweeps and writes automatically, matching the record button.
+- **Agent as executor without the extension.** `capture()` captures at the current width and returns the unvisited widths. The agent resizes through its own tool, repeats `capture()`, and calls `stop()` to write. No callback crosses into the page.
+- **Explicit `sweep()` failure.** `sweep()` requires the extension and rejects without it instead of falling back to a single width, naming `capture()` and `stop()` in the error so the caller knows which loop to run.
+- **Reject instead of warn.** Where the HUD logs a warned no-op, agent calls reject so an automated caller does not treat a blocked action as success.
+- **On-demand `status()`.** The internal stores hold `Map` and `Set` instances for the HUD that do not serialize across eval, so `status()` builds a plain JSON snapshot when called.
+- **Private internals.** Everything read by the adapter and HUD lives under `__XRAY__.internal` with no stability guarantee.
+- **No HUD automation hooks.** With programmatic calls on `__XRAY__`, the HUD needs no automation attributes.
+
 ## Considered alternatives
 
 - **Hidden same-origin iframe resized per width.** Rejected: a fresh iframe load loses interaction-gated state and can only cover initial route renders.

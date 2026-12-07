@@ -315,16 +315,16 @@ function bootstrapCode(
     `void fetch('${ENDPOINT}/coverage')`,
     '  .then((response) => response.json())',
     '  .then((coverage) => {',
-    '    for (const [name, c] of Object.entries(coverage)) globalThis.__XRAY__?.coverage?.set(name, c)',
+    '    for (const [name, c] of Object.entries(coverage)) globalThis.__XRAY__?.internal.coverage?.set(name, c)',
     '  })',
     '  .catch(() => {})',
     // Dynamic import runs after `installXrayClient` so the fixture store exists before seeding (ADR 0033).
     "void import('virtual:xray/fixtures').catch(() => {})",
     'if (import.meta.hot) {',
     "  import.meta.hot.on('xray:plate', (data) => {",
-    '    globalThis.__XRAY__?.updatePlate?.(data.name, data.plate)',
+    '    globalThis.__XRAY__?.internal.updatePlate?.(data.name, data.plate)',
     // Empty spans mean the plate module is gone.
-    '    const coverage = globalThis.__XRAY__?.coverage',
+    '    const coverage = globalThis.__XRAY__?.internal.coverage',
     '    if (data.spans.length === 0) coverage?.delete(data.name)',
     '    else coverage?.set(data.name, { breakpoints: data.breakpoints, spans: data.spans })',
     '  })',
@@ -528,7 +528,7 @@ async function fixturesModule(dir: string, platesDir: string): Promise<string> {
     'const values = {',
     ...entries,
     '}',
-    'globalThis.__XRAY__?.fixtures?.seed?.(values, true)',
+    'globalThis.__XRAY__?.internal.fixtures?.seed?.(values, true)',
     'if (import.meta.hot) import.meta.hot.accept()',
     '',
   ].join('\n')

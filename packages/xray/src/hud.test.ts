@@ -236,7 +236,7 @@ function shadow(): ShadowRoot {
 }
 
 async function installWith(stores: FakeStores): Promise<void> {
-  globalThis.__XRAY__ = stores.hook
+  globalThis.__XRAY__ = { internal: stores.hook }
   handle = installXrayHud()
   await tick()
 }

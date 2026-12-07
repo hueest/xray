@@ -480,7 +480,57 @@ export interface CaptureHook {
   stitched?: (parent: string, names: readonly string[]) => () => void
 }
 
+/** Plain JSON status snapshot returned by `__XRAY__.status()`. */
+export interface XrayStatus {
+  mode: XrayModeState['action']
+  /** Scoped Plate names; omitted when idle or covering every Plate. */
+  names?: string[]
+  width: number
+  /** Whether the browser extension can emulate widths for `sweep()`. */
+  sweeps: boolean
+  save: SessionSnapshot['save']
+  saveError?: string
+  sweepError?: string
+  /** Per-Plate save results from the last stop. */
+  report?: readonly SaveReport[]
+  /** Unvisited widths in the active Session; empty when idle. */
+  remaining: number[]
+  /** Every Plate mounted on the page or captured in the Session. */
+  plates: Record<
+    string,
+    {
+      /** Coverage on disk; omitted for Plates without a capture. */
+      coverage?: PlateCoverage
+      /** Widths captured in the active Session. */
+      widths: readonly number[]
+      diagnostics: readonly string[]
+    }
+  >
+}
+
+/**
+ * Dev eval surface for agents. Resolves once the page settles, returns plain JSON, and rejects on
+ * blocked transitions.
+ */
+export interface XrayAgent {
+  status: () => XrayStatus
+  /**
+   * Capture the named Plates (or every mounted Plate) at the current width, starting a Session if
+   * idle. With the browser extension, runs a full Sweep and stops automatically.
+   */
+  capture: (
+    names?: readonly string[],
+  ) => Promise<{ width: number; captured: string[]; remaining: number[] }>
+  /** Stop the active Session and return per-Plate save reports. */
+  stop: () => Promise<readonly SaveReport[]>
+  /** Run `capture()` across every width via the extension, then `stop()`. */
+  sweep: (names?: readonly string[]) => Promise<readonly SaveReport[]>
+  /** Toggle Light Box on the named Plates (or every Plate). */
+  lightbox: (on: boolean, names?: readonly string[]) => void
+}
+
 declare global {
+  // Optional agent methods let tests and embedders install only `internal`.
   // eslint-disable-next-line no-var
-  var __XRAY__: CaptureHook | undefined
+  var __XRAY__: (Partial<XrayAgent> & { internal: CaptureHook }) | undefined
 }

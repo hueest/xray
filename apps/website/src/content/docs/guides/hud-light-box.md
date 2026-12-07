@@ -30,7 +30,7 @@ Each row in the plates list also has its own record button to record (or sweep) 
 
 Light Box forces mounted `<Skeleton>` components to render their skeletons regardless of loading state so you can inspect styling and alignment directly. The per-row play button toggles Light Box for a single Plate while leaving the rest of the page live.
 
-Toggle global Light Box in three ways: click the play button in the deck, open the page with `?xray-lightbox`, or run `__XRAY__.mode.setLightbox(true)` in the browser console. State persists per tab in `sessionStorage`.
+Toggle global Light Box in three ways: click the play button in the deck, open the page with `?xray-lightbox`, or run `__XRAY__.lightbox(true)` in the browser console. State persists per tab in `sessionStorage`.
 
 Recording and Light Box are mutually exclusive at every scope because Light Box unmounts real content, leaving nothing to capture. Enabling one disables the other with an explanatory tooltip.
 
@@ -50,5 +50,5 @@ The summary line always shows mounted skeletons first, unsaved views or gaps sec
 Every deck action is scriptable per tab:
 
 - Pass `?xray-capture` to start recording on load, or `?xray-lightbox` to enable Light Box.
-- Call `__XRAY__.mode` methods in the console: `setRecord(on)`, `setLightbox(on)`, `recordName(name, on)`, and `lightboxName(name, on)`.
+- Call the [agent calls](/guides/agents/) on `__XRAY__`: `status()`, `capture(names?)`, `stop()`, `sweep(names?)`, and `lightbox(on, names?)`.
 - Both toggles store state in `sessionStorage`, persisting across reloads without affecting other browser tabs.

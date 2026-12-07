@@ -101,7 +101,7 @@ describe('fixtures footer under Light Box (e2e)', () => {
     root = createRoot(container)
     act(() => root?.render(<App parent={parent} />))
     await act(async () => tick())
-    const fixtures = globalThis.__XRAY__?.fixtures
+    const fixtures = globalThis.__XRAY__?.internal.fixtures
     assert(fixtures, 'expected the real fixtures store')
     expect(fixtures.status('news-feed')).toMatchObject({ participates: true, recordable: true })
     await act(async () => fixtures.record('news-feed'))
@@ -115,7 +115,7 @@ describe('fixtures footer under Light Box (e2e)', () => {
 
   async function engageLightbox(): Promise<void> {
     await act(async () => {
-      globalThis.__XRAY__?.mode?.setLightbox(true)
+      globalThis.__XRAY__?.internal.mode?.setLightbox(true)
       await tick()
     })
     await tick()
@@ -128,7 +128,7 @@ describe('fixtures footer under Light Box (e2e)', () => {
     // Participation drops with the component (nothing mounted to record), but
     // the recorded fixture must keep the footer, and the stitch must keep the
     // row — no jump, no vanish.
-    expect(globalThis.__XRAY__?.fixtures?.status('news-feed')).toMatchObject({
+    expect(globalThis.__XRAY__?.internal.fixtures?.status('news-feed')).toMatchObject({
       participates: false,
       recorded: true,
     })
@@ -143,18 +143,18 @@ describe('fixtures footer under Light Box (e2e)', () => {
     await act(async () => tick())
     // The fixtures virtual module seeds LIVE values (ADR 0033).
     act(() => {
-      globalThis.__XRAY__?.fixtures?.seed?.({ 'news-feed': { items: [9, 9, 9] } }, true)
+      globalThis.__XRAY__?.internal.fixtures?.seed?.({ 'news-feed': { items: [9, 9, 9] } }, true)
     })
     expect(container.textContent).toContain('2 items')
     // Toggle replay on: the render prop must receive the fixture, not live data.
     await act(async () => {
-      globalThis.__XRAY__?.replay?.set(true)
+      globalThis.__XRAY__?.internal.replay?.set(true)
       await tick()
     })
     expect(container.textContent).toContain('3 items')
     // A forced re-seed (the HMR path after a hand edit) updates the render live.
     await act(async () => {
-      globalThis.__XRAY__?.fixtures?.seed?.({ 'news-feed': { items: [9] } }, true)
+      globalThis.__XRAY__?.internal.fixtures?.seed?.({ 'news-feed': { items: [9] } }, true)
       await tick()
     })
     expect(container.textContent).toContain('1 items')

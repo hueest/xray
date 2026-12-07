@@ -114,6 +114,7 @@ export default defineConfig({
             { label: 'Nested skeletons', slug: 'guides/nested-skeletons' },
             { label: 'The HUD & Light Box', slug: 'guides/hud-light-box' },
             { label: 'The Sweep', slug: 'guides/sweep' },
+            { label: 'Agent calls', slug: 'guides/agents' },
             { label: 'Fixtures', slug: 'guides/fixtures' },
             { label: 'Capture customization', slug: 'guides/capture-customization' },
             { label: 'Display timing', slug: 'guides/display-timing' },

@@ -3,6 +3,7 @@ import { deriveBreakpoints, viewSpanFor } from './breakpoints.ts'
 import { blinkCapture } from './blink.ts'
 import { createHighlighter } from './highlight.ts'
 import type {
+  CaptureHook,
   CoverageStore,
   CropLimits,
   ExtensionStore,
@@ -18,6 +19,7 @@ import type {
   SitesStore,
   StoredPlate,
   ToggleStore,
+  XrayAgent,
   XrayModeState,
 } from './plate.ts'
 import {
@@ -501,6 +503,8 @@ export function installXrayClient(options: ClientOptions): () => void {
 
   let sessionOn = captureEnabled.get()
   let lastStop: Promise<void> = Promise.resolve()
+  // In-flight Sweep promise, resolved once the Sweep stops its Session.
+  let sweepDone: Promise<void> = Promise.resolve()
   // Guard Sweep auto-stop callbacks against stopping a later re-engaged Session.
   let engageToken = 0
   const unsubscribeCapture = captureEnabled.subscribe(() => {
@@ -517,7 +521,7 @@ export function installXrayClient(options: ClientOptions): () => void {
       if (extension.get().caps.includes('emulate')) {
         // Auto-stop through the normal write path on Sweep success; leave failures engaged (ADR 0027).
         const token = ++engageToken
-        void runSweep().then(
+        sweepDone = runSweep().then(
           () => {
             if (engageToken === token && captureEnabled.get()) captureEnabled.set(false)
           },
@@ -751,6 +755,28 @@ export function installXrayClient(options: ClientOptions): () => void {
   const unsubscribeLightbox = lightbox.subscribe(notifyMode)
   const recordActive = (): boolean => captureEnabled.get() || recordNames.size > 0
   const lightboxActive = (): boolean => lightbox.get() || lightboxNames.size > 0
+  const joinRecord = (names: readonly string[]): void => {
+    if (recordNames.size === 0) resetObservations()
+    for (const name of names) recordNames.add(name)
+    notifyMode()
+    notifySession({ sweepError: undefined, report: undefined })
+    for (const site of sites) if (names.includes(site.name)) void scheduleCapture(site)
+    observeWidth(win.innerWidth, recordingCovers)
+    if (extension.get().caps.includes('emulate')) {
+      const swept = new Set(recordNames)
+      sweepDone = runSweep(swept).then(
+        async () => {
+          for (const sweptName of swept) {
+            // eslint-disable-next-line no-await-in-loop -- key-offs are deliberate and sequential: each writes its slice through the one off path, in scope order.
+            if (recordNames.has(sweptName)) await mode.recordName(sweptName, false)
+          }
+        },
+        (error: unknown) => {
+          notifySession({ sweepError: error instanceof Error ? error.message : String(error) })
+        },
+      )
+    }
+  }
   const mode: ModeStore = {
     get: () => modeSnapshot,
     subscribe: modeNotifier.subscribe,
@@ -786,26 +812,7 @@ export function installXrayClient(options: ClientOptions): () => void {
         warnBlocked('per-plate recording', 'a running sweep')
         return
       }
-      if (recordNames.size === 0) resetObservations()
-      recordNames.add(name)
-      notifyMode()
-      notifySession({ sweepError: undefined, report: undefined })
-      for (const site of sites) if (site.name === name) void scheduleCapture(site)
-      observeWidth(win.innerWidth, recordingCovers)
-      if (extension.get().caps.includes('emulate')) {
-        const swept = new Set(recordNames)
-        void runSweep(swept).then(
-          async () => {
-            for (const sweptName of swept) {
-              // eslint-disable-next-line no-await-in-loop -- key-offs are deliberate and sequential: each writes its slice through the one off path, in scope order.
-              if (recordNames.has(sweptName)) await mode.recordName(sweptName, false)
-            }
-          },
-          (error: unknown) => {
-            notifySession({ sweepError: error instanceof Error ? error.message : String(error) })
-          },
-        )
-      }
+      joinRecord([name])
     },
     lightboxName: (name, on) => {
       if (recordActive()) {
@@ -945,7 +952,7 @@ export function installXrayClient(options: ClientOptions): () => void {
     return document.querySelector(`[data-xr-root="${name}"]`) ?? undefined
   })
 
-  globalThis.__XRAY__ = {
+  const internal: CaptureHook = {
     lightbox,
     capture: captureEnabled,
     plates,
@@ -1003,6 +1010,99 @@ export function installXrayClient(options: ClientOptions): () => void {
       }
     },
   }
+
+  // Agent eval surface over the mode machine; rejects on blocked transitions instead of warning
+  // because agents do not read the console.
+  const remaining = (): number[] => {
+    if (!recordActive()) return []
+    const targets = sweepWidths(captureEnabled.get() ? undefined : recordNames)
+    const band = (width: number): number => targets.filter((t, i) => i > 0 && t <= width).length
+    const visited = new Set([...widthObservations.keys()].map(band))
+    return targets.filter((target) => !visited.has(band(target)))
+  }
+  const agent: XrayAgent = {
+    status: () => {
+      const current = modeSnapshot
+      const names = new Set([...sitesSnapshot.keys(), ...sessionSnapshot.views.keys()])
+      const { save, saveError, sweepError, report } = sessionSnapshot
+      return {
+        mode: current.action,
+        ...(current.action !== 'idle' && current.scope !== 'global'
+          ? { names: [...current.scope] }
+          : {}),
+        width: win.innerWidth,
+        sweeps: extension.get().caps.includes('emulate'),
+        save,
+        saveError,
+        sweepError,
+        report,
+        remaining: remaining(),
+        plates: Object.fromEntries(
+          [...names].map((name) => [
+            name,
+            {
+              coverage: coverageMap.get(name),
+              widths: sessionSnapshot.views.get(name) ?? [],
+              diagnostics: diagnosticsStore.get(name),
+            },
+          ]),
+        ),
+      }
+    },
+    capture: async (names) => {
+      if (lightboxActive()) throw blocked('capture()', 'Light Box')
+      if (sweeping) throw blocked('capture()', 'a running sweep')
+      if (!names) captureEnabled.set(true)
+      else if (!captureEnabled.get()) {
+        const joining = names.filter((name) => !recordNames.has(name))
+        if (joining.length > 0) joinRecord(joining)
+      }
+      await sweepDone
+      await lastStop
+      if (sessionSnapshot.sweepError) throw new Error(sessionSnapshot.sweepError)
+      const width = win.innerWidth
+      // A Sweep stops its own Session, so there is nothing left to capture by hand.
+      if (!recordActive()) {
+        const written = (sessionSnapshot.report ?? []).map((saved) => saved.name)
+        return { width, captured: written, remaining: [] }
+      }
+      const scoped = [...sites].filter(
+        (site) => recordingCovers(site.name) && (!names || names.includes(site.name)),
+      )
+      await Promise.all(scoped.map((site) => site.inflight ?? scheduleCapture(site, true)))
+      observeWidth(width, recordingCovers)
+      const captured = new Set(
+        scoped
+          .map((site) => site.name)
+          .filter((name) => sessionBuffers.get(name)?.views.some((view) => view.width === width)),
+      )
+      return { width, captured: [...captured], remaining: remaining() }
+    },
+    stop: async () => {
+      if (captureEnabled.get()) await mode.setRecord(false)
+      // eslint-disable-next-line no-await-in-loop -- each key-off writes its own slice, in scope order.
+      for (const name of recordNames) await mode.recordName(name, false)
+      await lastStop
+      const { save, saveError, report } = sessionSnapshot
+      if (save === 'failed') throw new Error(saveError)
+      return report ?? []
+    },
+    sweep: async (names) => {
+      if (!extension.get().caps.includes('emulate')) {
+        throw new Error(
+          '[xray] sweep() needs the xray browser extension. Without it, call capture() at each width, then stop().',
+        )
+      }
+      await agent.capture(names)
+      return agent.stop()
+    },
+    lightbox: (on, names) => {
+      if (on && recordActive()) throw blocked('lightbox()', 'recording')
+      if (!names) mode.setLightbox(on)
+      else for (const name of names) mode.lightboxName(name, on)
+    },
+  }
+  globalThis.__XRAY__ = { ...agent, internal }
 
   return () => {
     win.matchMedia = nativeMatchMedia
@@ -1064,8 +1164,11 @@ function createNotifier(): { notify: () => void; subscribe: (cb: () => void) => 
   }
 }
 
+function blocked(verb: string, blocker: string): Error {
+  return new Error(`[xray] ${verb} is unavailable while ${blocker} is active — stop it first.`)
+}
 function warnBlocked(verb: string, blocker: string): void {
-  console.warn(`[xray] ${verb} is unavailable while ${blocker} is active — stop it first.`)
+  console.warn(blocked(verb, blocker).message)
 }
 
 const LIGHTBOX_KEY = 'xray:lightbox'

@@ -134,38 +134,40 @@ function installFixtureHook(opts: {
   let replayValue = opts.replayOn ?? false
   const listeners = new Set<() => void>()
   globalThis.__XRAY__ = {
-    captured: () => undefined,
-    replay: {
-      get: () => replayValue,
-      set: (next: boolean) => {
-        replayValue = next
-        for (const l of listeners) l()
+    internal: {
+      captured: () => undefined,
+      replay: {
+        get: () => replayValue,
+        set: (next: boolean) => {
+          replayValue = next
+          for (const l of listeners) l()
+        },
+        subscribe: (onChange: () => void) => {
+          listeners.add(onChange)
+          return () => listeners.delete(onChange)
+        },
       },
-      subscribe: (onChange: () => void) => {
-        listeners.add(onChange)
-        return () => listeners.delete(onChange)
-      },
-    },
-    replayMode: opts.replayMode ?? 'prefer',
-    recordMode: opts.recordMode ?? 'manual',
-    fixtures: {
-      register,
-      registerSite: () => () => {},
-      has: (name: string) => recorded.has(name),
-      recordedCount: () => recorded.size,
-      status: (name: string) => ({
-        participates: liveData.has(name),
-        recordable: liveData.has(name),
-        recorded: recorded.has(name),
-        replaying: replayValue && recorded.has(name),
-      }),
-      read: (name: string) => recorded.get(name),
-      record,
-      recordAll,
-      seed: () => {},
-      subscribe: (onChange: () => void) => {
-        listeners.add(onChange)
-        return () => listeners.delete(onChange)
+      replayMode: opts.replayMode ?? 'prefer',
+      recordMode: opts.recordMode ?? 'manual',
+      fixtures: {
+        register,
+        registerSite: () => () => {},
+        has: (name: string) => recorded.has(name),
+        recordedCount: () => recorded.size,
+        status: (name: string) => ({
+          participates: liveData.has(name),
+          recordable: liveData.has(name),
+          recorded: recorded.has(name),
+          replaying: replayValue && recorded.has(name),
+        }),
+        read: (name: string) => recorded.get(name),
+        record,
+        recordAll,
+        seed: () => {},
+        subscribe: (onChange: () => void) => {
+          listeners.add(onChange)
+          return () => listeners.delete(onChange)
+        },
       },
     },
   }
@@ -415,7 +417,7 @@ describe('Skeleton (dev) — capture', () => {
     const captured = vi.fn<(name: string, el: Element, opts?: { delay?: number }) => () => void>(
       () => dispose,
     )
-    globalThis.__XRAY__ = { captured }
+    globalThis.__XRAY__ = { internal: { captured } }
 
     render(
       <DevSkeleton plate={plate} loading>
@@ -441,7 +443,7 @@ describe('Skeleton (dev) — capture', () => {
 
   it('does not capture in production (no Content wrapper, ignores the hook)', () => {
     const captured = vi.fn(() => undefined)
-    globalThis.__XRAY__ = { captured }
+    globalThis.__XRAY__ = { internal: { captured } }
     render(
       <ProdSkeleton plate={plate} loading={false}>
         <p id="content">real</p>
@@ -499,7 +501,7 @@ describe('Skeleton render-prop (dev, root="manual")', () => {
     const captured = vi.fn<(name: string, el: Element, opts?: { delay?: number }) => () => void>(
       () => dispose,
     )
-    globalThis.__XRAY__ = { captured }
+    globalThis.__XRAY__ = { internal: { captured } }
 
     render(
       <DevSkeleton plate={plate} root="manual" loading={false} delay={20} data={{ id: 9 }}>
@@ -531,7 +533,7 @@ describe('Skeleton render-prop (dev, root="manual")', () => {
   it('console.errors when the ref is never spread (capture would leak into the parent)', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const captured = vi.fn(() => undefined)
-    globalThis.__XRAY__ = { captured }
+    globalThis.__XRAY__ = { internal: { captured } }
 
     render(
       <DevSkeleton plate={plate} root="manual" loading={false}>
@@ -554,7 +556,7 @@ describe('Skeleton render-prop (dev, root="manual")', () => {
 describe('Skeleton render-prop (dev, root="auto")', () => {
   it('renders the render-prop result inside the display:contents boundary wrapper', () => {
     const captured = vi.fn(() => undefined)
-    globalThis.__XRAY__ = { captured }
+    globalThis.__XRAY__ = { internal: { captured } }
     render(
       <DevSkeleton plate={plate} loading={false} data={{ id: 3 }}>
         {({ data }) => <p id="content">{data.id}</p>}
@@ -571,7 +573,7 @@ describe('Skeleton render-prop (dev, root="auto")', () => {
 
   it('does not capture in production for a render prop, and adds no boundary attr', () => {
     const captured = vi.fn(() => undefined)
-    globalThis.__XRAY__ = { captured }
+    globalThis.__XRAY__ = { internal: { captured } }
     render(
       <ProdSkeleton plate={plate} loading={false} data={{ id: 1 }}>
         {({ data }) => <p id="content">{data.id}</p>}
@@ -712,16 +714,18 @@ describe('light box (dev toggle)', () => {
     let value = false
     const listeners = new Set<() => void>()
     globalThis.__XRAY__ = {
-      captured: () => undefined,
-      lightbox: {
-        get: () => value,
-        set: (next: boolean) => {
-          value = next
-          for (const listener of listeners) listener()
-        },
-        subscribe: (onChange: () => void) => {
-          listeners.add(onChange)
-          return () => listeners.delete(onChange)
+      internal: {
+        captured: () => undefined,
+        lightbox: {
+          get: () => value,
+          set: (next: boolean) => {
+            value = next
+            for (const listener of listeners) listener()
+          },
+          subscribe: (onChange: () => void) => {
+            listeners.add(onChange)
+            return () => listeners.delete(onChange)
+          },
         },
       },
     }
@@ -733,11 +737,11 @@ describe('light box (dev toggle)', () => {
     )
     expect(container.querySelector('#content')).not.toBeNull()
 
-    act(() => globalThis.__XRAY__?.lightbox?.set(true))
+    act(() => globalThis.__XRAY__?.internal.lightbox?.set(true))
     expect(container.querySelector('#content')).toBeNull()
     expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
 
-    act(() => globalThis.__XRAY__?.lightbox?.set(false))
+    act(() => globalThis.__XRAY__?.internal.lightbox?.set(false))
     expect(container.querySelector('#content')).not.toBeNull()
     expect(container.querySelector('[data-xr-root]')).toBeNull()
   })
@@ -753,17 +757,19 @@ describe('light box (dev toggle)', () => {
     let value = false
     const listeners = new Set<() => void>()
     globalThis.__XRAY__ = {
-      captured: () => undefined,
-      mounted,
-      lightbox: {
-        get: () => value,
-        set: (next: boolean) => {
-          value = next
-          for (const listener of listeners) listener()
-        },
-        subscribe: (onChange: () => void) => {
-          listeners.add(onChange)
-          return () => listeners.delete(onChange)
+      internal: {
+        captured: () => undefined,
+        mounted,
+        lightbox: {
+          get: () => value,
+          set: (next: boolean) => {
+            value = next
+            for (const listener of listeners) listener()
+          },
+          subscribe: (onChange: () => void) => {
+            listeners.add(onChange)
+            return () => listeners.delete(onChange)
+          },
         },
       },
     }
@@ -775,14 +781,14 @@ describe('light box (dev toggle)', () => {
     )
     expect(mounted).toHaveBeenCalledWith('my-banner', expect.any(Function))
 
-    act(() => globalThis.__XRAY__?.lightbox?.set(true))
+    act(() => globalThis.__XRAY__?.internal.lightbox?.set(true))
     expect(disposeMounted).not.toHaveBeenCalled()
     // The el resolver hands the highlight the rendered skeleton root while no
     // capture site exists.
     const resolve = mounted.mock.calls[0]?.[1]
     expect(resolve?.()).toBe(container.querySelector('[data-xr-root="my-banner"]'))
 
-    act(() => globalThis.__XRAY__?.lightbox?.set(false))
+    act(() => globalThis.__XRAY__?.internal.lightbox?.set(false))
     expect(disposeMounted).not.toHaveBeenCalled()
 
     act(() => root.unmount())
@@ -800,17 +806,19 @@ describe('light box (dev toggle)', () => {
     let value = false
     const listeners = new Set<() => void>()
     globalThis.__XRAY__ = {
-      captured: () => undefined,
-      stitched,
-      lightbox: {
-        get: () => value,
-        set: (next: boolean) => {
-          value = next
-          for (const listener of listeners) listener()
-        },
-        subscribe: (onChange: () => void) => {
-          listeners.add(onChange)
-          return () => listeners.delete(onChange)
+      internal: {
+        captured: () => undefined,
+        stitched,
+        lightbox: {
+          get: () => value,
+          set: (next: boolean) => {
+            value = next
+            for (const listener of listeners) listener()
+          },
+          subscribe: (onChange: () => void) => {
+            listeners.add(onChange)
+            return () => listeners.delete(onChange)
+          },
         },
       },
     }
@@ -832,9 +840,9 @@ describe('light box (dev toggle)', () => {
     expect(disposeStitched).toHaveBeenCalledTimes(1)
 
     // Light Box: the skeleton shows again WITHOUT loading — the reported bug path.
-    act(() => globalThis.__XRAY__?.lightbox?.set(true))
+    act(() => globalThis.__XRAY__?.internal.lightbox?.set(true))
     expect(stitched).toHaveBeenCalledTimes(2)
-    act(() => globalThis.__XRAY__?.lightbox?.set(false))
+    act(() => globalThis.__XRAY__?.internal.lightbox?.set(false))
     expect(disposeStitched).toHaveBeenCalledTimes(2)
   })
 })
@@ -844,23 +852,25 @@ describe('live plate store (dev hot-swap without remount)', () => {
     const live = new Map<string, Plate>()
     const listeners = new Map<string, Set<() => void>>()
     globalThis.__XRAY__ = {
-      captured: () => undefined,
-      plates: {
-        get: (name) => live.get(name),
-        subscribe: (name, cb) => {
-          const set = listeners.get(name) ?? new Set()
-          listeners.set(name, set)
-          set.add(cb)
-          return () => set.delete(cb)
+      internal: {
+        captured: () => undefined,
+        plates: {
+          get: (name) => live.get(name),
+          subscribe: (name, cb) => {
+            const set = listeners.get(name) ?? new Set()
+            listeners.set(name, set)
+            set.add(cb)
+            return () => set.delete(cb)
+          },
+          seed: (name, seeded) => {
+            if (!live.has(name)) live.set(name, seeded)
+          },
         },
-        seed: (name, seeded) => {
-          if (!live.has(name)) live.set(name, seeded)
+        updatePlate: (name, next) => {
+          live.set(name, next)
+          for (const cb of listeners.get(name) ?? []) cb()
+          return true
         },
-      },
-      updatePlate: (name, next) => {
-        live.set(name, next)
-        for (const cb of listeners.get(name) ?? []) cb()
-        return true
       },
     }
 
@@ -881,7 +891,7 @@ describe('live plate store (dev hot-swap without remount)', () => {
       css: '',
     })
     act(() => {
-      globalThis.__XRAY__?.updatePlate?.('my-banner', fresh)
+      globalThis.__XRAY__?.internal.updatePlate?.('my-banner', fresh)
     })
     expect(container.querySelector('.xr-fresh')).not.toBeNull()
     expect(container.querySelector('.xr-flex')).toBeNull()
@@ -892,23 +902,25 @@ function installStore() {
   const live = new Map<string, Plate>()
   const listeners = new Map<string, Set<() => void>>()
   globalThis.__XRAY__ = {
-    captured: () => undefined,
-    plates: {
-      get: (name) => live.get(name),
-      subscribe: (name, cb) => {
-        const set = listeners.get(name) ?? new Set()
-        listeners.set(name, set)
-        set.add(cb)
-        return () => set.delete(cb)
+    internal: {
+      captured: () => undefined,
+      plates: {
+        get: (name) => live.get(name),
+        subscribe: (name, cb) => {
+          const set = listeners.get(name) ?? new Set()
+          listeners.set(name, set)
+          set.add(cb)
+          return () => set.delete(cb)
+        },
+        seed: (name, seeded) => {
+          if (!live.has(name)) live.set(name, seeded)
+        },
       },
-      seed: (name, seeded) => {
-        if (!live.has(name)) live.set(name, seeded)
+      updatePlate: (name, next) => {
+        live.set(name, next)
+        for (const cb of listeners.get(name) ?? []) cb()
+        return true
       },
-    },
-    updatePlate: (name, next) => {
-      live.set(name, next)
-      for (const cb of listeners.get(name) ?? []) cb()
-      return true
     },
   }
 }
@@ -929,7 +941,7 @@ describe('stitches — store hot-swap (dev)', () => {
       css: '',
     })
     act(() => {
-      globalThis.__XRAY__?.updatePlate?.('news-feed', freshChild)
+      globalThis.__XRAY__?.internal.updatePlate?.('news-feed', freshChild)
     })
     expect(container.querySelector('[data-xr-root="news-feed"] .xr-child7')).not.toBeNull()
     expect(container.querySelector('[data-xr-root="news-feed"] .xr-child1')).toBeNull()

@@ -28,7 +28,7 @@ Without the extension, recording captures at the live viewport width while missi
 
 ### 3. One action at a time, at one scope
 
-The client mode machine is `idle | record(global | names) | lightbox(global | names)`. Because Light Box unmounts real content, nothing can capture while it is active. The client enforces this exclusivity directly: engaging either action while the other is active at any scope is a warned no-op.
+The client mode machine is `idle | record(global | names) | lightbox(global | names)`. Because Light Box unmounts real content, nothing can capture while it is active. The client enforces this exclusivity directly: engaging either action while the other is active at any scope is a warned no-op. The agent calls ([ADR 0010](./0010-capture-all-views-via-extension.md)) drive the same machine and reject where it warns.
 
 Global record absorbs an active per-name scope. Multi-plate per-name recording is manual-only; with the extension, per-plate recording runs a self-terminating one-shot scoped Sweep (one shared viewport, no mid-flight joins). The underlying sticky toggle stores preserve per-tab persistence, `?xray-*` URL seeds, and console commands.
 
