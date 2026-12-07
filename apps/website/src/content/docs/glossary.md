@@ -22,7 +22,7 @@ _Avoid_: bundle (the broader seam), inline
 
 ### Blink
 
-The one-shot dev visual confirming that a capture landed and changed the stored Plate: a sharp negative invert framed by a soft shadow ring over the captured element's box. Under `prefers-reduced-motion: reduce`, Blink drops the invert and pulses only the ring. Dev-only.
+The one-shot dev visual confirming that a save changed the Plate on disk: a sharp negative invert framed by a soft shadow ring over the captured element's box. Under `prefers-reduced-motion: reduce`, Blink drops the invert and pulses only the ring. Dev-only.
 _Avoid_: flash, exposure, blip
 
 ### Bone

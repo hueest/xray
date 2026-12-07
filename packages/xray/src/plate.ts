@@ -433,8 +433,8 @@ export interface CaptureHook {
   capture?: ToggleStore
   /** Live Plate store read by `<Skeleton>`. */
   plates?: PlateStore
-  /** Update the live Plate store from HMR events; returns whether the Plate changed. */
-  updatePlate?: (name: string, plate: Plate) => boolean
+  /** Update the live Plate store from HMR events. */
+  updatePlate?: (name: string, plate: Plate) => void
   /** Disk-backed Coverage store seeded by the dev bootstrap. */
   coverage?: CoverageStore
   /** Per-tab Fixture Replay toggle (ADR 0015). */

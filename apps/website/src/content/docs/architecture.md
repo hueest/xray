@@ -48,7 +48,7 @@ A single Plate holds multiple **Views** without any manual breakpoints config. B
 
 The dev server's `POST /__xray` endpoint treats every payload as untrusted. `parseStoredPlate` validates both HTTP writes and disk reads, enforces size and depth caps, and blocks CSS sequences that could close a `<style>` tag. **Diagnostics** travel alongside the payload and log to the console without touching disk.
 
-Recording runs as a Session: engaging capture in the HUD accumulates Views as you browse and resize, and stopping writes each buffered Plate. Each write triggers a **Blink** over the captured element and **Hot-swaps** mounted skeletons (tree via the dev store, CSS via Vite CSS HMR) without reloading the page or re-firing capture.
+Recording runs as a Session: engaging capture in the HUD accumulates Views as you browse and resize, and stopping writes each buffered Plate. A write that changes a Plate triggers a **Blink** over the captured element and **Hot-swaps** mounted skeletons (tree via the dev store, CSS via Vite CSS HMR) without reloading the page or re-firing capture.
 
 ## Render: from disk to the page
 
@@ -116,7 +116,7 @@ Virtual modules deliberately skip `this.addWatchFile` so capture writes do not t
 
 - **HUD:** Opt-in shadow-DOM deck showing record and Light Box controls, status ticker, and per-Plate Coverage bands.
 - **Light Box:** Forces mounted `<Skeleton>` components to display their skeletons globally or per Plate. Persists per tab in `sessionStorage`, activates via `?xray-lightbox`, and scripts via `__XRAY__.mode.setLightbox(true)`.
-- **Session and Blink:** Recording accumulates captures in memory and writes on stop, confirming changed Plates with a Blink.
+- **Session and Blink:** Recording accumulates captures in memory and writes on stop. Blink confirms each save that changed a Plate on disk.
 - **Sweep:** Drives viewport widths through the companion extension to capture all Views in one press.
 - **Fixtures:** Record render-input `data` alongside the Plate and Replay it for deterministic captures.
 

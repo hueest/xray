@@ -16,6 +16,8 @@ Browse captures (navigation, resize, interaction) and Sweep emulated-width passe
 
 Disk writes happen only when the Session stops (replace semantics: the recorded Views become the Plate) or when a per-plate record toggle turns off, which writes that Plate's slice immediately.
 
+A Session runs Serialize once, at stop. Each capture adds its View to the buffer and updates the Session's width counts without previewing the Plate while recording. A live preview would pair the fresh tree with the committed CSS ([ADR 0026](./0026-two-artifact-css-via-vite-pipeline.md)), and serializing the whole buffer after every capture makes a Sweep quadratic in its widths. Blink follows the write and marks the captured element when the save changed the Plate on disk.
+
 Each write returns a save report. The dev server compares the posted Plate against the on-disk module's exported `plate` as values, so a formatted module compares equal and stays untouched. The report records `new`, `changed`, or `unchanged`, plus any lost or gained bands derived from the two Plates' stored spans. The server prints the same summary (`nav: changed, lost ≥1280`), logging a warning when bands are lost. Replace-on-save stays and version control remains the review step; the report makes replacements visible immediately.
 
 ### 2. Sweep amplifies recording with full automation

@@ -48,7 +48,7 @@ export function boxOf(el: Element): DOMRect | null {
   return Number.isFinite(left) ? new DOMRect(left, top, right - left, bottom - top) : null
 }
 
-/** Blink the capture confirmation overlay over `el`'s box. No-op outside a laid-out DOM. */
+/** Blink the save confirmation overlay over `el`'s box. No-op outside a laid-out DOM. */
 export function blinkCapture(el: Element): void {
   if (typeof document === 'undefined') return
   const box = boxOf(el)

@@ -60,6 +60,6 @@ Exported constants such as `BASE_CSS` must use plain template literals with no m
 
 - `BASE_CSS` and plate rules leave JS chunks, emit `@keyframes xr-pulse` once, preload cleanly with lazy route chunks, and keep stable CSS content hashes across JS-only deploys.
 - Dual SSR/client builds must resolve both virtual CSS IDs identically in both passes; `cssCodeSplit: false` collapses extracted CSS into one stylesheet without affecting correctness.
-- Mid-session dev previews update the tree immediately through the dev store while keeping the last committed `.css` module until the Session stops and writes.
+- No mid-Session preview: the live store and the page's `.css` module both update at stop, so a tree never renders with another capture's CSS. Any Skeleton on screen while a Session records keeps the committed Plate until the write lands ([ADR 0027](./0027-one-session-one-mode.md) §1).
 - A runtime-captured Plate sharing a name with a plugin Plate under active dev capture applies its static `css` prop to the store's tree (unsupported edge case).
 - CSS payload optimizations evaluate extracted `.css` assets rather than JS strings (under which atomic CSS factoring was rejected; [ADR 0007](./0007-content-addressed-style-classes.md)).

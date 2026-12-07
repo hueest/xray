@@ -1,6 +1,5 @@
 import { parse as devalueParse, stringify as devalueStringify } from 'devalue'
 import { deriveBreakpoints, viewSpanFor } from './breakpoints.ts'
-import { serializePlate } from './chunk.ts'
 import { blinkCapture } from './blink.ts'
 import { createHighlighter } from './highlight.ts'
 import type {
@@ -218,10 +217,10 @@ export function installXrayClient(options: ClientOptions): () => void {
       plateSerialized.set(name, JSON.stringify(plate))
     },
   }
-  const updatePlate = (name: string, plate: Plate): boolean => {
-    // Dedupe identical announces from POST and file watcher; return value also gates Blink.
+  const updatePlate = (name: string, plate: Plate): void => {
+    // Dedupe identical announces from POST and file watcher.
     const json = JSON.stringify(plate)
-    if (plateSerialized.get(name) === json) return false
+    if (plateSerialized.get(name) === json) return
     plateSerialized.set(name, json)
     livePlates.set(name, plate)
     for (const cb of plateListeners.get(name) ?? []) {
@@ -231,7 +230,6 @@ export function installXrayClient(options: ClientOptions): () => void {
         console.error('[xray] a plate subscriber threw (ignored):', error)
       }
     }
-    return true
   }
 
   // Record JS-evaluated media queries that CSSOM cannot reveal (ADR 0004).
@@ -378,13 +376,6 @@ export function installXrayClient(options: ClientOptions): () => void {
     return serializePlateIR({ name: buf.name, views, breakpoints })
   }
 
-  // Hot-swap the in-memory tree for mid-Session preview; CSS updates wait for stop (ADR 0026).
-  const previewSession = (buf: PlateIR): boolean => {
-    const stored = projectSessionBuffer(buf)
-    if (!stored) return false
-    return updatePlate(buf.name, serializePlate(stored))
-  }
-
   // Write accumulated Session buffers once with replace semantics; keep failed buffers for retry.
   const finalizeSession = async (names?: ReadonlySet<string>): Promise<void> => {
     // Snapshot and detach first so straggler captures cannot mutate a buffer mid-write.
@@ -409,6 +400,12 @@ export function installXrayClient(options: ClientOptions): () => void {
           const report = await options.sink(envelope)
           if (report) reports.push(report)
           saved += 1
+          // Blink only when the write changed the Plate on disk.
+          if (report?.status !== 'unchanged') {
+            for (const site of sites) {
+              if (site.name === name && isPrimaryForName(site)) blinkCapture(site.el)
+            }
+          }
         } catch (error) {
           failed += 1
           saveError = error instanceof Error ? error.message : String(error)
@@ -455,8 +452,6 @@ export function installXrayClient(options: ClientOptions): () => void {
     buf.views = buf.views.filter((v) => v.width !== view.width)
     buf.views.push(view)
     notifySession({})
-    // Blink only when the capture changes the serialized Plate.
-    if (previewSession(buf)) blinkCapture(site.el)
   }
 
   // Coalesce overlapping triggers per Site so at most one capture runs at a time, preserving the

@@ -6,8 +6,7 @@ import { installXrayClient } from './client.ts'
 import { blinkCapture } from './blink.ts'
 import type { RenderNode } from './plate.ts'
 
-// The capture flash is a visual side-effect (no-op without layout, so unobservable in
-// happy-dom); mock it to assert WHEN it fires — only on a capture that changed the result.
+// Mock Blink (a layout-dependent visual side effect) to assert it fires only on changed writes.
 vi.mock('./blink.ts', () => ({ blinkCapture: vi.fn() }))
 
 let uninstall: (() => void) | undefined
@@ -39,14 +38,11 @@ function mountSite(): HTMLElement {
   return requireElement(document.getElementById('site'), '#site')
 }
 
-/**
- * The Capture toggle is a RECORDING session (it accumulates Views and live-previews them in-memory;
- * nothing is written to disk until you STOP). These helpers drive that lifecycle in tests: wait for
- * a capture to land (the live preview populates the plate store), then stop the recording so the
- * accumulated plate is written through the sink.
- */
+// Wait until the active Session records at least one View for `name`.
 async function waitForRecorded(name: string): Promise<void> {
-  await vi.waitFor(() => expect(globalThis.__XRAY__?.plates?.get(name)).toBeDefined())
+  await vi.waitFor(() =>
+    expect(globalThis.__XRAY__?.session?.get().views.get(name)?.length).toBeGreaterThan(0),
+  )
 }
 function stopRecording(): void {
   // Toggle Capture off → finalizeRecording writes every accumulated plate once.
@@ -553,11 +549,10 @@ describe('capture toggle', () => {
     globalThis.__XRAY__?.captured('my-site', el)
     // Nothing fires while capture is off — the site is registered, not walked.
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(globalThis.__XRAY__?.plates?.get('my-site')).toBeUndefined()
+    expect(globalThis.__XRAY__?.session?.get().views.size).toBe(0)
     expect(sink).not.toHaveBeenCalled()
 
-    // Flipping it on STARTS a recording and captures everything already mounted, no
-    // reload — the live preview populates the plate store; stopping writes it once.
+    // Starting a Session captures already-mounted Sites immediately; stopping writes once.
     capture?.set(true)
     await waitForRecorded('my-site')
     stopRecording()
@@ -631,25 +626,30 @@ describe('recording session (the Capture toggle)', () => {
     expect(plate?.tree?.kids).toHaveLength(1)
   })
 
-  it('flashes only when a capture changes the recorded result', async () => {
+  it('blinks when a save changed the Plate, and not when it left it the same', async () => {
     const flash = vi.mocked(blinkCapture)
     flash.mockClear()
-    uninstall = installXrayClient({ sink: () => {}, delay: 10, capture: true })
+    let status: 'changed' | 'unchanged' = 'changed'
+    uninstall = installXrayClient({
+      sink: (envelope) => ({ name: envelope.plate.name, status, lost: [], gained: [] }),
+      delay: 10,
+      capture: true,
+    })
     const el = mountSite()
-    const content = requireElement(el.querySelector('.content'), '.content')
     globalThis.__XRAY__?.captured('my-site', el)
-    // First capture changes the plate (nothing → plate) → one flash.
     await waitForRecorded('my-site')
+    // Blink waits for the write rather than firing during recording.
+    expect(flash).not.toHaveBeenCalled()
+    stopRecording()
+    await vi.waitFor(() => expect(flash).toHaveBeenCalledTimes(1))
+    expect(flash).toHaveBeenCalledWith(el)
+
+    status = 'unchanged'
+    globalThis.__XRAY__?.capture?.set(true)
+    await waitForRecorded('my-site')
+    stopRecording()
+    await vi.waitFor(() => expect(globalThis.__XRAY__?.session?.get().save).toBe('saved'))
     expect(flash).toHaveBeenCalledTimes(1)
-    // Identical re-capture (same DOM + width) → no change → NO new flash.
-    window.dispatchEvent(new Event('resize'))
-    await new Promise((r) => setTimeout(r, 450))
-    expect(flash).toHaveBeenCalledTimes(1)
-    // A real DOM change → the re-capture differs → it flashes again.
-    content.append(document.createElement('span'))
-    window.dispatchEvent(new Event('resize'))
-    await new Promise((r) => setTimeout(r, 450))
-    expect(flash).toHaveBeenCalledTimes(2)
   })
 
   it('keeps a separate buffer per plate name → one write each on stop', async () => {
@@ -697,26 +697,5 @@ describe('recording session (the Capture toggle)', () => {
     await vi.waitFor(() => expect(sink).toHaveBeenCalledTimes(1))
     // Both Views survived the unmount → a multi-View plate, not just the remount.
     expect(sink.mock.calls[0]?.[0]?.plate.tree?.kids).toHaveLength(2)
-  })
-
-  // Regression lineage (round 1, kept under the round-2 two-artifact
-  // contract): found via the scratch consumer app's Light Box. The live
-  // preview (`previewRecording`, fed into the SAME store `useLivePlate`
-  // reads over a statically-imported module) once pushed a plate WITH
-  // embedded css — so while a recording was live, Light Box (or a
-  // still-loading site) reverted to inline-`<style>` rendering, duplicating
-  // BASE_CSS + plate rules alongside the page's `.css` virtual module. Under
-  // the two-artifact contract a store plate is TREE-ONLY by construction —
-  // this pins that no css-shaped field ever rides the preview again.
-  it('previews a recording in the live store as a tree-only plate (no css field)', async () => {
-    uninstall = installXrayClient({ sink: () => {}, delay: 10, capture: true })
-    const el = mountSite()
-    globalThis.__XRAY__?.captured('my-site', el)
-    await waitForRecorded('my-site')
-    const previewed = globalThis.__XRAY__?.plates?.get('my-site')
-    expect(previewed).toBeDefined()
-    expect(previewed?.chunks).toBeTruthy()
-    expect('css' in (previewed ?? {})).toBe(false)
-    expect('cssExternal' in (previewed ?? {})).toBe(false)
   })
 })
