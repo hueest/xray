@@ -186,7 +186,9 @@ export function foldGlyphRowsIR(node: IRNode): void {
     if (!icon || icon.kind !== 'media' || icon.el === null || !icon.box || icon.dropped) continue
     for (const j of [i - 1, i + 1]) {
       const unit = kids[j]
-      if (!unit || unit.el === null || !unit.box || unit.folded || !textLineUnitIR(unit)) continue
+      // Skip dropped units so folding does not hide the icon with them.
+      if (!unit || unit.el === null || !unit.box || unit.folded || unit.dropped) continue
+      if (!textLineUnitIR(unit)) continue
       if (!boxGlyphGeometry(icon.box, unit.box, lineHeight)) continue
       const left = Math.min(icon.box.x, unit.box.x)
       const top = Math.min(icon.box.y, unit.box.y)

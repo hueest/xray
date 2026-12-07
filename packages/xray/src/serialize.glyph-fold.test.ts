@@ -158,6 +158,15 @@ describe('foldGlyphRowsIR — annotate-only icon→text fold (ADR 0022 §4)', ()
     expect(rules.some((r) => r.ids.includes(1))).toBe(false)
   })
 
+  it('leaves an icon alone when the label beside it is dropped', () => {
+    const ic = icon(1, ICON_RECT)
+    const tx = textUnit(2, TEXT_RECT, { dropped: { reason: 'invisible' } })
+    const tree = root([flexRow(3, [ic, tx])])
+    foldGlyphRowsIR(tree)
+    expect(ic.dropped).toBeUndefined()
+    expect(tx.folded).toBeUndefined()
+  })
+
   it('prefers the LEFT neighbour and folds each icon into at most one unit', () => {
     // [unit0, icon1, unit2]: icon1 folds LEFT into unit0 (i-1 before i+1); unit2 is
     // untouched — mirroring the old destructive pass's lo/hi splice + advance.

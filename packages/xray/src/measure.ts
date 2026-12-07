@@ -110,14 +110,18 @@ const MEDIA_TAGS = new Set([
   'AUDIO',
 ])
 
-const RUN_BREAKERS = [...MEDIA_TAGS, `[${BOUNDARY_ATTR}]`, `[${ROOT_ATTR}]`].join(',')
+// Exclude Stitch markers and Hints from text runs so the walk reads them individually.
+const RUN_BREAKER_ATTRS = [BOUNDARY_ATTR, ROOT_ATTR, XR_IGNORE_ATTR, XR_BONE_KIND_ATTR]
+  .map((attr) => `[${attr}]`)
+  .join(',')
+const RUN_BREAKERS = [...MEDIA_TAGS, RUN_BREAKER_ATTRS].join(',')
 
 // Only fold pure-inline text wrappers; any non-inline descendant (such as a badge
 // or inline-block chip) must stay its own Bone.
 function isInlineTextElement(el: Element, cs: CSSStyleDeclaration, styles: StyleCache): boolean {
   if (cs.display !== 'inline') return false
   if (MEDIA_TAGS.has(el.tagName.toUpperCase())) return false
-  if (el.matches(`[${BOUNDARY_ATTR}],[${ROOT_ATTR}]`)) return false
+  if (el.matches(RUN_BREAKER_ATTRS)) return false
   if (el.querySelector(RUN_BREAKERS) !== null) return false
   for (const desc of el.querySelectorAll('*')) {
     if (SKIP_TAGS.has(desc.tagName.toUpperCase())) continue
@@ -798,9 +802,15 @@ function defaultClassify(
         collectInlineText(child, textRun)
         continue
       }
-      if (flowParent && MEDIA_TAGS.has(child.tagName.toUpperCase())) {
-        const adj =
-          textRun.length > 0 ? runTextRect(textRun) : nextTextRect(childNodes, i, state.styles)
+      if (
+        flowParent &&
+        MEDIA_TAGS.has(child.tagName.toUpperCase()) &&
+        !child.matches(RUN_BREAKER_ATTRS)
+      ) {
+        // Check for non-whitespace text so an icon does not fold into a run that makes no bar.
+        const adj = textRun.some((text) => (text.textContent ?? '').trim() !== '')
+          ? runTextRect(textRun)
+          : nextTextRect(childNodes, i, state.styles)
         if (foldsAsGlyph(state.styles.get(child), child.getBoundingClientRect(), adj, lineHeight)) {
           foldedMedia.push(child)
           continue

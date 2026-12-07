@@ -499,6 +499,19 @@ describe('capture customization (ADR 0018)', () => {
     })
   })
 
+  describe('Hints on inline elements', () => {
+    it('reads a Hint on an inline element inside a line of text', () => {
+      const host = mount(
+        '<section><p>Total <span style="display: inline" data-xr-bone-kind="media">chart</span></p>' +
+          '<p><span style="display: inline" data-xr-ignore>draft</span></p></section>',
+      )
+      const plate = capture([child(host)], { name: 'x' })
+      const [first, second] = plate.tree?.kids?.[0]?.kids ?? []
+      expect(first?.kids?.map((kid) => kid.leaf)).toEqual(['text-line', 'media'])
+      expect(second?.kids).toBeUndefined()
+    })
+  })
+
   describe('annotations never persist (capture-only)', () => {
     it('leaves no data-xr-ignore / data-xr-bone-kind trace in the persisted plate', () => {
       const host = mount('<section data-xr-bone-kind="box"><div data-xr-ignore>x</div></section>')
