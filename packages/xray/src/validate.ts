@@ -94,3 +94,14 @@ export function parseStoredPlate(value: unknown): StoredPlate | null {
   const result = v.safeParse(storedPlateSchema, value)
   return result.success ? result.output : null
 }
+
+/**
+ * Describe the first schema failure on `value` for server logs, naming the field path and expected
+ * shape without echoing payload values.
+ */
+export function storedPlateIssue(value: unknown): string | undefined {
+  const issue = v.safeParse(storedPlateSchema, value).issues?.[0]
+  if (!issue) return undefined
+  const path = (issue.path ?? []).map((item) => String(item.key).replaceAll(/[^\w-]/g, '?'))
+  return `${path.join('.') || 'plate'}: expected ${issue.expected ?? issue.type}`
+}

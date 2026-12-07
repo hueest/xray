@@ -42,6 +42,8 @@ Node strips erasable TypeScript natively without flags on `engines: { node: "^22
 
 Every write re-renders the whole canonical file rather than splicing regions. Capture imports the existing `fixture` value and re-serializes it alongside the new `plate`; Record imports the existing `plate` and writes both. A Capture whose Plate equals the one on disk as a value, and a Record whose rendered output equals the file, skip writing so the watcher stays quiet and a formatted module survives an unchanged Capture. A per-file lock serializes concurrent Capture and Record sequences so neither discards the other's half.
 
+Record refuses to write when the module on disk fails to load or its `plate` fails validation, because writing without reading the Plate back would overwrite the file with only the Fixture. The server responds with 409 and logs a warning in the terminal. Capture still writes over a broken module because a fresh capture repairs it.
+
 Because codegen owns the file, edited values survive round trips while manual formatting and comments last only until the next write. Generated files open with `/* eslint-disable */` so consumer lint rules (magic numbers, `new Date(...)`, inline `import()` types in `xray-env.gen.d.ts`) do not fight generated data, while TypeScript drift checking stays active.
 
 ### 5. Unified loading and invalidation

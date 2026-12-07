@@ -652,6 +652,15 @@ describe('handleCapturePost', () => {
     expect(result.events[0]?.data.plate.chunks).toBeTruthy()
   })
 
+  it('says in the server output where a rejected capture went wrong, without quoting it', async () => {
+    const bad = { ...stored, tree: { kids: [{ leaf: 'box', cls: 'x" onload="steal()' }] } }
+    const result = await post({ plate: bad })
+    expect(result.status()).toBe(400)
+    expect(result.warnings).toHaveLength(1)
+    expect(result.warnings[0]).toContain('tree.kids.0.cls')
+    expect(result.warnings[0]).not.toContain('steal')
+  })
+
   it('answers what the save did to the Plate and prints it', async () => {
     const first = await post({ plate: stored })
     expect(first.report()).toEqual({ name: 'my-banner', status: 'new', lost: [], gained: [] })
@@ -1049,7 +1058,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
         responseBody = chunk ?? ''
       },
     }
-    const done = handleFixturePost(req, res, platePath)
+    const done = handleFixturePost(req, res, {}, platePath)
     listeners.data?.(Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)))
     listeners.end?.()
     await done
@@ -1084,6 +1093,16 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
     expect(text).toContain('name: "banner"')
     expect(text).toContain('xr-banner-1')
     expect(text).toContain('export const fixture = { type: "news", n: 1 } as const')
+  })
+
+  it('refuses to write over a plate module that does not load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const broken = 'export const plate = { v: 0, name: "banner" }\n'
+    writeFileSync(platePath('banner'), broken)
+    const result = await post({ name: 'banner', data: '[{"type":1,"n":2},"news",1]' })
+    expect(result.status()).toBe(409)
+    expect(readFileSync(platePath('banner'), 'utf8')).toBe(broken)
+    warn.mockRestore()
   })
 
   it('nested names land in the sibling plate module', async () => {
@@ -1247,7 +1266,7 @@ describe('handleFixturePost + the fixtures virtual module (ADR 0033/0034)', () =
       { ws: { send: () => {} } },
       platePath,
     )
-    const recordDone = handleFixturePost(listenersFor(recordListeners), recordRes, platePath)
+    const recordDone = handleFixturePost(listenersFor(recordListeners), recordRes, {}, platePath)
     // Both bodies land before either upsert is awaited, so the two
     // read-render-write sequences genuinely overlap.
     captureListeners.data?.(Buffer.from(JSON.stringify({ plate: platedStored('banner') })))

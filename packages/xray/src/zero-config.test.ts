@@ -53,7 +53,7 @@ async function recordFixture(root: string): Promise<void> {
     destroy() {},
   }
   const res = { statusCode: 0, end: () => {} }
-  const done = handleFixturePost(req, res, (name) => join(root, 'src', 'plates', `${name}.ts`))
+  const done = handleFixturePost(req, res, {}, (name) => join(root, 'src', 'plates', `${name}.ts`))
   // devalue.stringify of { kind: 'news', id: 1 } — a discriminant-shaped record.
   listeners.data?.(
     Buffer.from(JSON.stringify({ name: 'demo', data: '[{"kind":1,"id":2},"news",1]' })),

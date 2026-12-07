@@ -24,7 +24,7 @@ import {
 } from './diagnostics.ts'
 import { renderEnvFile, renderPlateSourceModule } from './plate-source.ts'
 import { isValidPlateName } from './name.ts'
-import { parseStoredPlate } from './validate.ts'
+import { parseStoredPlate, storedPlateIssue } from './validate.ts'
 
 export type {
   CropLimits,
@@ -242,11 +242,13 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
         if (req.method === 'POST' && !isSameOriginWrite(req)) {
           res.statusCode = 403
           res.end('forbidden')
-          console.warn('[xray] rejected a cross-origin POST to /__xray (origin/host mismatch).')
+          server.config.logger.warn(
+            '[xray] rejected a cross-origin POST to /__xray (origin/host mismatch).',
+          )
           return
         }
         if (req.url === '/fixture') {
-          void handleFixturePost(req, res, platePath)
+          void handleFixturePost(req, res, server, platePath)
           return
         }
         void handleCapturePost(req, res, server, platePath)
@@ -617,8 +619,10 @@ function withFileLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
 export async function handleFixturePost(
   req: CaptureRequest,
   res: CaptureResponse,
+  server: Pick<CaptureServer, 'config'>,
   platePath: (name: string) => string,
 ): Promise<void> {
+  const logger = server.config?.logger ?? console
   const body = await readJsonPost(req, res)
   if (body === null) return
   try {
@@ -638,7 +642,16 @@ export async function handleFixturePost(
     const file = platePath(name)
     const fixturePayload = JSON.parse(raw.data) as unknown
     await withFileLock(file, async () => {
-      const { plate } = await importPlateSource(file)
+      const { plate, invalid } = await importPlateSource(file)
+      if (invalid) {
+        // The plate half cannot be read back, so writing would drop it.
+        logger.warn(
+          `[xray] not writing the "${name}" Fixture: ${name}.ts does not load as a Plate. Fix the file or capture the Plate again first.`,
+        )
+        res.statusCode = 409
+        res.end('the plate module does not load')
+        return
+      }
       const moduleText = renderPlateSourceModule({ plate, fixturePayload })
       // Skip unchanged writes so mtime and file watchers stay quiet.
       if (existsSync(file) && readFileSync(file, 'utf8') === moduleText) {
@@ -649,7 +662,7 @@ export async function handleFixturePost(
       const moduleBytes = Buffer.byteLength(moduleText)
       if (moduleBytes > MAX_PLATE_BYTES) {
         // Shared references inline as duplicates (ADR 0033), so enforce the rendered size cap too.
-        console.warn(
+        logger.warn(
           `[xray] not writing the "${name}" Fixture: ${Math.round(moduleBytes / 1000)}KB exceeds the cap.`,
         )
         res.statusCode = 413
@@ -684,11 +697,14 @@ export async function handleCapturePost(
 ): Promise<void> {
   const body = await readJsonPost(req, res)
   if (body === null) return
+  const logger = server.config?.logger ?? console
   try {
     const raw: unknown = JSON.parse(body)
     const envelope = isRecord(raw) ? raw : undefined
     const stored = parseStoredPlate(envelope?.plate)
     if (!stored) {
+      // Keep the response generic; log the failure reason server-side only.
+      logger.warn(`[xray] rejected a capture: ${storedPlateIssue(envelope?.plate) ?? 'no plate'}`)
       res.statusCode = 400
       res.end('invalid capture payload')
       return
@@ -714,9 +730,8 @@ export async function handleCapturePost(
       }
       const serializedBytes = Buffer.byteLength(serialized)
       if (serializedBytes > MAX_PLATE_BYTES) {
-        console.warn(
-          `[xray] not writing "${stored.name}": ${Math.round(serializedBytes / 1000)}KB exceeds the cap.`,
-          'The <Skeleton> likely sits too high in the tree.',
+        logger.warn(
+          `[xray] not writing "${stored.name}": ${Math.round(serializedBytes / 1000)}KB exceeds the cap. The <Skeleton> likely sits too high in the tree.`,
         )
         res.statusCode = 413
         res.end('plate too large')
@@ -731,8 +746,12 @@ export async function handleCapturePost(
       const replaced = existing.plate !== null || existing.invalid
       answerSave(server, res, existing.plate, stored, replaced ? 'changed' : 'new')
     })
-  } catch {
-    // Keep error responses generic so parser details and posted content never echo back.
+  } catch (error) {
+    // Keep error responses generic; strip control chars and cap length before logging since errors may quote the payload.
+    const reason = (error instanceof Error ? error.message : String(error))
+      .replaceAll(/\p{Cc}/gu, ' ')
+      .slice(0, 200)
+    logger.warn(`[xray] rejected a capture: ${reason}`)
     res.statusCode = 400
     res.end('invalid capture payload')
   }

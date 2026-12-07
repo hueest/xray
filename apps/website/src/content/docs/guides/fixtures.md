@@ -17,7 +17,7 @@ export const fixture = {
 } as const
 ```
 
-Record writes or updates the `fixture` export while keeping the `plate` export intact. Values serialize as real TypeScript source (native `Date`, `Map`, and `Set` constructors), and Replay imports them to feed your render prop instead of live data. Readiness still triggers Capture; Replay changes only the input data. Hand-editing the file hot-reloads directly into an active Replay.
+Record writes or updates the `fixture` export while keeping the `plate` export intact. If the file does not load as a Plate, Record leaves it unchanged and logs a warning in the terminal; fix the file or capture the Plate again first. Values serialize as real TypeScript source (native `Date`, `Map`, and `Set` constructors), and Replay imports them to feed your render prop instead of live data. Readiness still triggers Capture; Replay changes only the input data. Hand-editing the file hot-reloads directly into an active Replay.
 
 ## Use the render-prop form
 

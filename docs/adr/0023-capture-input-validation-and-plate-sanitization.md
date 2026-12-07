@@ -33,6 +33,8 @@ Two independent layers prevent a Plate's CSS from terminating `<style>`:
 
 Reads from `src/plates/<name>.ts` run the same `parseStoredPlate` check as POSTs. A missing module is the normal pre-capture state. A present module that fails to load or validate (syntax error, wrong shape, version mismatch, or injected terminator) degrades to an empty Plate and logs a named `invalid-plate-file` warning in dev and at build. Warnings name only the file; no payload, CSS, or parser error is echoed to disk or clients.
 
+A rejected POST logs its reason in server output only through Vite's logger: the path of the first failing field and what the schema expected (`tree.kids.0.cls: expected /^[\w-]+…$/`), never the payload value. Faults outside validation (invalid JSON or an unserializable Fixture) log their message stripped of control characters and truncated to 200 characters.
+
 ### 5. Validators stay private and Node-only
 
 `parseStoredPlate` and its valibot schemas are private and imported only by the Node-side Vite plugin, keeping valibot out of all browser chunks ([ADR 0008](./0008-framework-agnostic-core-thin-adapters.md)). The capture-time layout property allowlist runs in browser-side CSS extraction.
