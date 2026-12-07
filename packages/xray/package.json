@@ -20,6 +20,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "virtual.d.ts"
   ],
   "type": "module",

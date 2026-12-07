@@ -39,6 +39,10 @@ Capture starts off. Turn on **Capture** in the HUD (or pass `capture: true` to `
 
 The dev server generates `src/plates/xray-env.gen.d.ts` to type `virtual:xray/plates/*` imports. Commit this file; no `tsconfig.json` changes are required. The dev server requires Node 22.18 or later (or 23.6+ on the Node 23 line) so Node can execute committed TypeScript plate modules directly with built-in type stripping.
 
+## Agents
+
+`@hueest/xray` ships an agent skill in `skills/xray` alongside the guides for the installed version. With pnpm 12.11 or later, run `pnpm approve @hueest/xray` after installing so pnpm links the skill into your project's agent folders. With npm, run `npx skills sync`. Coding agents drive captures through five calls on `window.__XRAY__`; see the [Agent calls guide](https://xray-js.dev/guides/agents/).
+
 ## Learn more
 
 - [xray-js.dev](https://xray-js.dev): documentation, the radiographic mental model (Plate, Capture, Stitch, View, Projection, Light Box), and guides for responsive Views, the HUD and Light Box, Sweep, and theming.

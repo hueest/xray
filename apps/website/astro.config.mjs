@@ -110,6 +110,7 @@ export default defineConfig({
         {
           label: 'Guides',
           items: [
+            { label: 'Skeleton placement', slug: 'guides/placement' },
             { label: 'Responsive & Views', slug: 'guides/responsive-views' },
             { label: 'Nested skeletons', slug: 'guides/nested-skeletons' },
             { label: 'The HUD & Light Box', slug: 'guides/hud-light-box' },
@@ -119,6 +120,7 @@ export default defineConfig({
             { label: 'Capture customization', slug: 'guides/capture-customization' },
             { label: 'Display timing', slug: 'guides/display-timing' },
             { label: 'Theming', slug: 'guides/theming' },
+            { label: 'The core API', slug: 'guides/core' },
           ],
         },
         {

@@ -11,8 +11,18 @@ export default defineConfig([
     failOnWarn: true,
     // Emit .js/.d.ts for type:module instead of platform:'node''s .mjs/.d.mts default.
     fixedExtension: false,
-    // npm auto-includes LICENSE from the package root, while the canonical copy lives at repo root.
-    copy: { from: '../../LICENSE', to: '.' },
+    copy: [
+      // npm auto-includes LICENSE from the package root, while the canonical copy lives at repo root.
+      { from: '../../LICENSE', to: '.' },
+      // Copy guides and glossary into the skill so agents read docs matching the installed version.
+      {
+        from: [
+          '../../apps/website/src/content/docs/guides/*.md',
+          '../../apps/website/src/content/docs/glossary.md',
+        ],
+        to: 'skills/xray/references',
+      },
+    ],
   },
   {
     entry: {

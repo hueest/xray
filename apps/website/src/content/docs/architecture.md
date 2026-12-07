@@ -119,6 +119,7 @@ Virtual modules deliberately skip `this.addWatchFile` so capture writes do not t
 - **Session and Blink:** Recording accumulates captures in memory and writes on stop. Blink confirms each save that changed a Plate on disk.
 - **Sweep:** Drives viewport widths through the companion extension to capture all Views in one press.
 - **Agent calls:** `status()`, `capture()`, `stop()`, `sweep()`, and `lightbox()` on `__XRAY__` drive the same Session and Light Box from an eval and return plain JSON. Without the extension, `capture()` returns the remaining widths to visit so you resize the viewport between calls. Internal stores for the adapter and HUD live under `__XRAY__.internal` (see the [agent calls guide](/guides/agents/)).
+- **Package skill:** `skills/xray` ships `SKILL.md` alongside build-copied guides and the glossary for the installed version. pnpm and the `skills` CLI link it into your project's agent folders from `node_modules`.
 - **Fixtures:** Record render-input `data` alongside the Plate and Replay it for deterministic captures.
 
 ## Theming

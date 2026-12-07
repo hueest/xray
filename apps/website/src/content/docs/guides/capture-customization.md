@@ -1,9 +1,9 @@
 ---
 title: Capture customization
-description: Use Hints, capture Walkers, and Crop to control what xray keeps, collapses, or drops.
+description: Use Hints, Walkers, Crop, Collect limits, and manual roots to control what xray keeps, collapses, or drops.
 ---
 
-Automatic capture handles most components out of the box. When an element such as a chart, decorative SVG, embedded widget, or avatar stack leaks unwanted internal DOM into a skeleton, customize the capture with **Hints** or a **Walker**. Use **[Crop](#crop)** to control how much of a long component a Plate keeps. All three are capture-only: they shape the stored Plate without changing how Plates render.
+Automatic capture handles most components out of the box. When an element such as a chart, decorative SVG, embedded widget, or avatar stack leaks unwanted internal DOM into a skeleton, customize the capture with **[Hints](#hints)** or a **[Walker](#the-walker)**. Use **[Crop](#crop)** to control how much of a long component a Plate keeps, **[Collect limits](#collect-limits)** to cap how large a capture can grow, and a **[manual root](#manual-root)** to make your own element the root of the Plate. All five are capture-only: they shape the stored Plate without changing how Plates render.
 
 ## Hints
 
@@ -92,3 +92,42 @@ Crop runs at capture time, so changes take effect on the next capture rather tha
 CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A viewport unit such as `'150vh'` follows the capture window height (`2400px` during a [Sweep](/guides/sweep/), or your browser window height during a manual capture). Use `px` or `rem` when you want identical Plates across machines.
 
 Scrolling and clipping containers also crop their own content at 1.5 times their visible size regardless of `crop`. For example, a horizontal carousel keeps the visible cards plus half a container width more no matter what `cropWidth` is set to. Fixed elements and stuck sticky elements stay visible when the page scrolls, so the Plate fold never drops them.
+
+## Collect limits
+
+Captures that exceed size limits are refused before anything writes to disk. The HUD badges the Plate and the console warns that the `<Skeleton>` likely sits too high in the tree. In most cases, move the `<Skeleton>` lower in the tree or split it into [several small Skeletons](/guides/placement/#several-small-skeletons).
+
+Three limits govern capture size:
+
+- `maxDepth`: Maximum nesting depth (`32` by default).
+- `maxBreadth`: Maximum width at any level (`512` by default).
+- `maxNodes`: Maximum total nodes (defaults to a quarter of `maxBreadth * maxDepth`, so `4096`).
+
+Raise these limits for components that are intentionally large:
+
+```tsx
+// Project default in vite.config.ts
+xrayVitePlugin({ collect: { maxBreadth: 1024 } })
+
+// Single Skeleton
+;<Skeleton plate={plate} loading={loading} maxNodes={8000}>
+  <BigTable />
+</Skeleton>
+```
+
+## Manual root
+
+By default, `<Skeleton>` wraps its children in a `display: contents` element and captures the children. Passing `root="manual"` omits that wrapper and uses your own element as the Plate root, preserving its box, padding, and border. Use `root="manual"` where an extra element breaks markup (such as a `<tr>` or `<li>`), or when the root element's padding belongs in the skeleton.
+
+```tsx
+<Skeleton plate={plate} loading={loading} root="manual" data={order}>
+  {({ data, ref }) => (
+    <tr ref={ref}>
+      <td>{data.id}</td>
+      <td>{data.total}</td>
+    </tr>
+  )}
+</Skeleton>
+```
+
+A manual root requires the render-prop form, and you must attach the provided `ref` to your root element. Without it, the content captures into the parent Plate and dev mode logs a console error.

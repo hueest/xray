@@ -76,3 +76,19 @@ Turn on Light Box and take a screenshot to compare a saved Plate against the con
 A call that cannot run rejects or throws with the reason, whereas the HUD logs a console warning. Recording and Light Box never run together: `capture()` rejects while Light Box is active, and `lightbox(true)` throws while a Session is running. `capture()` also rejects while a Sweep is under way, `stop()` rejects when the write fails, and `sweep()` rejects without the extension.
 
 Everything else on `__XRAY__` lives under `__XRAY__.internal`. The React adapter and HUD depend on it, and its shape can change without notice.
+
+## The package skill
+
+`@hueest/xray` ships an agent skill in `skills/xray` alongside the guides for the installed version. It directs coding agents to the right guide for each task, lists the rules that keep captures from losing work, and defines when a capture is complete.
+
+pnpm 12.11 or later links skills from direct dependencies into your project's agent folders (such as `.claude/skills` and `.agents/skills`) once you approve the package:
+
+```sh
+pnpm approve @hueest/xray
+```
+
+With npm, run the `skills` CLI to link the skill from `node_modules` into `.agents/skills` (pass `-a claude-code` to add `.claude/skills`):
+
+```sh
+npx skills sync
+```
