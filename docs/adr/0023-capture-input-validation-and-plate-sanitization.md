@@ -6,13 +6,13 @@ status: accepted
 
 > Builds on [ADR 0008](./0008-framework-agnostic-core-thin-adapters.md) (validation is Node-only, never in a browser bundle) and [ADR 0022](./0022-uniform-pass-pipeline.md) (browser Serialize posts one finished `StoredPlate`). Preserves [ADR 0006](./0006-nested-skeletons-stitch-by-reference.md) Stitch isolation.
 
-The dev `/__xray` endpoint is local, unauthenticated, and writes files into the workspace. Neither input to the render path can be trusted: a POST body (any local process can hit the endpoint) or a committed plate module in `src/plates/<name>.ts` (hand-edited or arriving via git). The sharpest risk is malformed CSS landing inside a `<style>` tag, where `</style` breaks out into live HTML. Accept only the shape xray produces, and make invalid Plates degrade safely.
+The dev `/__xray` endpoint is local, unauthenticated, and writes files into the workspace. Neither input to the render path can be trusted: a POST body (any local process can hit the endpoint) or the `plate` value exported by a committed plate module in `src/plates/<name>.ts` (hand-edited or arriving via git). The sharpest risk is malformed CSS landing inside a `<style>` tag, where `</style` breaks out into live HTML. Accept only the shape xray produces, and make invalid Plates degrade safely.
 
 ## Decision
 
 ### 1. The endpoint accepts only a finished `StoredPlate`
 
-The dev client serializes the Plate in the browser ([ADR 0022](./0022-uniform-pass-pipeline.md)) and posts `{ plate, diagnostics? }`. `parseStoredPlate` validates the structure: `v` pinned to `PLATE_VERSION`, `name` passing `isValidPlateName`, finite non-negative `breakpoints`, the classified `tree`, and the `css` string. The sibling `diagnostics` array is logged server-side and discarded before disk.
+The dev client serializes the Plate in the browser ([ADR 0022](./0022-uniform-pass-pipeline.md)) and posts `{ plate, diagnostics? }`. `parseStoredPlate` validates the structure: `v` pinned to `PLATE_VERSION`, `name` passing `isValidPlateName`, finite non-negative `breakpoints`, the classified `tree`, and the `css` string. Because a node's `cls` is written directly into a `class` attribute, it must contain only word-character and hyphen tokens separated by single spaces. The sibling `diagnostics` array is logged server-side and discarded before disk.
 
 Validation pairs valibot schemas for structure with custom predicates (via `v.check`) for security boundaries that schemas cannot express (`treeWithinLimits`, `isValidPlateCss`). `parseStoredPlate` returns the typed plate or `null` on failure.
 
@@ -36,6 +36,10 @@ Reads from `src/plates/<name>.ts` run the same `parseStoredPlate` check as POSTs
 ### 5. Validators stay private and Node-only
 
 `parseStoredPlate` and its valibot schemas are private and imported only by the Node-side Vite plugin, keeping valibot out of all browser chunks ([ADR 0008](./0008-framework-agnostic-core-thin-adapters.md)). The capture-time layout property allowlist runs in browser-side CSS extraction.
+
+### 6. Plate module source is trusted, its exported value is not
+
+The loader imports `<name>.ts` to read it, executing the module like `vite.config.ts`. Anything that can write that file can already run code in the dev server and build, so the module source is trusted. The exported `plate` value is still passed through `parseStoredPlate` because it can be stale, hand-edited, or corrupt. The endpoint writes request payloads into modules as data literals, never as raw source text.
 
 ## Considered alternatives
 
