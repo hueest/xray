@@ -4,7 +4,7 @@ status: accepted
 
 # Ink-driven grouping over a measured Light-DOM
 
-> Supersedes [ADR 0019](./0019-carried-intent-and-salience-driven-capture.md)'s adjacent-leaf merging and Salience merge weights. Builds on ADR 0019's carried intent and engine text reflow, [ADR 0004](./0004-dynamic-breakpoint-derivation.md), and [ADR 0007](./0007-content-addressed-style-classes.md). The pass pipeline contract is refined in [ADR 0022](./0022-uniform-pass-pipeline.md).
+> Supersedes [ADR 0019](./0019-carried-intent-and-perceptual-summary.md)'s adjacent-leaf merging. Builds on ADR 0019's carried intent, engine text reflow, and visual-only tests, [ADR 0004](./0004-dynamic-breakpoint-derivation.md), and [ADR 0007](./0007-content-addressed-style-classes.md). The pass pipeline contract is refined in [ADR 0022](./0022-uniform-pass-pipeline.md).
 
 Grouping Leaves by walking the DOM and merging adjacent siblings tracked markup instead of appearance: bare text nodes had no element box to merge, flex-stretched labels shared box width even when their ink differed, and an extra wrapper `<div>` changed the resulting Bones. Group by what actually inks, bounded by the author's formatting structure, not element boxes or nesting depth.
 
@@ -16,7 +16,7 @@ Capture builds a **Light-DOM** (an in-memory IR, one per View) mirroring the ren
 
 - Only Measure touches the browser. It snapshots everything downstream passes need in one synchronous walk, so every later pass is a pure IR transform.
 - Passes are lossy, most-fidelity-preserving first; content-addressed classes at Serialize ([ADR 0007](./0007-content-addressed-style-classes.md)) serve as the final deduplication step.
-- IR geometry is analysis-only and discarded at Serialize. Layout remains author-CSS-driven ([ADR 0019](./0019-carried-intent-and-salience-driven-capture.md)); no Bone is positioned by captured coordinates. A Leaf's measured size, together with a text bar's leading, is the freeze floor from ADR 0019.
+- IR geometry is analysis-only and discarded at Serialize. Layout remains author-CSS-driven ([ADR 0019](./0019-carried-intent-and-perceptual-summary.md)); no Bone is positioned by captured coordinates. A Leaf's measured size, together with a text bar's leading, is the freeze floor from ADR 0019.
 
 ### 2. The grouping atom is the Run (one IFC's ink)
 
@@ -24,11 +24,11 @@ A **Run** is the glyph ink of a single inline formatting context (the inline con
 
 - **Runs never merge across block boxes.** Inline siblings are already one Run, while separate block boxes stay separate Runs. Stacked labels remain distinct while a wrapped paragraph becomes one `text-block`.
 - **The IFC boundary separates Runs, not geometry.** Baseline-gap geometry alone cannot tell a wrapped paragraph from two labels stacked one line-height apart. Block-vs-inline reflects author intent and stays invariant under extra wrapper depth.
-- **Glyph-fold** folds inline replaced media into an adjacent Run only when size and spacing match text; otherwise it stays its own shape. This test is one of Salience's two remaining jobs.
+- **Glyph-fold** folds inline replaced media into an adjacent Run only when measured size and spacing match text; otherwise it stays its own shape.
 
 ### 3. Absorb is the only non-text merge
 
-A painted surface (a box with a contrast-bearing fill, border, or shadow) whose content reduces to a single Run and nothing else renders as one `box` Bone, absorbing that label. A second distinct shape or any replaced media keeps the surface as a framing container and draws the parts.
+A painted surface (a box with a contrasting fill, any `box-shadow`, or a border side of 2px or more that shows against the surface under it) whose content reduces to a single Run and nothing else renders as one `box` Bone, absorbing that label. A second distinct shape or any replaced media keeps the surface as a framing container and draws the parts.
 
 - Replaced media never absorbs: an image with overlaid text stays a `media` Bone plus text Bones.
 - Absorb runs inside Mark-ink, before Glyph-fold, so one pure pass owns all paint and surface classification. As a result, a painted surface containing both a label and a non-flow icon stays a container rather than absorbing both.
@@ -55,6 +55,6 @@ A text bar keeps the line box its text had. Alone on its line, it aligns to the 
 
 ## Consequences
 
-- Salience's merge-weight role from ADR 0019 is retired; Salience remains only for Glyph-fold and surface contrast detection.
+- Adjacent-leaf merging from ADR 0019 is superseded, and there is no relevance score. Glyph-fold (size and spacing) and the Absorb surface test (fill, shadow, border) each answer yes or no ([ADR 0019](./0019-carried-intent-and-perceptual-summary.md)).
 - Vocabulary added to `glossary.md`: Light-DOM, Run, Ink, Absorb, Glyph-fold, Mark-ink, Frame. Bone kinds are fixed at `box`, `text-line`, `text-block`, `media`, and `hidden`.
 - Structural distillation passes (Flatten, Superset, Crop, Template) plug into this same pipeline ([ADR 0022](./0022-uniform-pass-pipeline.md)).

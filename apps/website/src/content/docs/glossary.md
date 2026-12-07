@@ -7,7 +7,7 @@ xray captures the real rendered DOM of components as you browse your dev server,
 
 ### Absorb
 
-The only non-text merge: a painted surface (a box with a contrast-bearing fill, border, or shadow) whose content reduces to a single Run and nothing else renders as one box Bone, subsuming that label. A second distinct shape inside, or any replaced media, keeps it as a container that draws its parts inside the surface frame.
+The only non-text merge: a painted surface (a box with a contrasting fill, any box-shadow, or a border side of 2px or more that shows against the surface under it) whose content reduces to a single Run and nothing else renders as one box Bone, subsuming that label. A second distinct shape inside, or any replaced media, keeps it as a container that draws its parts inside the surface frame.
 _Avoid_: subsume, swallow, collapse, flatten
 
 ### Annotation
@@ -189,11 +189,6 @@ _Avoid_: swap, unveil, transition (only the fade)
 
 The text-grouping atom: the glyph Ink of a single inline formatting context (one block box's inline content) plus any inline replaced media folded by Glyph-fold. A Run spanning two or more baselines becomes a `text-block`; a single baseline becomes a `text-line`. Runs never merge across block boxes.
 _Avoid_: line, span, fragment, chunk
-
-### Salience
-
-A node's visual relevance, determined from measurable visual signals (contrast, spacing, size, type scale) rather than pixel rasterization or semantic tag names. Salience powers Glyph-fold and painted-surface detection.
-_Avoid_: importance, priority, weight, attention
 
 ### Serialize
 

@@ -23,7 +23,6 @@ import {
   type IRTextInk,
   type LiteStyleDeclaration,
 } from './ir.ts'
-import type { Salience } from './salience.ts'
 
 function box(x: number, y: number, width: number, height: number): IRRect {
   return { x, y, width, height }
@@ -80,11 +79,6 @@ function ink(height: number, lineHeight: number): IRTextInk {
 
 function root(kids: IRNode[]): IRNode {
   return { id: 0, el: null, kind: 'root', kids, depth: 0, decls: { fallback: [] }, style: style() }
-}
-
-/** A Salience vector with a chosen contrast axis, the rest zero — the only axis Absorb reads. */
-function salience(contrast: number): Salience {
-  return { contrast, spacing: 0, size: 0, typeScale: 0, score: 0 }
 }
 
 /** A leaf-kind kid the walk seeds explicitly (media / box / a text-block rep bone). */
@@ -264,12 +258,12 @@ describe('markInk — invisibility → dropped:"invisible"', () => {
 })
 
 describe('markInk — Absorb: a contrast surface whose content is one label → one box', () => {
-  it('absorbs a contrasting-FILL surface wrapping a single text leaf', () => {
-    // A filled control (button/badge): paint.contrastingFill triggers, the lone text
+  it('absorbs a surface that stands out and wraps a single text leaf', () => {
+    // A filled control (button/badge): paint.standsOut triggers, the lone text
     // run is label content → the surface becomes a childless box, the label drops.
     const label = textBar(2, ink(18, 20))
     const surface = node(1, {
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       box: box(0, 0, 120, 40),
       kids: [label],
     })
@@ -279,28 +273,13 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
     expect(effectiveKids(surface)).toHaveLength(0)
   })
 
-  it('absorbs a BORDER/box-shadow surface (salience.contrast ≥ MIN) wrapping a label', () => {
-    // No contrasting fill, but the contrast axis clears ABSORB_CONTRAST_MIN (0.5) —
-    // an outlined chip / lifted card whose content is label-only.
-    const label = textBar(2, ink(18, 20))
-    const surface = node(1, {
-      paint: { surface: false, contrastingFill: false },
-      salience: salience(0.6),
-      box: box(0, 0, 90, 32),
-      kids: [label],
-    })
-    markInk(root([surface]))
-    expect(surface.kind).toBe('box')
-    expect(label.dropped).toEqual({ reason: 'absorbed' })
-  })
-
   it('absorbs through a THIN wrapper (a span-wrapped label blockified in a control)', () => {
     // The kid is a container with a single text leaf — still one label, so the
     // surface absorbs the whole thin chain.
     const inner = textBar(3, ink(18, 20))
     const wrapper = node(2, { kids: [inner], box: box(0, 0, 80, 20) })
     const surface = node(1, {
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       box: box(0, 0, 96, 36),
       kids: [wrapper],
     })
@@ -314,7 +293,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
     const label = textBar(2, ink(18, 20))
     const surface = node(1, {
       el: el(),
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       box: box(0, 0, 120, 40),
       style: style({ display: 'inline-flex' }),
       kids: [label],
@@ -340,7 +319,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
     const media = leaf(2, 'media', { isMedia: true, box: box(0, 0, 200, 120) })
     const title = textBar(3, ink(18, 20))
     const surface = node(1, {
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       box: box(0, 0, 200, 140),
       kids: [media, title],
     })
@@ -357,8 +336,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
     const title = textBar(2, ink(18, 20))
     const inner = leaf(3, 'box', { paint: { surface: true }, box: box(0, 0, 60, 60) })
     const surface = node(1, {
-      paint: { surface: false, contrastingFill: false },
-      salience: salience(0.8),
+      paint: { surface: false, standsOut: true },
       box: box(0, 0, 240, 160),
       kids: [title, inner],
     })
@@ -367,13 +345,12 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
     expect(effectiveKids(surface)).toHaveLength(2)
   })
 
-  it('does NOT absorb a NON-contrasting wrapper (no fill, sub-threshold contrast)', () => {
+  it('does NOT absorb a wrapper that does not stand out', () => {
     // An outline button the same colour as the page / a plain wrapper: neither path
     // triggers, so it keeps its label child.
     const label = textBar(2, ink(18, 20))
     const wrapper = node(1, {
-      paint: { surface: false, contrastingFill: false },
-      salience: salience(0.2),
+      paint: { surface: false, standsOut: false },
       box: box(0, 0, 120, 40),
       kids: [label],
     })
@@ -396,7 +373,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
       ref: 'nested',
     }
     const surface = node(1, {
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       box: box(0, 0, 200, 40),
       kids: [label, stitch],
     })
@@ -409,7 +386,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
   it('absorbs a multi-line text-block label (a filled control with a wrapping label)', () => {
     const label = textBar(2, ink(45, 20)) // 45 ≥ 30 → text-block
     const surface = node(1, {
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       box: box(0, 0, 200, 60),
       kids: [label],
     })
@@ -422,7 +399,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
   it('does NOT absorb an already-dropped (invisible) surface', () => {
     const label = textBar(2, ink(18, 20))
     const hidden = node(1, {
-      paint: { surface: true, contrastingFill: true },
+      paint: { surface: true, standsOut: true },
       style: style({ opacity: '0' }),
       box: box(0, 0, 120, 40),
       kids: [label],

@@ -18,7 +18,6 @@ import {
   type ViewIR,
 } from './ir.ts'
 import { normalizeDisplay } from './css.ts'
-import { salience, type SalienceContext } from './salience.ts'
 import { createDiagnostics, type DiagnosticsCollector } from './diagnostics.ts'
 import {
   establishesInlineFlow,
@@ -335,6 +334,23 @@ function surfaceUnder(el: Element, win: Window, styles: StyleCache): Rgba | null
   return under
 }
 
+// Measure a border side's alpha-weighted contrast from the backdrop; fall back to mid-range
+// distance when the backdrop cannot be reduced to one color.
+function sideContrast(
+  side: (typeof BORDER_SIDES)[number],
+  cs: CSSStyleDeclaration,
+  under: Rgba | null,
+  win: Window,
+): number {
+  if (pad(cs.getPropertyValue(`border-${side}-width`)) <= 0) return 0
+  const color = toRgb(cs.getPropertyValue(`border-${side}-color`), win)
+  if (!color) return 0
+  const distance = under
+    ? Math.abs(color.r - under.r) + Math.abs(color.g - under.g) + Math.abs(color.b - under.b)
+    : 382
+  return color.a * distance
+}
+
 // Paint only visible border sides with the Frame token so hover-only transparent borders stay invisible.
 function frameDecls(
   el: Element,
@@ -344,63 +360,43 @@ function frameDecls(
 ): string[] {
   if (BORDER_SIDES.every((side) => pad(cs.getPropertyValue(`border-${side}-width`)) <= 0)) return []
   const under = surfaceUnder(el, win, styles)
-  const shown = BORDER_SIDES.filter((side) => {
-    if (pad(cs.getPropertyValue(`border-${side}-width`)) <= 0) return false
-    const color = toRgb(cs.getPropertyValue(`border-${side}-color`), win)
-    if (!color) return false
-    const distance = under
-      ? Math.abs(color.r - under.r) + Math.abs(color.g - under.g) + Math.abs(color.b - under.b)
-      : 382
-    return color.a * distance > FRAME_CONTRAST
-  })
+  const shown = BORDER_SIDES.filter((side) => sideContrast(side, cs, under, win) > FRAME_CONTRAST)
   if (shown.length === BORDER_SIDES.length) return ['border-color: var(--xr-frame)']
   return shown.map((side) => `border-${side}-color: var(--xr-frame)`)
 }
 
-function contextBaseFontSizePx(el: Element, styles: StyleCache): number {
-  const parent = el.parentElement
-  if (!parent) return 16
-  const sizePx = pxValue(styles.get(parent).fontSize)
-  return sizePx !== null && sizePx > 0 ? sizePx : 16
-}
+// Borders thinner than 2px read as hairlines rather than a standalone Absorb surface.
+const OUTLINE_MIN_WIDTH = 2
 
-function nodeSalience(
-  el: Element,
-  cs: CSSStyleDeclaration,
-  rect: { width: number; height: number },
-  rootArea: number,
-  win: Window,
-  styles: StyleCache,
-): ReturnType<typeof salience> {
-  const ctx: SalienceContext = {
-    behind: nearestPaintedBackground(el, win, styles),
-    baseFontSizePx: contextBaseFontSizePx(el, styles),
-    rootAreaPx: rootArea,
-  }
-  return salience(cs, rect, ctx)
+// Decide whether an element reads as one shape for Absorb (contrasting fill, shadow, or visible outline).
+function standsOut(el: Element, cs: CSSStyleDeclaration, win: Window, styles: StyleCache): boolean {
+  if (hasContrastingFill(el, cs, win, styles)) return true
+  if (cs.boxShadow && cs.boxShadow !== 'none') return true
+  const thick = BORDER_SIDES.filter(
+    (side) => pad(cs.getPropertyValue(`border-${side}-width`)) >= OUTLINE_MIN_WIDTH,
+  )
+  if (thick.length === 0) return false
+  const under = surfaceUnder(el, win, styles)
+  return thick.some((side) => sideContrast(side, cs, under, win) > FILL_CONTRAST)
 }
 
 function rgbaString(c: Rgba): string {
   return c.a < 1 ? `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})` : `rgb(${c.r}, ${c.g}, ${c.b})`
 }
 
-// Resolve canvas-backed paint signals and Salience at Measure time so Distil passes stay DOM-free (ADR 0022).
-function resolvePaintAndSalience(
+// Resolve canvas-backed paint signals at Measure time so Distil passes stay DOM-free (ADR 0022).
+function resolvePaint(
   el: Element,
   cs: CSSStyleDeclaration,
-  rect: { width: number; height: number },
   state: WalkState,
-): { paint: NonNullable<IRNode['paint']>; salience: ReturnType<typeof salience> } {
+): NonNullable<IRNode['paint']> {
   const bg = toRgb(cs.backgroundColor, state.win)
   const radius = cs.borderRadius
   return {
-    paint: {
-      surface: hasVisibleBackground(cs, state.win),
-      ...(bg && bg.a > 0 ? { bg: rgbaString(bg) } : {}),
-      contrastingFill: hasContrastingFill(el, cs, state.win, state.styles),
-      ...(radius && radius !== '0px' ? { radius } : {}),
-    },
-    salience: nodeSalience(el, cs, rect, state.rootArea, state.win, state.styles),
+    surface: hasVisibleBackground(cs, state.win),
+    ...(bg && bg.a > 0 ? { bg: rgbaString(bg) } : {}),
+    standsOut: standsOut(el, cs, state.win, state.styles),
+    ...(radius && radius !== '0px' ? { radius } : {}),
   }
 }
 
@@ -641,10 +637,6 @@ function walkAll(
     styles,
     diagnostics,
     extraRules: [],
-    rootArea: roots.reduce((sum, root) => {
-      const r = root.getBoundingClientRect()
-      return sum + Math.max(0, r.width) * Math.max(0, r.height)
-    }, 0),
   }
   const kids: IRNode[] = []
   for (const root of roots) {
@@ -766,7 +758,6 @@ function defaultClassify(
 ): IRNode | null {
   const tag = el.tagName.toUpperCase()
   const rect = el.getBoundingClientRect()
-  const resolved = resolvePaintAndSalience(el, cs, rect, state)
   const node: IRNode = {
     id: state.nextId++,
     el,
@@ -776,8 +767,7 @@ function defaultClassify(
     decls: { fallback: [] },
     style: snapshotStyle(cs),
     box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-    paint: resolved.paint,
-    salience: resolved.salience,
+    paint: resolvePaint(el, cs, state),
   }
   const parent = el.parentElement
   const pcs = parent && state.styles.get(parent)

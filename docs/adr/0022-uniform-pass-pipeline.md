@@ -72,7 +72,7 @@ Measure keeps only the skips that cannot wait: Stitch boundaries, `data-xr-ignor
 - **Keeping live `CSSStyleDeclaration` on IR nodes:** rejected. Ties passes to the live DOM and breaks async or offline testing.
 - **Server-side merge after per-View emission:** rejected. Splits projection across the wire and forces geometry or partial state onto disk.
 - **Forced-aligned multi-View tree:** rejected. Reintroduces the unreliable cross-View tree alignment rejected in [ADR 0004](./0004-dynamic-breakpoint-derivation.md).
-- **Additional lossy passes:** atomic CSS factoring was rejected (brotli payloads grew due to longer class lists); Depth-LOD was shelved (subtree depth does not correlate with visual importance); Quantize was postponed (coarse rounding compounds vertical-rhythm drift); sub-threshold ink drop is held pending a contrast guard against localized reflow.
+- **Additional lossy passes:** atomic CSS factoring was rejected (brotli payloads grew due to longer class lists); Depth-LOD was shelved (subtree depth does not correlate with visual importance); Quantize was postponed (coarse rounding compounds vertical-rhythm drift); sub-threshold ink drop is held pending a relevance guard against localized reflow.
 
 ## Consequences
 

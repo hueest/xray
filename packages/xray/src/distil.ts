@@ -113,7 +113,7 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
   if (
     node.dropped === undefined &&
     effKids.length > 0 &&
-    surfaceAbsorbs(node) &&
+    node.paint?.standsOut &&
     isLabelContent(node)
   ) {
     node.kind = 'box'
@@ -138,14 +138,6 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
         : {}),
     }
   }
-}
-
-// Minimum Salience contrast for border/shadow Absorb; skips 1px hairlines while catching shadows and bold outlines.
-const ABSORB_CONTRAST_MIN = 0.5
-
-function surfaceAbsorbs(node: IRNode): boolean {
-  if (node.paint?.contrastingFill) return true
-  return node.salience !== undefined && node.salience.contrast >= ABSORB_CONTRAST_MIN
 }
 
 function isLabelContent(node: IRNode): boolean {

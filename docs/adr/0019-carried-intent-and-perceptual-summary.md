@@ -2,9 +2,9 @@
 status: accepted
 ---
 
-# Carried intent and Salience-driven capture
+# Carried intent and perceptual summary
 
-> Amends [ADR 0005](./0005-css-extraction-copies-author-rules.md) (removes its frozen `var()` and heuristic px-grid costs) and builds on [ADR 0004](./0004-dynamic-breakpoint-derivation.md) and [ADR 0007](./0007-content-addressed-style-classes.md). Perceptual grouping is superseded by [ADR 0021](./0021-ink-driven-grouping.md); structural passes live in [ADR 0022](./0022-uniform-pass-pipeline.md).
+> Amends [ADR 0005](./0005-css-extraction-copies-author-rules.md) (removes its frozen `var()` and heuristic px-grid costs) and builds on [ADR 0004](./0004-dynamic-breakpoint-derivation.md) and [ADR 0007](./0007-content-addressed-style-classes.md). Adjacent-leaf grouping is superseded by [ADR 0021](./0021-ink-driven-grouping.md); carried intent, engine text reflow, and visual-only tests stand, and structural passes live in [ADR 0022](./0022-uniform-pass-pipeline.md).
 
 Improving Fidelity by carrying responsive layout and text wrapping tends to grow Plates, while transcribing the DOM 1:1 already carries wasted weight. The resolution is to carry author intent plus a perceptual summary and let the browser re-derive the rest, instead of freezing computed values.
 
@@ -30,20 +30,25 @@ Any injected query container is leaf-scoped, name-qualified, and placed only on 
 
 Bands stop at the captured width. The wrapper keeps the width its run was captured at and can only narrow, so bands above that width never match.
 
-### 3. Perceptual summary and visual-only Salience
+### 3. Perceptual summary from measurable visual tests
 
 A Plate is a perceptual summary, not a DOM transcription. Ink-driven grouping and Absorb live in [ADR 0021](./0021-ink-driven-grouping.md); structural distillation passes (Flatten, Superset, Crop, Template) live in [ADR 0022](./0022-uniform-pass-pipeline.md).
 
-Salience scores visual relevance from measurable signals only: contrast, spacing, size, and type-scale, computed from the DOM tree, CSSOM, geometry, and resolved colors and fonts already collected during Measure. It never uses rasterized pixels, computer vision, or semantic markup (`<button>`, landmarks, ARIA). Semantic roles neither correlate reliably with visual weight nor appear consistently across real markup. Replaced-media tag checks are separate: they determine what an element paints, not Salience.
+Two yes-or-no tests decide what reads as one, with no graded relevance score:
+
+- **Glyph-fold:** an inline mark reads as a letter when it is text-height and sits within a word gap of the text beside it.
+- **Absorb surface:** an element stands out when it paints a contrasting fill, any `box-shadow`, or a border side of 2px or more that shows against the surface under it. Measure answers this once per element and stores a single boolean on the Light-DOM node.
+
+Both tests rely on measurable visual signals only, computed from the DOM tree, CSSOM, geometry, and resolved colors and fonts already collected during Measure. They never use rasterized pixels, computer vision, or semantic markup (`<button>`, landmarks, ARIA). Semantic roles neither correlate reliably with how an element looks nor appear consistently across real markup, and visual signals (size, contrast) guard themselves regardless of markup. Replaced-media tag checks are separate: they determine what an element paints, not whether it stands out.
 
 ## Considered alternatives
 
 - **Keep freezing `var()` and px grids:** rejected. Responsive drift is the exact problem copied author rules exist to avoid.
 - **Run a text-reflow model at render time:** rejected. Reintroduces JS width measurement and breaks SSR safety (ADR 0004).
-- **Use semantic roles as Salience signals or non-drop guards:** rejected. Visual signals (size, contrast) guard themselves regardless of markup.
+- **Use semantic roles as visual signals or non-drop guards:** rejected. Semantic roles are unreliable on correlation and coverage, and visual signals (size, contrast) guard themselves regardless of markup.
 
 ## Consequences
 
 - ADR 0005's frozen `var()` and grid-track heuristic trade-offs are replaced by conditional custom-property carrying.
 - `@chenglou/pretext` is confined to dev/build capture; runtime adapters and shipped Plates stay free of it.
-- Salience survives for Glyph-fold and surface detection ([ADR 0021](./0021-ink-driven-grouping.md)), while structural passes are governed by [ADR 0022](./0022-uniform-pass-pipeline.md).
+- There is no relevance score; Glyph-fold and Absorb surface detection each answer yes or no ([ADR 0021](./0021-ink-driven-grouping.md)), while structural passes are governed by [ADR 0022](./0022-uniform-pass-pipeline.md).

@@ -1,6 +1,5 @@
 import type { CaptureDiagnostic } from './diagnostics.ts'
 import { type LeafKind, type PlateNode, type PlateRule, SPEC_FALLBACK, SPEC_LEAF } from './plate.ts'
-import type { Salience } from './salience.ts'
 
 /** Leaf bone kind or structural node role in the Light-DOM IR. */
 export type IRKind = LeafKind | 'root' | 'container' | 'stitch'
@@ -17,42 +16,14 @@ export interface LiteStyleDeclaration {
   top: string
   transform: string
   margin: string
-  padding: string
   overflowY: string
   overflowX: string
   visibility: string
   opacity: string
-  backgroundColor: string
-  backgroundImage: string
   borderTopWidth: string
   borderRightWidth: string
   borderBottomWidth: string
   borderLeftWidth: string
-  borderWidth: string
-  borderStyle: string
-  borderTopStyle: string
-  borderRightStyle: string
-  borderBottomStyle: string
-  borderLeftStyle: string
-  borderColor: string
-  borderTopColor: string
-  boxShadow: string
-  rowGap: string
-  columnGap: string
-  paddingTop: string
-  paddingRight: string
-  paddingBottom: string
-  paddingLeft: string
-  marginTop: string
-  marginRight: string
-  marginBottom: string
-  marginLeft: string
-  fontWeight: string
-  justifyContent: string
-  alignContent: string
-  justifyItems: string
-  alignItems: string
-  verticalAlign: string
 }
 
 /** Frozen all-empty style snapshot for entry-less nodes (root, stitch, synthetic text bars). */
@@ -64,42 +35,14 @@ export const EMPTY_STYLE: LiteStyleDeclaration = Object.freeze({
   top: '',
   transform: '',
   margin: '',
-  padding: '',
   overflowY: '',
   overflowX: '',
   visibility: '',
   opacity: '',
-  backgroundColor: '',
-  backgroundImage: '',
   borderTopWidth: '',
   borderRightWidth: '',
   borderBottomWidth: '',
   borderLeftWidth: '',
-  borderWidth: '',
-  borderStyle: '',
-  borderTopStyle: '',
-  borderRightStyle: '',
-  borderBottomStyle: '',
-  borderLeftStyle: '',
-  borderColor: '',
-  borderTopColor: '',
-  boxShadow: '',
-  rowGap: '',
-  columnGap: '',
-  paddingTop: '',
-  paddingRight: '',
-  paddingBottom: '',
-  paddingLeft: '',
-  marginTop: '',
-  marginRight: '',
-  marginBottom: '',
-  marginLeft: '',
-  fontWeight: '',
-  justifyContent: '',
-  alignContent: '',
-  justifyItems: '',
-  alignItems: '',
-  verticalAlign: '',
 })
 
 /** Capture-time geometry snapshot. Analysis-only, never shipped (ADR 0021). */
@@ -149,9 +92,7 @@ export interface IRNode {
   scrollWidth?: number
   clientWidth?: number
   /** Paint signals resolved by Measure while layout and canvas color resolution are available. */
-  paint?: { surface: boolean; bg?: string; contrastingFill?: boolean; radius?: string }
-  /** Visual Salience vector computed by Measure so Distil passes avoid re-reading the DOM. */
-  salience?: Salience
+  paint?: { surface: boolean; bg?: string; standsOut?: boolean; radius?: string }
   /** Measured bounding box; read through `boneBox` so folded overrides apply. */
   box?: IRRect
   /** Text Ink snapshot used by `markInk` to distinguish `text-line` from `text-block`. */
@@ -288,42 +229,14 @@ export function snapshotStyle(cs: CSSStyleDeclaration): LiteStyleDeclaration {
     top: cs.top ?? '',
     transform: cs.transform ?? '',
     margin: cs.margin ?? '',
-    padding: cs.padding ?? '',
     overflowY: cs.overflowY ?? '',
     overflowX: cs.overflowX ?? '',
     visibility: cs.visibility ?? '',
     opacity: cs.opacity ?? '',
-    backgroundColor: cs.backgroundColor ?? '',
-    backgroundImage: cs.backgroundImage ?? '',
     borderTopWidth: cs.borderTopWidth ?? '',
     borderRightWidth: cs.borderRightWidth ?? '',
     borderBottomWidth: cs.borderBottomWidth ?? '',
     borderLeftWidth: cs.borderLeftWidth ?? '',
-    borderWidth: cs.borderWidth ?? '',
-    borderStyle: cs.borderStyle ?? '',
-    borderTopStyle: cs.borderTopStyle ?? '',
-    borderRightStyle: cs.borderRightStyle ?? '',
-    borderBottomStyle: cs.borderBottomStyle ?? '',
-    borderLeftStyle: cs.borderLeftStyle ?? '',
-    borderColor: cs.borderColor ?? '',
-    borderTopColor: cs.borderTopColor ?? '',
-    boxShadow: cs.boxShadow ?? '',
-    rowGap: cs.rowGap ?? '',
-    columnGap: cs.columnGap ?? '',
-    paddingTop: cs.paddingTop ?? '',
-    paddingRight: cs.paddingRight ?? '',
-    paddingBottom: cs.paddingBottom ?? '',
-    paddingLeft: cs.paddingLeft ?? '',
-    marginTop: cs.marginTop ?? '',
-    marginRight: cs.marginRight ?? '',
-    marginBottom: cs.marginBottom ?? '',
-    marginLeft: cs.marginLeft ?? '',
-    fontWeight: cs.fontWeight ?? '',
-    justifyContent: cs.justifyContent ?? '',
-    alignContent: cs.alignContent ?? '',
-    justifyItems: cs.justifyItems ?? '',
-    alignItems: cs.alignItems ?? '',
-    verticalAlign: cs.verticalAlign ?? '',
   })
 }
 

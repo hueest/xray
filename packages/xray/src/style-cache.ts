@@ -36,8 +36,6 @@ export interface WalkState {
   extraRules: PlateRule[]
   /** Lazily probed availability of canvas text metrics and `Intl.Segmenter`. */
   canvasMetrics?: boolean
-  /** Capture root area in px squared used to normalize the Salience size axis (0 disables it). */
-  rootArea: number
 }
 
 /** Format a pixel length rounded to 0.1px. */

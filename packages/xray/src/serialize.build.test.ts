@@ -97,43 +97,19 @@ describe('build phase: CSS-extract onto the IR (Phase 1.5 Stage 2)', () => {
   })
 })
 
-// Measure's per-node snapshot expansion (capture-pipeline Phase 3a; ADR 0022
-// invariant 5): Measure resolves and stores everything a future markInk pass reads
-// — the WIDENED `LiteStyleDeclaration` set, a populated `paint` snapshot (canvas-
-// resolved bg/contrast), and a populated `salience` vector. Purely additive: these
-// fields are populated-but-not-yet-read, so the emitted plate stays byte-identical
-// (the round-trip + golden tests guard that). These assert the snapshot is genuinely
-// resolved-and-stored, not dead optionals.
-describe('build phase: Measure snapshot expansion (Phase 3a)', () => {
-  it('widens the frozen style snapshot to the classification/Absorb/salience props', () => {
-    style('.card { display: flex; padding: 12px; row-gap: 8px; align-items: center }')
+// Verify Measure snapshots DOM-derived fields so Distil passes stay DOM-free (ADR 0022).
+describe('build phase: Measure snapshot', () => {
+  it('freezes a style snapshot of plain strings', () => {
+    style('.card { display: flex; border: 2px solid rgb(10, 10, 10) }')
     const bundle = captureBundle([mount('<div class="card"><span>hi</span></div>')])
     const card = flatten(bundle.root).find((n) => n.el?.classList.contains('card'))
     if (!card) throw new Error('missing .card node')
-    // New props are present and carry the resolved values (the old set still works).
     expect(card.style.display).toBe('flex')
-    expect(card.style.paddingTop).toBe('12px')
-    expect(card.style.rowGap).toBe('8px')
-    expect(card.style.alignItems).toBe('center')
+    expect(card.style.borderTopWidth).toBe('2px')
     // The whole set is frozen (no pass can mutate the snapshot).
     expect(Object.isFrozen(card.style)).toBe(true)
     // Every declared prop is a string, never undefined (the always-safe invariant).
     for (const value of Object.values(card.style)) expect(typeof value).toBe('string')
-  })
-
-  it('snapshots the border + alignment props the salience scorer reads', () => {
-    style(
-      '.card { display: flex; justify-content: space-between; font-weight: 700;' +
-        ' border: 2px solid rgb(10, 10, 10) }',
-    )
-    const bundle = captureBundle([mount('<div class="card"><span>hi</span></div>')])
-    const card = flatten(bundle.root).find((n) => n.el?.classList.contains('card'))
-    if (!card) throw new Error('missing .card node')
-    expect(card.style.borderTopWidth).toBe('2px')
-    expect(card.style.borderStyle).toBe('solid')
-    expect(card.style.borderTopColor).toBe('rgb(10, 10, 10)')
-    expect(card.style.fontWeight).toBe('700')
-    expect(card.style.justifyContent).toBe('space-between')
   })
 
   it('populates paint with the canvas-resolved background + contrast for a filled node', () => {
@@ -145,34 +121,44 @@ describe('build phase: Measure snapshot expansion (Phase 3a)', () => {
     // bg is the resolved colour, single-sourced through toRgb (rgb()/rgba() string).
     expect(fill.paint?.bg).toBe('rgb(20, 80, 200)')
     // A saturated fill on the (white) page contrasts.
-    expect(fill.paint?.contrastingFill).toBe(true)
+    expect(fill.paint?.standsOut).toBe(true)
     expect(fill.paint?.radius).toBe('6px')
   })
 
-  it('populates the salience vector (the four axes + blended score) per measured node', () => {
-    style('.card { background-color: rgb(20, 80, 200); padding: 16px; font-weight: 700 }')
-    const bundle = captureBundle([mount('<div class="card"><span>hi</span></div>')])
-    const card = flatten(bundle.root).find((n) => n.el?.classList.contains('card'))
-    if (!card) throw new Error('missing .card node')
-    const s = card.salience
-    if (!s) throw new Error('salience not populated')
-    // The full per-axis vector is present (each a finite 0..1 number).
-    for (const axis of ['contrast', 'spacing', 'size', 'typeScale', 'score'] as const) {
-      expect(typeof s[axis]).toBe('number')
-      expect(s[axis]).toBeGreaterThanOrEqual(0)
-      expect(s[axis]).toBeLessThanOrEqual(1)
-    }
-    // The blue fill on the white page registers on the contrast axis.
-    expect(s.contrast).toBeGreaterThan(0)
+  it('marks an outline or a shadow as standing out, and a hairline or a hidden side as not', () => {
+    style(
+      '.outline { border: 2px solid rgb(10, 10, 10) }' +
+        '.side { border-bottom: 2px solid rgb(10, 10, 10) }' +
+        '.hairline { border: 1px solid rgb(10, 10, 10) }' +
+        '.same { border: 2px solid rgb(250, 250, 250) }' +
+        '.clear { border: 2px solid rgba(10, 10, 10, 0) }' +
+        '.lifted { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2) }',
+    )
+    const names = ['outline', 'side', 'hairline', 'same', 'clear', 'lifted', 'plain']
+    const cases = names.map((name) => `<div class="${name}"><span>hi</span></div>`).join('')
+    const bundle = captureBundle([mount(`<div>${cases}</div>`)])
+    const standsOut = Object.fromEntries(
+      names.map((name) => [
+        name,
+        flatten(bundle.root).find((n) => n.el?.classList.contains(name))?.paint?.standsOut,
+      ]),
+    )
+    expect(standsOut).toEqual({
+      outline: true,
+      side: true,
+      hairline: false,
+      same: false,
+      clear: false,
+      lifted: true,
+      plain: false,
+    })
   })
 
-  it('leaves paint/salience undefined for an entry-less node (the synthetic root)', () => {
-    // The synthetic root (id 0) has no element and no `cs`, so Measure resolves no
-    // paint/salience for it — the entry-less-gets-undefined invariant for this step.
+  it('leaves paint undefined for an entry-less node (the synthetic root)', () => {
+    // The synthetic root (id 0) has no element, so Measure leaves paint undefined.
     const bundle = captureBundle([mount('<div><span>hi</span></div>')])
     expect(bundle.root.kind).toBe('root')
     expect(bundle.root.paint).toBeUndefined()
-    expect(bundle.root.salience).toBeUndefined()
   })
 })
 
