@@ -387,6 +387,7 @@ export interface PlateCoverage {
 export interface CoverageStore {
   get: () => ReadonlyMap<string, PlateCoverage>
   set: (name: string, coverage: PlateCoverage) => void
+  delete: (name: string) => void
   subscribe: (onChange: () => void) => () => void
 }
 

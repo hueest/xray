@@ -62,8 +62,6 @@ export interface ClientOptions {
   capture?: boolean
   /** Sink for finished Capture envelopes; Sweeps await it for server backpressure. */
   sink: (envelope: CaptureEnvelope) => void | Promise<void>
-  /** Optional hook to reload on-disk Coverage between Sweep passes. */
-  refreshCoverage?: () => void | Promise<void>
   /** Automatic Fixture Record policy (`'manual'`, `'first-ready'`, or `'always'`, ADR 0015). */
   record?: 'manual' | 'first-ready' | 'always'
   /** Boot Fixture Replay policy (`false`, `'prefer'`, or `'missing-only'`, ADR 0015). */
@@ -273,7 +271,8 @@ export function installXrayClient(options: ClientOptions): () => void {
   }
 
   // Measure into a local 1-View IR first so stale captures can be discarded without mutating shared
-  // Session buffers (ADR 0022, ADR 0025).
+  // Session buffers (ADR 0022, ADR 0025). Site disposal checks `site.disposed` instead of bumping
+  // `captureGeneration` so sibling captures keep settling.
   const captureLocalView = async (site: Site, generation: number): Promise<ViewIR | undefined> => {
     await settle(site.el, site.delay, settleCap, site.mode)
     if (
@@ -586,6 +585,9 @@ export function installXrayClient(options: ClientOptions): () => void {
       coverageMap.set(name, plateCoverage)
       coverageNotifier.notify()
     },
+    delete: (name) => {
+      if (coverageMap.delete(name)) coverageNotifier.notify()
+    },
     subscribe: coverageNotifier.subscribe,
   }
 
@@ -716,8 +718,6 @@ export function installXrayClient(options: ClientOptions): () => void {
           // Record empty Views for unmounted in-scope plates at this width (ADR 0029).
           observeWidth(width, (name) => !scope || scope.has(name))
         }
-        // eslint-disable-next-line no-await-in-loop
-        await options.refreshCoverage?.()
       }
     } finally {
       sweeping = false
@@ -991,7 +991,6 @@ export function installXrayClient(options: ClientOptions): () => void {
         site.disposed = true
         sites.delete(site)
         notifySites()
-        captureGeneration++
         // Re-schedule twins in case the disposed Site was the primary writer.
         for (const other of sites) if (other.name === site.name) void scheduleCapture(other)
       }

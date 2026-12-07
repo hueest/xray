@@ -304,14 +304,6 @@ function bootstrapCode(
     "      if (!response.ok) throw new Error('xray sink POST failed: ' + response.status)",
     '    })',
     '  },',
-    // Leave rejections unhandled here so Sweep failures surface instead of using stale Coverage.
-    '  refreshCoverage() {',
-    `    return fetch('${ENDPOINT}/coverage')`,
-    '      .then((response) => response.json())',
-    '      .then((coverage) => {',
-    '        for (const [name, c] of Object.entries(coverage)) globalThis.__XRAY__?.coverage?.set(name, c)',
-    '      })',
-    '  },',
     '})',
     ...(hud ? ['installXrayHud()'] : []),
     `void fetch('${ENDPOINT}/coverage')`,
@@ -325,7 +317,10 @@ function bootstrapCode(
     'if (import.meta.hot) {',
     "  import.meta.hot.on('xray:plate', (data) => {",
     '    globalThis.__XRAY__?.updatePlate?.(data.name, data.plate)',
-    '    globalThis.__XRAY__?.coverage?.set(data.name, { breakpoints: data.breakpoints, spans: data.spans })',
+    // Empty spans mean the plate module is gone.
+    '    const coverage = globalThis.__XRAY__?.coverage',
+    '    if (data.spans.length === 0) coverage?.delete(data.name)',
+    '    else coverage?.set(data.name, { breakpoints: data.breakpoints, spans: data.spans })',
     '  })',
     '}',
     '',
@@ -417,9 +412,14 @@ function spansFromBreakpoints(breakpoints: readonly number[]): Span[] {
   return spans
 }
 
+// Read a stored Plate's captured spans (ADR 0029), falling back to full breakpoint coverage for legacy plates.
+function coverageOf(plate: StoredPlate): { breakpoints: number[]; spans: Span[] } {
+  const breakpoints = plate.breakpoints ?? []
+  return { breakpoints, spans: plate.spans ?? spansFromBreakpoints(breakpoints) }
+}
+
 // Broadcast tree-only Plate chunks and Coverage over WS; CSS updates travel via CSS HMR (ADR 0026).
 function announcePlate(ws: PlateBroadcaster, name: string, stored: StoredPlate | null): void {
-  const breakpoints = stored?.breakpoints ?? []
   const merged = stored
     ? { v: stored.v, name, tree: stored.tree, css: stored.css }
     : emptyPlate(name)
@@ -429,9 +429,8 @@ function announcePlate(ws: PlateBroadcaster, name: string, stored: StoredPlate |
     data: {
       name,
       plate: serializePlate(merged),
-      breakpoints,
-      // Emit empty spans on deletion instead of the open all-widths fallback.
-      spans: stored ? spansFromBreakpoints(breakpoints) : [],
+      // Clear Coverage when a plate module is deleted.
+      ...(stored ? coverageOf(stored) : { breakpoints: [], spans: [] }),
     },
   })
 }
@@ -446,9 +445,7 @@ export async function readCoverage(
 ): Promise<Record<string, { breakpoints: number[]; spans: Span[] }>> {
   const out: Record<string, { breakpoints: number[]; spans: Span[] }> = {}
   for (const [name, { plate }] of await importPlateSources(dir)) {
-    if (!plate) continue
-    const breakpoints = plate.breakpoints ?? []
-    out[name] = { breakpoints, spans: plate.spans ?? spansFromBreakpoints(breakpoints) }
+    if (plate) out[name] = coverageOf(plate)
   }
   return out
 }

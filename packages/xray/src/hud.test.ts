@@ -158,6 +158,10 @@ function makeHook(): FakeStores {
         coverageMap.set(name, cov)
         notify('coverage')
       },
+      delete: (name) => {
+        coverageMap.delete(name)
+        notify('coverage')
+      },
       subscribe: sub('coverage'),
     },
     extension: { get: () => extension, subscribe: sub('extension') },

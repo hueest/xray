@@ -345,8 +345,6 @@ describe('xray:dev', () => {
     // can await a server-confirmed write (capture-all-backpressure plan).
     expect(code).toContain("return fetch('/__xray'")
     expect(code).toContain('if (!response.ok) throw new Error')
-    // refreshCoverage re-pulls on-disk coverage between sweep passes.
-    expect(code).toContain('refreshCoverage()')
     expect(code).toContain("from '@hueest/xray/internal/hud'")
     expect(code).toContain("import.meta.hot.on('xray:plate'")
     expect(code).toContain('updatePlate')
@@ -562,7 +560,7 @@ describe('handleCapturePost', () => {
 
   interface SentEvent {
     event: string
-    data: { name: string; plate: { chunks: unknown } }
+    data: { name: string; plate: { chunks: unknown }; spans?: unknown }
   }
   async function post(
     body: unknown,
@@ -632,6 +630,12 @@ describe('handleCapturePost', () => {
     expect(result.events[0]?.event).toBe('xray:plate')
     expect(result.events[0]?.data.name).toBe('my-banner')
     expect(result.events[0]?.data.plate.chunks).toBeTruthy()
+  })
+
+  it('announces the bands the Session captured, not every band', async () => {
+    const partial = { ...stored, breakpoints: [576, 1200], spans: [{ min: 1200 }] }
+    const result = await post({ plate: partial })
+    expect(result.events[0]?.data.spans).toEqual([{ min: 1200 }])
   })
 
   it('skips the write when the StoredPlate changes nothing (mtime stays put)', async () => {

@@ -20,6 +20,8 @@ Adjacency is required: two identical Views separated by an unswept band prove no
 
 `StoredPlate` stores `spans` (each surviving island's captured width range). `readCoverage` reads those stored spans directly instead of assuming every breakpoint band was swept, fixing single-width browse captures that previously appeared fully covered. Legacy Plates without `spans` retain the old assumption until re-captured. Rendering stays gapless (each island extends to the next island's start) as a render policy rather than a coverage claim.
 
+The page-load fetch and the Hot-swap event read Coverage through the same helper, so a partial Session shows the same gaps right after saving as after a reload. Deleting a plate module removes its Coverage entry.
+
 ### 3. Capture absence as empty Views
 
 Absence at a width is recorded explicitly in both forms: when a mounted `<Skeleton>` renders zero content roots, and when a previously seen Plate is observed unmounted at a visited width (including backfill for a Plate that first mounts later in the Session).

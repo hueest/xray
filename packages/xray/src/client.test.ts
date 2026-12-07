@@ -177,6 +177,24 @@ describe('installXrayClient', () => {
     expect(sink).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps capturing a Plate while another Plate unmounts mid-settle', async () => {
+    const sink = vi.fn<(envelope: CaptureEnvelope) => void>()
+    uninstall = installXrayClient({ sink, delay: 50, capture: true })
+    document.body.innerHTML =
+      '<div id="a" style="display: contents"><div><p>A</p></div></div>' +
+      '<div id="b" style="display: contents"><div><p>B</p></div></div>'
+    globalThis.__XRAY__?.captured('plate-a', requireElement(document.getElementById('a'), '#a'))
+    const disposeB = globalThis.__XRAY__?.captured(
+      'plate-b',
+      requireElement(document.getElementById('b'), '#b'),
+    )
+    disposeB?.()
+    await waitForRecorded('plate-a')
+    stopRecording()
+    await vi.waitFor(() => expect(sink).toHaveBeenCalledTimes(1))
+    expect(sink.mock.calls[0]?.[0]?.plate.name).toBe('plate-a')
+  })
+
   it('a failed write on stop is caught, warned, and retained for retry (no unhandled rejection)', async () => {
     // The recording finalize (stop → write) is wrapped: a rejected sink must NOT surface
     // as an unhandled rejection; it is caught, warned, and the buffer is RETAINED so the

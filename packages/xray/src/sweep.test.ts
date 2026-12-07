@@ -199,19 +199,18 @@ function mountCssResponsiveSite(name: string, breakpoints: readonly number[]): v
   globalThis.__XRAY__?.captured(name, el)
 }
 
-/**
- * Drive a sweep to completion. The client posts ONE command at a time and only posts the next after
- * the current one ACKs and its capture pass (a real settle) finishes, so we wait for each new
- * command to appear, ACK it, and stop once the final `reset` has been ACKed. Bounded so a stuck
- * sweep fails the test instead of hanging.
- */
-async function drainSweep(commands: ExtCommand[]): Promise<void> {
+// Ack each Sweep command sequentially until reset; bounded so a stuck Sweep fails instead of hanging.
+async function drainSweep(
+  commands: ExtCommand[],
+  onAck?: (command: ExtCommand) => void,
+): Promise<void> {
   const acked = new Set<number>()
   for (let i = 0; i < 30; i++) {
     const pending = commands.find((c) => !acked.has(c.id))
     if (pending) {
       acked.add(pending.id)
       ackCommand(pending)
+      onAck?.(pending)
       if (pending.kind === 'reset') return
     }
     // Let the next command post (capture pass settles on a timer).
@@ -739,56 +738,36 @@ describe('sweep coalescing and stale guard', () => {
 })
 
 describe('sweep fixpoint', () => {
-  // The fixpoint discovers NEW widths chiefly from a pass's captured matchMedia
-  // queries: a width-gated lazy component that only runs `matchMedia()` once the
-  // sweep emulates its band reveals a threshold AFTER pass 0, so the next
-  // sweepWidths() yields more widths and the sweep runs another pass. It stops at
-  // a fixpoint: a pass that adds nothing. `refreshCoverage` (called after each
-  // pass) is the deterministic hook these tests use to STAND IN for that lazy
-  // mid-pass `matchMedia()` call.
+  // Emulated widths can trigger lazy `matchMedia()` calls that add new thresholds for a follow-up pass.
   it('runs a second pass when a lazy matchMedia reveals a newly discovered width', async () => {
-    let pass = 0
-    const refreshCoverage = vi.fn<() => void>().mockImplementation(() => {
-      pass++
-      if (pass === 1) window.matchMedia('(min-width: 1200px)')
-    })
-    const { commands, sink } = installWithExtBridge({ refreshCoverage })
+    const { commands, sink } = installWithExtBridge()
     window.matchMedia('(min-width: 800px)')
     mountSite('hero')
     await engage()
-    await drainSweep(commands)
+    await drainSweep(commands, (command) => {
+      if (command.width === 800) window.matchMedia('(min-width: 1200px)')
+    })
     // Pass 0 visits 390 + 800; the lazy matchMedia reveals 1200; pass 1 visits
     // only the unvisited 1200. Then it converges.
     expect(emulateWidths(commands)).toEqual([390, 800, 1200])
-    expect(refreshCoverage).toHaveBeenCalled()
     await vi.waitFor(() => expect(sink).toHaveBeenCalledTimes(1))
     await autoStopped()
   })
 
   it('does not re-emulate already-visited widths across passes', async () => {
-    const refreshCoverage = vi.fn<() => void>().mockImplementation(() => {
-      window.matchMedia('(min-width: 800px)')
-    })
-    const { commands } = installWithExtBridge({ refreshCoverage })
+    const { commands } = installWithExtBridge()
     window.matchMedia('(min-width: 800px)')
     mountSite('hero')
     await engage()
-    await drainSweep(commands)
+    await drainSweep(commands, () => window.matchMedia('(min-width: 800px)'))
     expect(emulateWidths(commands)).toEqual([390, 800])
     await autoStopped()
   })
 
   it('fails loudly to the HUD when the sweep never converges (loop guard)', async () => {
-    // A pathological app that keeps running a FRESH matchMedia threshold every
-    // pass would loop forever; the MAX_SWEEP_PASSES guard fails the sweep instead
-    // of hanging, and the session store surfaces it. Each refresh queries a
-    // never-before-seen width.
+    // Trigger a new matchMedia threshold on every emulated width so the loop guard aborts the Sweep.
     let next = 1000
-    const refreshCoverage = vi.fn<() => void>().mockImplementation(() => {
-      next += 100
-      window.matchMedia(`(min-width: ${next}px)`)
-    })
-    const { commands } = installWithExtBridge({ refreshCoverage })
+    const { commands } = installWithExtBridge()
     window.matchMedia('(min-width: 1000px)')
     mountSite('hero')
     await engage()
@@ -801,6 +780,10 @@ describe('sweep fixpoint', () => {
       if (pending) {
         ackedIds.add(pending.id)
         ackCommand(pending)
+        if (pending.kind === 'emulate') {
+          next += 100
+          window.matchMedia(`(min-width: ${next}px)`)
+        }
         if (pending.kind === 'reset') sawReset = true
       }
       // eslint-disable-next-line no-await-in-loop
