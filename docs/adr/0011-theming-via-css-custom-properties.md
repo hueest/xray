@@ -17,8 +17,8 @@ Skeletons need themeable color, radius, and animation, and must follow light and
 
 The baseline (a visible Bone fill with an opacity pulse) relies only on universally supported CSS. Newer CSS features layer on top, guarded strictly by failure mode:
 
-- **Graceful features are unguarded.** Unknown properties, at-rules, and media features (`@property`, `prefers-contrast`, `prefers-reduced-motion`) are ignored safely by older engines.
-- **Catastrophic value features are guarded until Baseline Widely Available.** An unrecognized value drops the entire declaration, so `light-dark()` is wrapped in `@supports` to prevent invisible Bones. Relative color (`oklch(from ...)`, used for the sheen highlight) falls back to a static highlight.
+- **Graceful features are unguarded.** Unknown properties, at-rules, and media features (`@property`, `prefers-contrast`, `prefers-reduced-motion`, `forced-colors`) are ignored safely by older engines. The per-line mask on a text block falls here too: without the `lh` unit, the mask declaration drops and the block paints solid.
+- **Catastrophic value features stay guarded.** An unrecognized value drops the entire declaration, so `light-dark()` stays inside `@supports` to prevent invisible Bones. The guard remains even once browsers widely support `light-dark()`, because CSS transformers targeting older browsers (like lightningcss under Vite's default targets) rewrite unguarded `light-dark(a, b)` into `var(--lightningcss-light, a) var(--lightningcss-dark, b)`, which only resolves alongside a transformed `color-scheme` declaration; without one, Bones paint nothing and Frames fall back to the text color. Inside `@supports`, the transformer leaves `light-dark()` intact. Relative color (`oklch(from ...)`, used for the sheen highlight) is non-critical and falls back to a static highlight.
 
 ## Animation modes
 
@@ -28,10 +28,10 @@ Supported modes are `solid` (`--xr-bone-animation: none`), `pulse` (default), an
 
 - **Component props (`color`, `darkColor`, `animate`).** Rejected: forces theming through JS props instead of the CSS cascade and cannot scope naturally by subtree.
 - **`@media (prefers-color-scheme: dark)` defaults.** Rejected: keys off OS preference instead of the app's active `color-scheme`.
-- **Guarding every modern feature or none.** Rejected: guard only value-level features whose failure hides Bones, and drop guards once Baseline Widely Available.
+- **Guarding every modern feature or none.** Rejected: guard only value-level features whose failure hides Bones.
 
 ## Consequences
 
 - `--xr-*` tokens are public API; renaming a token is a breaking change.
 - Base styles (`BASE_CSS`) include the guarded blocks and ship once per page via `virtual:xray/base.css` (or inline on the outermost view on the explicit-`css` path, ADR 0026).
-- `@supports` guards for `light-dark()` and relative colors can be deleted once those features reach Baseline Widely Available.
+- The relative-color `@supports` guard can be deleted once the feature reaches Baseline Widely Available; the `light-dark()` guard stays.

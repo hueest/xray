@@ -41,7 +41,7 @@ The Light-DOM can carry any intermediate classification metadata needed by passe
 - `box`: non-text painted shapes and absorbed controls. Carries author `border-radius`, so circles, pills, rounded cards, and sharp rects fall out without extra kinds.
 - `media`: replaced content, carrying author radius via `--xr-bone-media-border-radius`.
 - `text-line`: rounded text bar.
-- `text-block`: soft rectangle (ragged per-line bars from `pretext` widths remain an optional future choice).
+- `text-block`: one rounded bar per line, drawn at render by a mask tiled every line height so the Plate still stores one box and a line count. Bars span the full width (ragged per-line ends from `pretext` widths remain an optional choice), and engines without the `lh` unit fall back to a solid block.
 - `hidden`: explicit-only via Hint or Walker ([ADR 0018](./0018-capture-customization-hints-and-walker.md)), never inferred. Holds its measured box while painting nothing.
 
 A text bar keeps the line box its text had. Alone on its line, it aligns to the top and carries half-leading as block margin so row height holds in normal flow as well as flex or grid items. The line box is the taller of the container's line-height and the text's own. Bars sharing a line with other measured boxes, in vertical writing modes, or inside `inline` or `display: contents` elements stay vertically centered. Any row holding text or an inline box pins its resolved px `line-height`.

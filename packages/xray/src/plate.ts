@@ -185,6 +185,13 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 /* Per-kind radius defaults: pill bars for single text lines, soft rects for blocks and media. */
 .${LEAF_CLASS}-text-line { border-radius: var(--xr-bone-text-line-border-radius, 999px) }
 .${LEAF_CLASS}-text-block { border-radius: var(--xr-bone-text-block-border-radius, var(--xr-bone-border-radius, 4px)) }
+/* Mask text blocks into per-line bars tiled by line-height; engines without lh fall back to a solid block. */
+.${LEAF_CLASS}-text-block {
+  mask:
+    radial-gradient(circle closest-side, #000 96%, #0000) 0 0 / 0.7lh 1lh repeat-y,
+    radial-gradient(circle closest-side, #000 96%, #0000) 100% 0 / 0.7lh 1lh repeat-y,
+    linear-gradient(#0000 15%, #000 0 85%, #0000 0) 50% 0 / calc(100% - 0.7lh) 1lh repeat-y;
+}
 .${LEAF_CLASS}-media { border-radius: var(--xr-bone-media-border-radius, var(--xr-bone-border-radius, 4px)) }
 /* Hidden bones preserve layout geometry via visibility rather than display:none. */
 .${LEAF_CLASS}-hidden { visibility: hidden }
@@ -207,7 +214,7 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 @media (prefers-reduced-motion: reduce) {
   .${ROOT_CLASS} { animation: none; --xr-skeleton-transition-duration: 0s }
 }
-/* Guard light-dark() because an unsupported value drops the entire declaration (ADR 0011). */
+/* Guard light-dark() so older engines do not drop declarations and CSS transformers do not rewrite it into broken var() toggles (ADR 0011). */
 @supports (color: light-dark(#000, #fff)) {
   .${ROOT_CLASS} {
     --xr-bone-highlight-color: light-dark(#f4f4f5, #52525b);
@@ -218,6 +225,10 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
     .${ROOT_CLASS} { --xr-frame-base: light-dark(#d4d4d8, #52525b) }
     .${LEAF_CLASS} { background: var(--xr-bone-fill, var(--xr-bone-color, light-dark(#d4d4d8, #52525b))) }
   }
+}
+/* Opt out of forced-colors background stripping and transparent-border painting so Bones and Frames stay visible in GrayText. */
+@media (forced-colors: active) {
+  .${ROOT_CLASS} { forced-color-adjust: none; --xr-bone-color: GrayText; --xr-frame-color: GrayText }
 }
 /* Derive sheen highlight from --xr-bone-color when relative color syntax is supported. */
 @supports (color: oklch(from red l c h)) {

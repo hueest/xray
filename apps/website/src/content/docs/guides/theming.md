@@ -77,6 +77,7 @@ Custom properties resolve to the nearest ancestor that defines them, so rules on
 ## Behavior notes
 
 - **Light and dark mode:** `light-dark()` tracks your app's `color-scheme` rather than raw OS preference. Class-based themes can override `--xr-bone-color` directly.
-- **Leaf kinds:** `.xr-leaf-text-line`, `.xr-leaf-text-block`, `.xr-leaf-media`, `.xr-leaf-box`, and `.xr-leaf-hidden` let you target each Bone kind independently.
+- **Leaf kinds:** `.xr-leaf-text-line`, `.xr-leaf-text-block`, `.xr-leaf-media`, `.xr-leaf-box`, and `.xr-leaf-hidden` let you target each Bone kind independently. A text block paints one bar per line with a CSS `mask`; set `[data-xr-root] .xr-leaf-text-block { mask: none }` to paint it solid.
+- **Forced colors:** In forced-colors mode, Bones and Frames paint in the system `GrayText` color regardless of custom property values.
 - **Animation modes:** Built-in styles support solid (`none`), pulse (`xr-pulse`), and sheen (`--xr-bone-fill` gradient). A traveling wave shimmer and per-bone stagger are non-goals because Bones share one animation timeline under a `display: contents` root.
 - **Progressive enhancement:** Plain bone fill plus opacity pulse is the baseline everywhere; features that can fail in older engines (`light-dark()`, relative color syntax) are `@supports`-guarded.
