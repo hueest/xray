@@ -158,6 +158,22 @@ describe('foldGlyphRowsIR — annotate-only icon→text fold (ADR 0022 §4)', ()
     expect(rules.some((r) => r.ids.includes(1))).toBe(false)
   })
 
+  it('keeps a rule the survivor shares with another node off the bar', () => {
+    const shared = { ids: [2, 4], decls: ['margin-top: 0px'], spec: 1, order: 9 }
+    const ic = icon(1, ICON_RECT)
+    const tx = textUnit(2, TEXT_RECT, {
+      decls: { fallback: ['display: block'], author: [shared] },
+    })
+    const other = textUnit(4, box(0, 40, 200, 18), {
+      decls: { fallback: ['display: block'], author: [shared] },
+    })
+    const tree = root([flexRow(3, [ic, tx]), other])
+    foldGlyphRowsIR(tree)
+
+    const { rules } = emit({ root: tree, extraRules: [] })
+    expect(rules.find((r) => r.decls.includes('margin-top: 0px'))?.ids).toEqual([4])
+  })
+
   it('leaves an icon alone when the label beside it is dropped', () => {
     const ic = icon(1, ICON_RECT)
     const tx = textUnit(2, TEXT_RECT, { dropped: { reason: 'invisible' } })

@@ -226,6 +226,54 @@ describe('cropIR — below-the-fold drop (Phase 2)', () => {
     expect(branch.dropped).toEqual({ reason: 'orphaned' })
   })
 
+  it('drops an empty container past the fold, so the card around it orphans', () => {
+    const text = leaf(3, 'text-line', box(0, 1610, 80, 16))
+    const empty = container(4, [], box(90, 1600, 0, 48))
+    const header = container(2, [text, empty], box(0, 1600, 100, 48))
+    const card = container(1, [header], box(0, 1590, 100, 152))
+    const tree = plateAtCorner([card])
+    // Diagnostics count only painted Bones, excluding empty containers.
+    expect(crop(tree, 1000)).toBe(1)
+    expect(empty.dropped).toEqual({ reason: 'cropped' })
+    expect(card.dropped).toEqual({ reason: 'orphaned' })
+  })
+
+  it('drops a hidden Bone past the fold, so the card around it orphans', () => {
+    const text = leaf(3, 'text-line', box(0, 1610, 80, 16))
+    const hidden = leaf(4, 'hidden', box(0, 1640, 80, 40))
+    const card = container(1, [text, hidden], box(0, 1590, 100, 152))
+    expect(crop(plateAtCorner([card]), 1000)).toBe(1)
+    expect(hidden.dropped).toEqual({ reason: 'cropped' })
+    expect(card.dropped).toEqual({ reason: 'orphaned' })
+  })
+
+  it('drops an empty container past the fold and keeps its parent for a Bone above it', () => {
+    const text = leaf(2, 'text-line', box(0, 1400, 80, 16))
+    const empty = container(3, [], box(0, 1600, 100, 40))
+    const section = container(1, [text, empty], box(0, 1400, 100, 240))
+    expect(crop(plateAtCorner([section]), 1000)).toBe(0)
+    expect(empty.dropped).toEqual({ reason: 'cropped' })
+    expect(text.dropped).toBeUndefined()
+    expect(section.dropped).toBeUndefined()
+  })
+
+  it('drops a Bone with no area past the fold by where its parent is', () => {
+    const icon = leaf(3, 'media', box(90, 1600, 0, 0))
+    const slot = container(2, [icon], box(90, 1600, 10, 48))
+    const card = container(1, [slot], box(0, 1590, 100, 152))
+    crop(plateAtCorner([card]), 1000)
+    expect(icon.dropped).toEqual({ reason: 'cropped' })
+    expect(card.dropped).toEqual({ reason: 'orphaned' })
+  })
+
+  it('keeps an empty container above the fold', () => {
+    const empty = container(2, [], box(0, 200, 100, 48))
+    const branch = container(1, [empty], box(0, 200, 100, 48))
+    crop(plateAtCorner([branch]), 1000)
+    expect(empty.dropped).toBeUndefined()
+    expect(branch.dropped).toBeUndefined()
+  })
+
   it('keeps a container with one cropped + one surviving child', () => {
     const dropped = leaf(2, 'box', box(0, 1600, 100, 40)) // below fold → cropped
     const survives = leaf(3, 'box', box(0, 200, 100, 40)) // above fold → kept

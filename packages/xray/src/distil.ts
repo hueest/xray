@@ -357,8 +357,9 @@ function pruneEmptyBranches(node: IRNode): void {
 const CROP_BUFFER = 1.5
 
 /**
- * Crop pass: annotate Bones past the Plate-level fold or their nearest clipping ancestor's buffered
- * fold `dropped: 'cropped'`, then orphan-prune emptied containers (ADR 0022).
+ * Crop pass: annotate Bones, hidden Bones, and empty containers past the Plate-level fold or their
+ * nearest clipping ancestor's buffered fold `dropped: 'cropped'`, then orphan-prune emptied
+ * containers (ADR 0022).
  *
  * Drops without spacers because off-screen or overflow-clipped shifts do not cause CLS. Measures
  * Plate-level folds from the Plate's top-left corner (ignoring pinned fixed/stuck-sticky nodes) and
@@ -436,11 +437,14 @@ function cropNode(
   const foldBottom = pinned ? Number.POSITIVE_INFINITY : inheritedFoldBottom
   const foldRight = pinned ? Number.POSITIVE_INFINITY : inheritedFoldRight
   const kind = effectiveKind(node)
-  if (isLeaf(kind) && !node.dropped) {
-    const rect = own ?? (isSolidLeaf(kind) ? null : inheritedAncestorBox)
+  // Drop hidden Bones and empty containers too so orphan pruning does not leave empty card Frames past the fold.
+  const unpainted = kind === 'hidden' || (kind === 'container' && node.kids.length === 0)
+  if ((isLeaf(kind) || unpainted) && !node.dropped) {
+    // Zero-area nodes (boxless text-blocks, 0x0 icons, 0-wide spacers) inherit their nearest boxed ancestor's position.
+    const rect = own ?? inheritedAncestorBox
     if (rect && (rect.top >= foldBottom || rect.left >= foldRight)) {
       node.dropped = { reason: 'cropped' }
-      diagnostics.add('dropped-cropped', { count: 1 })
+      if (!unpainted) diagnostics.add('dropped-cropped', { count: 1 })
     }
   }
   // Tighten folds only for genuinely overflowing clip containers so wrapping layouts stay uncropped.

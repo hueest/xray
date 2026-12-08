@@ -274,18 +274,24 @@ export function emit(bundle: IRBundle): { tree: PlateNode; rules: PlateRule[] } 
   }
   // Shared author and carried rules sit on each matching node by reference; deduplicate by identity.
   const seen = new Set<PlateRule>()
+  // Strip folded node ids from shared rules so another node's copy does not restyle the folded bar.
+  const folded = new Set(nodes.filter((node) => node.folded).map((node) => node.id))
+  const lifted = (rule: PlateRule): PlateRule =>
+    rule.ids.some((id) => folded.has(id))
+      ? { ...rule, ids: rule.ids.filter((id) => !folded.has(id)) }
+      : rule
   for (const node of nodes) {
     const decls = effectiveDecls(node)
     for (const rule of decls.author ?? []) {
       if (!seen.has(rule)) {
         seen.add(rule)
-        rules.push(rule)
+        rules.push(lifted(rule))
       }
     }
     for (const rule of decls.carried ?? []) {
       if (!seen.has(rule)) {
         seen.add(rule)
-        rules.push(rule)
+        rules.push(lifted(rule))
       }
     }
   }
