@@ -417,7 +417,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
         expectPillBar(mountRun({ text: 'one line', blockWidth: 300, lines: 1, lineHeight: 24 }))
       })
 
-      it('line-height: normal (not a px length) falls back', () => {
+      it('line-height: normal (not a px length) falls back to a block of its rendered lines', () => {
         scenario = {
           bands: [
             [0, 3],
@@ -434,7 +434,26 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
           lineHeight: 24,
           style: 'line-height: normal',
         })
-        expectPillBar(p)
+        const plate = capture([p], { name: 'x' })
+        expect(plate.tree?.kids?.[0]?.kids?.[0]?.leaf).toBe('text-block')
+        expect(plate.css).not.toContain('container-type')
+        expect(plate.css).toContain('height: 72px')
+        expect(plate.css).toContain('line-height: 24px')
+      })
+
+      it('a single line records its font size and weight and holds its line box', () => {
+        scenario = { bands: [[0, 1]], naturalWidth: 40 }
+        const p = mountRun({
+          text: 'one line',
+          blockWidth: 300,
+          lines: 1,
+          lineHeight: 18,
+          style: 'font-weight: 600; line-height: 24px',
+        })
+        const plate = capture([p], { name: 'x' })
+        expect(plate.tree?.kids?.[0]?.kids?.[0]?.leaf).toBe('text-line')
+        expect(plate.css).toContain('--xr-s: 16px; --xr-w: 600')
+        expect(plate.css).toContain('width: 300px; --xr-b: 24px')
       })
 
       it('a generic (system-ui) font with no named face falls back', () => {

@@ -115,7 +115,7 @@ describe('foldGlyphRowsIR — annotate-only icon→text fold (ADR 0022 §4)', ()
       box: UNION,
       decls: {
         fallback: ['display: inline-block', 'vertical-align: middle'],
-        size: ['width: 222px', 'height: 18px'],
+        size: ['width: 222px', '--xr-b: 18px'],
       },
     })
     // Raw fields are preserved (non-destructive) — only the EFFECTIVE projection changes.
@@ -152,7 +152,7 @@ describe('foldGlyphRowsIR — annotate-only icon→text fold (ADR 0022 §4)', ()
     const forBar = rules.filter((r) => r.ids.length === 1 && r.ids[0] === 2)
     expect(forBar.map((r) => r.decls)).toEqual([
       ['display: inline-block', 'vertical-align: middle'],
-      ['width: 222px', 'height: 18px'],
+      ['width: 222px', '--xr-b: 18px'],
     ])
     expect(rules.some((r) => r.decls.includes('color: red'))).toBe(false)
     expect(rules.some((r) => r.ids.includes(1))).toBe(false)
@@ -362,6 +362,6 @@ describe('a folded node is an effective text LEAF for Template cell-shape / medi
     // old raw read the container has no `decls.size`, so no median would be written
     // and the bar would keep its own pre-template width.
     const bar = template?.kids[1]
-    expect(bar?.folded?.decls.size).toEqual(['width: 220px', 'height: 18px'])
+    expect(bar?.folded?.decls.size).toEqual(['width: 220px', '--xr-b: 18px'])
   })
 })

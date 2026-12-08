@@ -10,10 +10,11 @@ Theming tokens need self-documenting names, display-timing tokens (ADR 0016) nee
 
 - **Reserve `--xr-*` strictly for the runtime Skeleton API.** All website design tokens live under `--xrw-*`, while Starlight keeps `--sl-*`.
 - **Group public runtime tokens into three families** using explicit names that mirror standard CSS properties:
-  - **`--xr-bone-*`** for individual Bone appearance (ADR 0011): `--xr-bone-color`, `--xr-bone-highlight-color`, `--xr-bone-fill`, `--xr-bone-border-radius`, `--xr-bone-text-line-border-radius`, `--xr-bone-media-border-radius`, `--xr-bone-animation`, `--xr-bone-animation-duration`, `--xr-bone-pulse-opacity-min`, and `--xr-bone-pulse-opacity-max`.
+  - **`--xr-bone-*`** for individual Bone appearance (ADR 0011): `--xr-bone-color`, `--xr-bone-highlight-color`, `--xr-bone-fill`, `--xr-bone-border-radius`, `--xr-bone-text-line-border-radius`, `--xr-bone-media-border-radius`, `--xr-bone-text-height`, `--xr-bone-animation`, `--xr-bone-animation-duration`, `--xr-bone-pulse-opacity-min`, and `--xr-bone-pulse-opacity-max`.
   - **`--xr-frame-*`** for container Frame appearance (ADR 0021): `--xr-frame-color`, falling back to `--xr-bone-color`.
   - **`--xr-skeleton-*`** for whole-skeleton display timing (ADR 0016): `--xr-skeleton-delay`, `--xr-skeleton-min-duration`, and `--xr-skeleton-transition-duration`.
-- **Keep private properties undocumented.** `--xr-o` (pulse), `--xr-reveal` (Reveal fade), `--xr-frame` (resolved Frame color), and `--xr-frame-base` (default Frame color) are internal plumbing, not part of the theming API.
+- **Leave `--xr-bone-text-height` unregistered.** Its `em` resolves against the captured text's font size on each Bone, so `0.75em` tracks the type scale while lengths such as `10px` or `0.5lh` also work. Registering it as `<length>` would resolve `em` where the token is declared instead of on each Bone.
+- **Keep private properties undocumented.** `--xr-o` (pulse), `--xr-reveal` (Reveal fade), `--xr-frame` (resolved Frame color), `--xr-frame-base` (default Frame color), and the text channels of ADR 0021 (`--xr-s` font size, `--xr-w` font weight, `--xr-b` single-line box, and `--xr-h` resolved bar thickness) are internal plumbing, not part of the theming API.
 - **Keep structural DOM classes on Leaf vocabulary (`glossary.md`).** A Bone is the rendered piece styled by `--xr-bone-*`, while a Leaf is the structural node it paints from. DOM classes therefore stay `xr-leaf` (`xr-leaf-text-line`, `xr-leaf-media`, `xr-leaf-box`).
 
 ## Considered alternatives

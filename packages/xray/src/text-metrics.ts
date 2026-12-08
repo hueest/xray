@@ -1,6 +1,14 @@
 import { SPEC_LEAF } from './plate.ts'
 import { EMPTY_STYLE, type IRNode } from './ir.ts'
-import { isInlineish, pad, px, pxValue, type StyleCache, type WalkState } from './style-cache.ts'
+import {
+  isInlineish,
+  pad,
+  px,
+  pxValue,
+  type StyleCache,
+  typeFacts,
+  type WalkState,
+} from './style-cache.ts'
 // Capture-only text oracle for offline `@container` reflow bands; never bundled into render paths (ADR 0019).
 import {
   measureLineStats,
@@ -48,9 +56,14 @@ export function textBar(
   // Prefer `@container` reflow bands for wrapping prose; fall back to a measured bar otherwise (ADR 0019).
   const rep = textLineCountRep(run, range, height, first.parentElement, state, depth)
   if (rep) return rep
-  const parentLineHeight = first.parentElement
-    ? (pxValue(state.styles.get(first.parentElement).lineHeight) ?? 0)
-    : 0
+  const parentStyle = first.parentElement ? state.styles.get(first.parentElement) : undefined
+  const pinned = parentStyle ? pxValue(parentStyle.lineHeight) : null
+  const rendered = renderedLineCount(range)
+  // `normal` line-height has no resolved px, so derive line height from the rendered run.
+  const lineHeight = pinned || rect.height / rendered
+  // Cap at rendered lines so a single line taller than its tight line box stays one line.
+  const lineCount =
+    lineHeight > 0 ? Math.min(rendered, Math.max(1, Math.round(height / lineHeight))) : 1
   // Seed `text-line`; `markInk` finalizes `text-line` vs `text-block` from `ink` (ADR 0021, ADR 0022).
   const node: IRNode = {
     id: state.nextId++,
@@ -58,43 +71,57 @@ export function textBar(
     kind: 'text-line',
     kids: [],
     depth,
-    decls: { fallback: ['display: inline-block'] },
+    decls: { fallback: ['display: inline-block', ...typeFacts(runStyle(run, state.styles))] },
     style: EMPTY_STYLE,
     ink: {
       lineRects: [{ x: rect.x, y: rect.y, width, height }],
-      lineCount: parentLineHeight > 0 ? Math.max(1, Math.round(height / parentLineHeight)) : 1,
+      lineCount,
       maxLineWidth: width,
-      lineHeight: parentLineHeight,
+      lineHeight,
     },
     box: { x: rect.x, y: rect.y, width: rectW, height: rectH },
   }
   if (width > 0 && height > 0) {
-    node.decls.size = [
-      `width: ${px(width)}`,
-      `height: ${px(snapToLines(height, first.parentElement, state.styles))}`,
-    ]
+    node.decls.size = [`width: ${px(width)}`]
+    // `Range` rects measure tight glyphs rather than full line boxes; reserve whole line heights
+    // for wrapped runs while single lines get their height from base CSS.
+    if (lineCount > 1) {
+      node.decls.size.push(`height: ${px(lineCount * lineHeight)}`)
+      // Text-block bars tile every `1lh`, so pin the derived line height when CSS had `normal`.
+      if (!pinned) node.decls.fallback.push(`line-height: ${px(lineHeight)}`)
+    } else if (/^(?:vertical|sideways)/u.test(parentStyle?.writingMode ?? '')) {
+      // Vertical text runs down the block axis, so height is its length rather than bar thickness.
+      node.decls.size.push(`height: ${px(height)}`)
+    }
   }
   state.nodes.push(node)
   return node
 }
 
+// Mixed-type runs take typography facts from the first visible text node.
+function runStyle(run: readonly Text[], styles: StyleCache): CSSStyleDeclaration | undefined {
+  const text = run.find((node) => (node.textContent ?? '').trim() !== '')
+  return text?.parentElement ? styles.get(text.parentElement) : undefined
+}
+
 /**
- * Align a text bar (or its reflow wrapper) to its line box.
+ * Align a text bar (or its reflow wrapper) and record its box height in `--xr-b`.
  *
- * Solo bars align to the top with half-leading as block margin so row height holds in both normal
- * flow and flex/grid containers (`vertical-align: middle` centers on x-height rather than the glyph
- * box). Bars sharing a line stay centered. The margin lives in `decls.size` so sub-pixel glyph
- * differences still Template together.
+ * Solo bars align to the top and hold their line box so row height holds in normal flow and
+ * flex/grid containers (`vertical-align: middle` centers on x-height rather than the glyph box).
+ * Bars sharing a line stay centered and hold their glyph box. Base CSS converts `--xr-b` into block
+ * margins so changing bar thickness never shifts layout, and storing `--xr-b` in `decls.size` lets
+ * rows with sub-pixel differences still Template together.
  */
 export function alignTextBar(node: IRNode, sharesLine: boolean, lineBox: number): void {
-  if (sharesLine) {
-    node.decls.fallback.push('vertical-align: middle')
-    return
-  }
-  node.decls.fallback.push('vertical-align: top')
-  const height = node.ink?.lineRects[0]?.height
-  if (height === undefined || height >= lineBox) return
-  node.decls.size?.push(`margin-block: ${px((lineBox - height) / 2)}`)
+  node.decls.fallback.push(sharesLine ? 'vertical-align: middle' : 'vertical-align: top')
+  const { ink } = node
+  // Wrapped and vertical runs already carry an explicit `height` that holds their box.
+  if (!ink || node.decls.size?.some((decl) => decl.startsWith('height:'))) return
+  // Cap at line-height so tight headings (`line-height < 1`) do not grow the inline-block's line
+  // box and drift following rows down.
+  const glyphBox = Math.min(ink.lineRects[0]?.height ?? 0, ink.lineHeight)
+  node.decls.size?.push(`--xr-b: ${px(sharesLine ? glyphBox : Math.max(glyphBox, lineBox))}`)
 }
 
 // Generic families do not name a concrete face, so canvas `measureText` cannot match browser wrapping.
@@ -190,14 +217,25 @@ function innerContentWidth(el: Element, styles: StyleCache): number {
   )
 }
 
+// Group fragments whose vertical midpoint falls inside the current line so mixed font sizes stay
+// on one line while overlapping lines under tight line-height stay separate.
 function renderedLineCount(range: Range): number {
-  const rects = Array.from(range.getClientRects())
-  const tops: number[] = []
-  for (const r of rects) {
+  let lines = 0
+  let top = 0
+  let bottom = 0
+  for (const r of Array.from(range.getClientRects())) {
     if (r.width === 0 && r.height === 0) continue
-    if (!tops.some((t) => Math.abs(t - r.top) < 1)) tops.push(r.top)
+    const middle = r.top + r.height / 2
+    if (lines > 0 && middle >= top && middle <= bottom) {
+      top = Math.min(top, r.top)
+      bottom = Math.max(bottom, r.bottom)
+      continue
+    }
+    lines += 1
+    top = r.top
+    bottom = r.bottom
   }
-  return Math.max(1, tops.length)
+  return Math.max(1, lines)
 }
 
 // Pretext measures unclamped text, so cap reflow bands at any active `-webkit-line-clamp`.
@@ -328,7 +366,9 @@ function textLineCountRep(
     kind: 'text-block',
     kids: [],
     depth: depth + 1,
-    decls: { fallback: ['display: block', 'width: 100%'] },
+    decls: {
+      fallback: ['display: block', 'width: 100%', ...typeFacts(runStyle(run, state.styles))],
+    },
     style: EMPTY_STYLE,
   }
 
@@ -379,17 +419,6 @@ function textLineCountRep(
   }
 
   return wrapperNode
-}
-
-// `Range` rects measure tight glyphs rather than full line boxes. Round multi-line
-// runs to whole line-heights, and cap single lines at line-height so tight headings
-// do not grow the inline-block's line box and drift following rows down.
-function snapToLines(height: number, parent: Element | null, styles: StyleCache): number {
-  if (!parent) return height
-  const lh = pxValue(styles.get(parent).lineHeight)
-  if (lh === null || lh <= 0) return height
-  if (height < lh * 1.5) return Math.min(height, lh)
-  return Math.round(height / lh) * lh
 }
 
 interface ClippingStyle {

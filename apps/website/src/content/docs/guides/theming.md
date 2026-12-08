@@ -12,6 +12,7 @@ Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-fr
 | `--xr-bone-color`                                             | `light-dark(#e4e4e7, #3f3f46)` | Bone fill color.                                                                                           |
 | `--xr-bone-highlight-color`                                   | Derived from `--xr-bone-color` | Sheen highlight color.                                                                                     |
 | `--xr-bone-border-radius`                                     | `4px`                          | Default Bone radius (plus `--xr-bone-text-line-border-radius: 999px` and `--xr-bone-media-border-radius`). |
+| `--xr-bone-text-height`                                       | `0.75em`                       | Text bar thickness; `1em` equals the captured text's font size.                                            |
 | `--xr-bone-animation-duration`                                | `1.2s`                         | Animation cycle duration.                                                                                  |
 | `--xr-bone-pulse-opacity-min` / `--xr-bone-pulse-opacity-max` | `0.5` / `1`                    | Opacity range for pulse animation.                                                                         |
 | `--xr-bone-animation`                                         | `xr-pulse`                     | Animation mode: `xr-pulse`, `none` (solid), or a custom `@keyframes` name.                                 |
@@ -78,6 +79,7 @@ Custom properties resolve to the nearest ancestor that defines them, so rules on
 
 - **Light and dark mode:** `light-dark()` tracks your app's `color-scheme` rather than raw OS preference. Class-based themes can override `--xr-bone-color` directly.
 - **Leaf kinds:** `.xr-leaf-text-line`, `.xr-leaf-text-block`, `.xr-leaf-media`, `.xr-leaf-box`, and `.xr-leaf-hidden` let you target each Bone kind independently. A text block paints one bar per line with a CSS `mask`; set `[data-xr-root] .xr-leaf-text-block { mask: none }` to paint it solid.
+- **Text bars:** Bars scale with the captured text's font size, so headings render thicker than captions. `--xr-bone-text-height` accepts any CSS length and changes only bar thickness while each line keeps its original box height, so layout stays stable.
 - **Forced colors:** In forced-colors mode, Bones and Frames paint in the system `GrayText` color regardless of custom property values.
 - **Animation modes:** Built-in styles support solid (`none`), pulse (`xr-pulse`), and sheen (`--xr-bone-fill` gradient). A traveling wave shimmer and per-bone stagger are non-goals because Bones share one animation timeline under a `display: contents` root.
 - **Progressive enhancement:** Plain bone fill plus opacity pulse is the baseline everywhere; features that can fail in older engines (`light-dark()`, relative color syntax) are `@supports`-guarded.

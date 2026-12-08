@@ -10,7 +10,7 @@ import {
 } from './ir.ts'
 import { normalizeDisplay } from './css.ts'
 import { type DiagnosticsCollector } from './diagnostics.ts'
-import { establishesInlineFlow, isInlineish, pad, px, pxValue } from './style-cache.ts'
+import { establishesInlineFlow, isInlineish, pad, px, pxValue, typeFacts } from './style-cache.ts'
 
 // Small epsilon catches `opacity: 0.001` visually-hidden patterns while keeping faint readable ink.
 const INVISIBLE_OPACITY = 0.01
@@ -37,8 +37,7 @@ function boxGlyphGeometry(icon: IRRect, text: IRRect, lineHeight: number): boole
 }
 
 function inkIsMultiLine(ink: IRTextInk): boolean {
-  const runHeight = ink.lineRects[0]?.height ?? 0
-  return ink.lineHeight > 0 && runHeight >= ink.lineHeight * 1.5
+  return ink.lineCount > 1
 }
 
 /**
@@ -80,6 +79,12 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
       const disp = normalizeDisplay(node.style.display)
       if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
     }
+    if (node.markKind === 'text-line' || node.markKind === 'text-block')
+      fallback.push(...typeFacts(node.style))
+    // Text-block bars tile every `1lh`, so pin the captured line height.
+    const lineHeight = pxValue(node.style.lineHeight)
+    if (node.markKind === 'text-block' && lineHeight !== null)
+      fallback.push(`line-height: ${px(lineHeight)}`)
     node.decls = {
       ...node.decls,
       fallback,
@@ -186,11 +191,13 @@ export function foldGlyphRowsIR(node: IRNode): void {
       const top = Math.min(icon.box.y, unit.box.y)
       const width = Math.max(icon.box.x + icon.box.width, unit.box.x + unit.box.width) - left
       const height = Math.max(icon.box.y + icon.box.height, unit.box.y + unit.box.height) - top
+      const text = unit.kind === 'text-line' ? unit : unit.kids[0]
+      const facts = text?.decls.fallback.filter((decl) => decl.startsWith('--xr-')) ?? []
       unit.folded = {
         box: { x: left, y: top, width, height },
         decls: {
-          fallback: ['display: inline-block', 'vertical-align: middle'],
-          size: [`width: ${px(width)}`, `height: ${px(height)}`],
+          fallback: ['display: inline-block', 'vertical-align: middle', ...facts],
+          size: [`width: ${px(width)}`, `--xr-b: ${px(height)}`],
         },
       }
       icon.dropped = { reason: 'folded' }

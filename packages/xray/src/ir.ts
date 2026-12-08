@@ -12,6 +12,7 @@ export interface LiteStyleDeclaration {
   display: string
   lineHeight: string
   fontSize: string
+  fontWeight: string
   position: string
   top: string
   transform: string
@@ -31,6 +32,7 @@ export const EMPTY_STYLE: LiteStyleDeclaration = Object.freeze({
   display: '',
   lineHeight: '',
   fontSize: '',
+  fontWeight: '',
   position: '',
   top: '',
   transform: '',
@@ -225,6 +227,7 @@ export function snapshotStyle(cs: CSSStyleDeclaration): LiteStyleDeclaration {
     display: cs.display ?? '',
     lineHeight: cs.lineHeight ?? '',
     fontSize: cs.fontSize ?? '',
+    fontWeight: cs.fontWeight ?? '',
     position: cs.position ?? '',
     top: cs.top ?? '',
     transform: cs.transform ?? '',

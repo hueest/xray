@@ -65,3 +65,16 @@ export function pad(value: string): number {
 export function pxValue(value: string): number | null {
   return /(?:^|\s)-?[\d.]+px$/.test(value.trim()) ? Number.parseFloat(value) : null
 }
+
+/**
+ * Emit captured font size (`--xr-s`) and non-400 weight (`--xr-w`) for a text Bone so base CSS can
+ * style bar thickness without recapturing.
+ */
+export function typeFacts(style: { fontSize: string; fontWeight: string } | undefined): string[] {
+  const facts: string[] = []
+  const size = pxValue(style?.fontSize ?? '')
+  if (size !== null && size > 0) facts.push(`--xr-s: ${px(size)}`)
+  const weight = Number.parseFloat(style?.fontWeight ?? '')
+  if (Number.isFinite(weight) && weight !== 400) facts.push(`--xr-w: ${weight}`)
+  return facts
+}

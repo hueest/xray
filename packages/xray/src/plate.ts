@@ -1,6 +1,6 @@
 /**
- * Bumped on breaking `StoredPlate` format changes; mismatched plate files are rejected until
- * recaptured (ADR 0022).
+ * Bumped on breaking `StoredPlate` format or base-CSS contract changes; mismatched plate files are
+ * rejected until recaptured (ADR 0021, ADR 0022).
  */
 export const PLATE_VERSION = 2
 
@@ -190,15 +190,23 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
   /* Multiply pulse and reveal channels instead of transitioning opacity directly (ADR 0016). */
   opacity: calc(var(--xr-o) * var(--xr-reveal));
 }
+/* Size text bars from captured --xr-s via unregistered --xr-bone-text-height so em resolves per Bone; hold each single line's captured box (--xr-b) with margins so thickness changes never shift layout. */
+.${LEAF_CLASS}-text-line, .${LEAF_CLASS}-text-block { font-size: var(--xr-s) }
 /* Per-kind radius defaults: pill bars for single text lines, soft rects for blocks and media. */
-.${LEAF_CLASS}-text-line { border-radius: var(--xr-bone-text-line-border-radius, 999px) }
+.${LEAF_CLASS}-text-line {
+  --xr-h: var(--xr-bone-text-height, 0.75em);
+  height: var(--xr-h);
+  margin-block: calc((var(--xr-b, var(--xr-h)) - var(--xr-h)) / 2);
+  border-radius: var(--xr-bone-text-line-border-radius, 999px);
+}
 .${LEAF_CLASS}-text-block { border-radius: var(--xr-bone-text-block-border-radius, var(--xr-bone-border-radius, 4px)) }
 /* Mask text blocks into per-line bars tiled by line-height; engines without lh fall back to a solid block. */
 .${LEAF_CLASS}-text-block {
+  --xr-h: min(var(--xr-bone-text-height, 0.75em), 1lh);
   mask:
-    radial-gradient(circle closest-side, #000 96%, #0000) 0 0 / 0.7lh 1lh repeat-y,
-    radial-gradient(circle closest-side, #000 96%, #0000) 100% 0 / 0.7lh 1lh repeat-y,
-    linear-gradient(#0000 15%, #000 0 85%, #0000 0) 50% 0 / calc(100% - 0.7lh) 1lh repeat-y;
+    radial-gradient(circle closest-side, #000 96%, #0000) 0 0 / var(--xr-h) 1lh repeat-y,
+    radial-gradient(circle closest-side, #000 96%, #0000) 100% 0 / var(--xr-h) 1lh repeat-y,
+    linear-gradient(#0000 calc(50% - var(--xr-h) / 2), #000 0 calc(50% + var(--xr-h) / 2), #0000 0) 50% 0 / calc(100% - var(--xr-h)) 1lh repeat-y;
 }
 .${LEAF_CLASS}-media { border-radius: var(--xr-bone-media-border-radius, var(--xr-bone-border-radius, 4px)) }
 /* Hidden bones preserve layout geometry via visibility rather than display:none. */

@@ -16,9 +16,10 @@ Each Plate lives at `src/plates/<name>.ts`:
 
 ```ts
 export const plate = {
-  v: 1,
+  v: 2,
   name: 'news-feed',
   breakpoints: [390, 768, 1280],
+  spans: [{ max: 390 }, { min: 390, max: 768 }, { min: 768, max: 1280 }, { min: 1280 }],
   tree: { kids: [/* ... */] },
   css: '/* ... */',
 }
