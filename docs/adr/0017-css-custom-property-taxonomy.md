@@ -14,7 +14,7 @@ Theming tokens need self-documenting names, display-timing tokens (ADR 0016) nee
   - **`--xr-frame-*`** for container Frame appearance (ADR 0021): `--xr-frame-color`, falling back to `--xr-bone-color`.
   - **`--xr-skeleton-*`** for whole-skeleton display timing (ADR 0016): `--xr-skeleton-delay`, `--xr-skeleton-min-duration`, and `--xr-skeleton-transition-duration`.
 - **Leave `--xr-bone-text-height` unregistered.** Its `em` resolves against the captured text's font size on each Bone, so `0.75em` tracks the type scale while lengths such as `10px` or `0.5lh` also work. Registering it as `<length>` would resolve `em` where the token is declared instead of on each Bone.
-- **Keep private properties undocumented.** `--xr-o` (pulse), `--xr-reveal` (Reveal fade), `--xr-frame` (resolved Frame color), `--xr-frame-base` (default Frame color), and the text channels of ADR 0021 (`--xr-s` font size, `--xr-w` font weight, `--xr-b` single-line box, and `--xr-h` resolved bar thickness) are internal plumbing, not part of the theming API.
+- **Keep private properties undocumented.** `--xr-o` (pulse), `--xr-reveal` (Reveal fade), `--xr-frame` (resolved Frame color), `--xr-frame-base` (default Frame color), the text channels of ADR 0021 (`--xr-s` font size, `--xr-w` font weight, `--xr-b` single-line box, and `--xr-h` resolved bar thickness), and `--xr-iw` (captured content width, ADR 0019) are internal plumbing, not part of the theming API.
 - **Keep structural DOM classes on Leaf vocabulary (`glossary.md`).** A Bone is the rendered piece styled by `--xr-bone-*`, while a Leaf is the structural node it paints from. DOM classes therefore stay `xr-leaf` (`xr-leaf-text-line`, `xr-leaf-media`, `xr-leaf-box`).
 
 ## Considered alternatives

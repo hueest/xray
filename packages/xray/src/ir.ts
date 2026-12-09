@@ -25,6 +25,11 @@ export interface LiteStyleDeclaration {
   borderRightWidth: string
   borderBottomWidth: string
   borderLeftWidth: string
+  boxSizing: string
+  paddingTop: string
+  paddingRight: string
+  paddingBottom: string
+  paddingLeft: string
 }
 
 /** Frozen all-empty style snapshot for entry-less nodes (root, stitch, synthetic text bars). */
@@ -45,6 +50,11 @@ export const EMPTY_STYLE: LiteStyleDeclaration = Object.freeze({
   borderRightWidth: '',
   borderBottomWidth: '',
   borderLeftWidth: '',
+  boxSizing: '',
+  paddingTop: '',
+  paddingRight: '',
+  paddingBottom: '',
+  paddingLeft: '',
 })
 
 /** Capture-time geometry snapshot. Analysis-only, never shipped (ADR 0021). */
@@ -240,6 +250,11 @@ export function snapshotStyle(cs: CSSStyleDeclaration): LiteStyleDeclaration {
     borderRightWidth: cs.borderRightWidth ?? '',
     borderBottomWidth: cs.borderBottomWidth ?? '',
     borderLeftWidth: cs.borderLeftWidth ?? '',
+    boxSizing: cs.boxSizing ?? '',
+    paddingTop: cs.paddingTop ?? '',
+    paddingRight: cs.paddingRight ?? '',
+    paddingBottom: cs.paddingBottom ?? '',
+    paddingLeft: cs.paddingLeft ?? '',
   })
 }
 

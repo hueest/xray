@@ -75,6 +75,15 @@ describe('classify', () => {
     expect(css.indexOf('height: auto')).toBeLessThan(css.indexOf('height: 80px'))
   })
 
+  it('emits fallbacks before layered rules, so a layered author width wins', () => {
+    const rules: PlateRule[] = [
+      { ids: [1], decls: ['width: 100%'], spec: 10, order: 0, layered: true },
+      { ids: [1], decls: ['width: fit-content'], spec: SPEC_FALLBACK, order: 1 },
+    ]
+    const { css } = classify(rules, tree, 'x')
+    expect(css.indexOf('fit-content')).toBeLessThan(css.indexOf('width: 100%'))
+  })
+
   it('wraps media-conditional rules and keeps !important gates', () => {
     const rules: PlateRule[] = [
       {

@@ -108,11 +108,14 @@ export interface PlateRule {
   order: number
 }
 
-/** Specificity tier for inherited root context rules, sitting below author CSS. */
+/** Specificity tier for inherited root context rules, sitting below all author CSS. */
 export const SPEC_CONTEXT = -2
-/** Specificity tier for fallback layout rules, sitting below author CSS. */
+/** Specificity tier for fallback layout rules, sitting below layered and unlayered author CSS. */
 export const SPEC_FALLBACK = -1
-/** Specificity tier for measured Leaf dimensions, beating author width/height overrides. */
+/**
+ * Specificity tier for measured Leaf sizing and display, beating author overrides like `display:
+ * inline`.
+ */
 export const SPEC_LEAF = 9_000_000
 /** Specificity tier for captured inline styles. */
 export const SPEC_INLINE = 10_000_000
@@ -211,6 +214,12 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 .${LEAF_CLASS}-media { border-radius: var(--xr-bone-media-border-radius, var(--xr-bone-border-radius, 4px)) }
 /* Hidden bones preserve layout geometry via visibility rather than display:none. */
 .${LEAF_CLASS}-hidden { visibility: hidden }
+/* Give empty Bones an intrinsic max-width hint (--xr-iw) via a collapsible grid track so author rules still size them. */
+.${LEAF_CLASS}::before {
+  content: "";
+  display: grid;
+  grid-template-columns: minmax(0, var(--xr-iw, 0px));
+}
 @keyframes xr-pulse {
   from { --xr-o: var(--xr-bone-pulse-opacity-max, 1) }
   to { --xr-o: var(--xr-bone-pulse-opacity-min, 0.5) }

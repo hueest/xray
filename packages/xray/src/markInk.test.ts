@@ -308,7 +308,7 @@ describe('markInk — Absorb: a contrast surface whose content is one label → 
     // Absorb's fallback/size), and the absorbed label emits no rules.
     const surfaceRules = rules.filter((r) => r.ids.includes(1)).flatMap((r) => r.decls)
     expect(surfaceRules).toContain('display: inline-block')
-    expect(surfaceRules).toContain('width: 120px')
+    expect(surfaceRules).toContain('--xr-iw: 120px')
     expect(surfaceRules).toContain('height: 40px')
     expect(rules.some((r) => r.ids.includes(2))).toBe(false)
   })
@@ -426,7 +426,11 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
     // Lowers to a childless bone — every effective kid is gone.
     expect(effectiveKids(declared)).toHaveLength(0)
     // Carries its own measured size (block display → no display decl).
-    expect(declared.decls.size).toEqual(['box-sizing: border-box', 'width: 200px', 'height: 80px'])
+    expect(declared.decls.size).toEqual([
+      'box-sizing: border-box',
+      '--xr-iw: 200px',
+      'height: 80px',
+    ])
     expect(declared.decls.fallback).toEqual([])
   })
 
@@ -438,7 +442,11 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
     expect(declared.isMedia).toBe(true)
     expect(a.dropped).toEqual({ reason: 'collapsed' })
     expect(effectiveKids(declared)).toHaveLength(0)
-    expect(declared.decls.size).toEqual(['box-sizing: border-box', 'width: 100px', 'height: 100px'])
+    expect(declared.decls.size).toEqual([
+      'box-sizing: border-box',
+      '--xr-iw: 100px',
+      'aspect-ratio: 100 / 100',
+    ])
   })
 
   it('re-stamps a `text` markKind container into one childless text bone', () => {
@@ -468,7 +476,8 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
       kids: [inner],
     })
     markInk(root([declared]))
-    expect(declared.decls.fallback).toEqual(['display: inline-block'])
+    expect(declared.decls.fallback).toEqual([])
+    expect(declared.decls.size?.[0]).toBe('display: inline-block')
   })
 
   it('adds vertical-align: middle for an inline-ish declared MEDIA bone (matches boneElement)', () => {
@@ -480,7 +489,10 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
       kids: [inner],
     })
     markInk(root([declared]))
-    expect(declared.decls.fallback).toEqual(['display: inline-block', 'vertical-align: middle'])
+    expect(declared.decls.size?.slice(0, 2)).toEqual([
+      'display: inline-block',
+      'vertical-align: middle',
+    ])
   })
 
   it('emits a non-block, non-inline display verbatim for a declared bone', () => {
@@ -570,7 +582,7 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
     expect(boxNode?.kids).toBeUndefined()
     const declaredRules = rules.filter((r) => r.ids.includes(1)).flatMap((r) => r.decls)
     expect(declaredRules).toContain('display: inline-block')
-    expect(declaredRules).toContain('width: 120px')
+    expect(declaredRules).toContain('--xr-iw: 120px')
     expect(declaredRules).toContain('height: 40px')
     // The collapsed label emits no rules.
     expect(rules.some((r) => r.ids.includes(2))).toBe(false)

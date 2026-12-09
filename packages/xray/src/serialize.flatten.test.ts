@@ -129,6 +129,12 @@ describe('flattenIR — passthrough wrapper collapse (annotate-only, ADR 0022 §
       { setsInherited: true },
       { decls: { fallback: ['line-height: 16px'] } },
       { style: style({ ...WRAPPER_STYLE, borderBottomWidth: '1px' }) },
+      {
+        decls: {
+          fallback: [],
+          author: [{ ids: [1], decls: ['max-width: 480px'], spec: 10, order: 0 }],
+        },
+      },
     ]
     for (const over of kept) {
       const img = leaf(2)

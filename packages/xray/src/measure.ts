@@ -20,6 +20,7 @@ import {
 import { normalizeDisplay } from './css.ts'
 import { createDiagnostics, type DiagnosticsCollector } from './diagnostics.ts'
 import {
+  boneSize,
   establishesInlineFlow,
   isInlineish,
   pad,
@@ -117,6 +118,17 @@ const MEDIA_TAGS = new Set([
   'METER',
   'AUDIO',
 ])
+
+// Detect `::before`/`::after` content that sized the element, since Bones drop generated content.
+function hasGeneratedContent(el: Element, win: Window): boolean {
+  return (['::before', '::after'] as const).some((pseudo) => {
+    const content = win.getComputedStyle(el, pseudo).content
+    return !['', 'none', 'normal', '""'].includes(content)
+  })
+}
+
+// Media whose height scales with width keeps aspect-ratio instead of a fixed height.
+const SCALING_MEDIA_TAGS = new Set(['IMG', 'SVG', 'VIDEO', 'CANVAS', 'PICTURE', 'OBJECT', 'EMBED'])
 
 // Exclude Stitch markers and Hints from text runs so the walk reads them individually.
 const RUN_BREAKER_ATTRS = [BOUNDARY_ATTR, ROOT_ATTR, XR_IGNORE_ATTR, XR_BONE_KIND_ATTR]
@@ -780,9 +792,11 @@ function defaultClassify(
   if (MEDIA_TAGS.has(tag)) {
     node.isMedia = true
     node.kind = 'media'
-    if (isInlineish(cs.display)) {
-      fallback.push('display: inline-block', 'vertical-align: middle')
-    }
+    // Inline media needs `inline-block` at `SPEC_LEAF` so an author `display: inline` cannot undo sizing;
+    // block media outside flex/grid uses `fit-content` so an empty `<div>` does not stretch across the row.
+    const inline = isInlineish(cs.display)
+    const display = inline ? ['display: inline-block', 'vertical-align: middle'] : []
+    if (!inline && !/flex|grid/u.test(pcs?.display ?? '')) fallback.push('width: fit-content')
     // Replaced elements with degenerate boxes (such as overflow-painting chart SVGs)
     // fall back to their sole parent's content box as the honest paint area.
     let { width, height } = rect
@@ -795,7 +809,14 @@ function defaultClassify(
         height = ph
       }
     }
-    node.decls.size = ['box-sizing: border-box', `width: ${px(width)}`, `height: ${px(height)}`]
+    const size = boneSize(
+      node.style,
+      { x: rect.x, y: rect.y, width, height },
+      { hint: true, ratio: SCALING_MEDIA_TAGS.has(tag) },
+    )
+    // Keep height in fallback so author rules (such as `height: 100%` inside a ratio box) can override it.
+    node.decls.size = [...display, ...size.filter((decl) => !decl.startsWith('height:'))]
+    fallback.push(...size.filter((decl) => decl.startsWith('height:')))
     return node
   }
 
@@ -898,25 +919,22 @@ function defaultClassify(
   }
 
   const painted = hasVisibleBackground(cs, state.win)
-  if (isInlineish(cs.display)) {
-    // Plain inline boxes ignore width and height.
-    fallback.push('display: inline-block')
-  } else {
-    const disp = normalizeDisplay(cs.display)
-    if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
-  }
+  // Plain inline boxes ignore dimensions; for painted Bones this sits in `size` to beat author `display: inline`.
+  const inline = isInlineish(cs.display) ? ['display: inline-block'] : []
+  if (!painted) fallback.push(...inline)
+  const disp = normalizeDisplay(cs.display)
+  if (inline.length === 0 && disp && disp !== 'block') fallback.push(`display: ${disp}`)
   if (painted) {
+    // Keep an intrinsic width hint only when generated content sized the element, since Bones drop it.
     node.kind = 'box'
     node.decls.size = [
-      'box-sizing: border-box',
-      `width: ${px(rect.width)}`,
-      `height: ${px(rect.height)}`,
+      ...inline,
+      ...boneSize(node.style, rect, { hint: hasGeneratedContent(el, state.win), ratio: false }),
     ]
   } else {
     // Unpainted empty elements act as spacers whose min-size author CSS may override.
     fallback.push(
       'box-sizing: border-box',
-      `min-width: ${px(rect.width)}`,
       `min-height: ${px(rect.height)}`,
       ...frameDecls(el, cs, state.win, state.styles),
     )

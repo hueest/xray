@@ -1,39 +1,15 @@
 // @vitest-environment happy-dom
 
-/**
- * The `@container` line-count text rep (ADR 0019 §2; plan Phase-1 step 3).
- *
- * Two halves are tested here, both impossible to exercise from the plain capture tests because
- * happy-dom has NO layout engine (`getContext('2d')` is null, every `getClientRects()` is empty):
- *
- * 1. The REP itself, with canvas metrics + pretext MOCKED — pretext is the capture-side oracle (banned
- *    at render, ADR 0019 §2), so the unit boundary is "given a line-count step function, does the
- *    walk emit the right leaf-scoped `@container` wrapper + reflow bands?" The real pretext math is
- *    the spike's job, independently validated; here we pin the WIRING.
- * 2. The FALLBACK gates — each condition the rep can't safely cover (no canvas, generic font,
- *    `line-height: normal`, single line, `justify`, unbreakable token, pretext/browser
- *    disagreement) must degrade to the EXISTING measured pill bar, byte-identical to today. The
- *    no-canvas fallback is the default in this env and is asserted explicitly.
- *
- * Pretext is mocked so the rep path runs deterministically without real canvas text metrics; the
- * `scenario` object lets each test drive line counts / natural width. The mock mirrors the real
- * module's signature (prepareWithSegments / layout / measureLineStats). A scenario's bands at the
- * fixture's capture width MUST match the fixture's rendered line count, or the rep's agreement
- * check correctly declines (that check is itself tested below).
- */
+// Mock pretext and canvas metrics so the `@container` text-reflow wiring and fallback
+// gates run deterministically in happy-dom without a layout engine.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// ---------------------------------------------------------------------------
-// pretext mock. `bands` is an ascending list of [minWidth, lines] steps; `layout`
-// returns the lines of the widest band whose minWidth ≤ the queried width;
-// `naturalWidth` is the unbreakable-token gate. The prepared handle just carries
-// the text so a test can prove nothing pretext-internal reaches the plate.
-// ---------------------------------------------------------------------------
+// Ascending [minWidth, lines] steps; longestWord marks the width below which pretext breaks words.
 interface Scenario {
   bands: Array<[minWidth: number, lines: number]>
-  naturalWidth: number
+  longestWord: number
 }
-let scenario: Scenario = { bands: [[0, 1]], naturalWidth: 0 }
+let scenario: Scenario = { bands: [[0, 1]], longestWord: 0 }
 
 vi.mock('@chenglou/pretext', () => ({
   prepareWithSegments: (text: string) => ({ __text: text }),
@@ -44,13 +20,18 @@ vi.mock('@chenglou/pretext', () => ({
     }
     return { lineCount: lines, height: lines * lineHeight }
   },
-  // The rep's unbreakable-token gate reads the longest unbreakable token
-  // (min-content) via `measureLineStats(prepared, 1).maxLineWidth`; a scenario's
-  // `naturalWidth` is that token width (small = fits; > container = fall back).
-  measureLineStats: (_prepared: unknown, _maxWidth: number) => ({
-    lineCount: 0,
-    maxLineWidth: scenario.naturalWidth,
-  }),
+  measureNaturalWidth: () => scenario.bands.find(([, lines]) => lines === 1)?.[0] ?? 1000,
+  walkLineRanges: (
+    _prepared: unknown,
+    maxWidth: number,
+    onLine: (line: { start: { graphemeIndex: number }; end: { graphemeIndex: number } }) => void,
+  ) => {
+    onLine({
+      start: { graphemeIndex: 0 },
+      end: { graphemeIndex: maxWidth < scenario.longestWord ? 1 : 0 },
+    })
+    return 1
+  },
 }))
 
 import { capture, captureIdForm } from './__fixtures__/single-view-capture.ts'
@@ -194,7 +175,7 @@ function expectPillBar(p: Element): void {
 beforeEach(() => {
   document.head.querySelectorAll('style').forEach((s) => s.remove())
   document.body.innerHTML = ''
-  scenario = { bands: [[0, 1]], naturalWidth: 0 }
+  scenario = { bands: [[0, 1]], longestWord: 0 }
 })
 
 afterEach(() => {
@@ -217,7 +198,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
           [320, 2],
           [480, 1],
         ],
-        naturalWidth: 80,
+        longestWord: 80,
       }
       return mountRun({
         text: 'a paragraph that wraps to three lines here',
@@ -230,26 +211,23 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
     it('replaces a multi-line run with a leaf-scoped @container wrapper + text bone', () => {
       const plate = capture([threeLine()], { name: 'x' })
       // The <p>'s child is the injected wrapper (a branch node), not a bare text
-      // leaf; the wrapper holds exactly one text-bone child.
+      // leaf; it holds the query container, which holds exactly one text bone.
       const wrapper = plate.tree?.kids?.[0]?.kids?.[0]
       expect(wrapper?.leaf).toBeUndefined()
       expect(wrapper?.kids).toHaveLength(1)
-      expect(wrapper?.kids?.[0]?.leaf).toBe('text-block')
+      expect(wrapper?.kids?.[0]?.kids).toHaveLength(1)
+      expect(wrapper?.kids?.[0]?.kids?.[0]?.leaf).toBe('text-block')
     })
 
-    it('emits container-type/name on the wrapper, with a definite width + max-width', () => {
+    it("fills the run's box with a column no wider than the run on one line", () => {
       const { css } = capture([threeLine()], { name: 'x' })
       expect(css).toContain('container-type: inline-size')
       expect(css).toMatch(/container-name: xr-t\d+/)
-      // The wrapper carries a DEFINITE captured width (the 300px block), NOT
-      // `width: 100%`: an empty bone has no intrinsic width, so a shrink-to-fit
-      // ancestor (a flex column with align-items ≠ stretch, a float) collapses a
-      // `width: 100%` container to 0 — no band matches and the bone falls to the
-      // baseline clamp, rendered zero-wide. `max-width: 100%` still lets it narrow.
-      expect(css).toContain('width: 300px')
-      expect(css).toContain('max-width: 100%')
-      // The bone fills the wrapper.
+      // Empty bone stands in for text inside content-sized boxes without fixing width.
+      expect(css).toContain('display: inline-grid')
       expect(css).toContain('width: 100%')
+      expect(css).toContain('grid-template-columns: minmax(80px, 480px)')
+      expect(css).not.toContain('width: 300px')
     })
 
     it('emits @container (min-width) bands with calc(N × lh) and a baseline', () => {
@@ -276,70 +254,92 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
       expect(css.indexOf('calc(5 * 24px)')).toBeLessThan(css.indexOf('min-width: 200px'))
     })
 
-    it('emits no band past the capture width', () => {
-      // The wrapper is never wider than the 300px it was captured at, so the
-      // 320px and 480px steps could not match.
-      const { css } = capture([threeLine()], { name: 'x' })
-      expect(css).not.toContain('min-width: 320px')
-      expect(css).not.toContain('min-width: 480px')
-    })
-
-    it('keeps a band the stored width rounds up to', () => {
-      // 299.98px is stored as `width: 300px`, which the 300px step matches.
+    it('starts the bands at the longest word', () => {
+      // Under 80px pretext breaks the longest word, so its 7 lines under 60px are
+      // not the page's: the baseline is the 6 lines the run has at 80px.
       scenario = {
         bands: [
-          [0, 5],
-          [200, 3],
-          [300, 2],
+          [0, 7],
+          [60, 6],
+          [200, 4],
+          [280, 3],
         ],
-        naturalWidth: 80,
+        longestWord: 80,
       }
       const p = mountRun({
-        text: 'a paragraph that fits on two lines one hair wider',
-        blockWidth: 299.98,
-        lines: 3,
-        lineHeight: 24,
-      })
-      const { css } = capture([p], { name: 'x' })
-      expect(css).toContain('width: 300px')
-      expect(css).toContain('min-width: 300px')
-    })
-
-    it('caps the bands at an active -webkit-line-clamp (clamped text is never taller)', () => {
-      // The run would wrap to 5 lines at the narrow end / 3 at the 300px capture,
-      // but a `-webkit-line-clamp: 2` ancestor clips it to 2 — so every band must
-      // cap at 2. (The agreement check still sees the unclamped count: scenario at
-      // 300 = 3 == the 3 stubbed line rects.)
-      scenario = {
-        bands: [
-          [0, 5],
-          [200, 3],
-          [400, 1],
-        ],
-        naturalWidth: 80,
-      }
-      const p = mountRun({
-        text: 'a long paragraph clipped to two lines by line-clamp',
+        text: 'a paragraph that wraps to three lines here',
         blockWidth: 300,
         lines: 3,
         lineHeight: 24,
       })
-      stubLineClamp(p, 2)
       const { css } = capture([p], { name: 'x' })
-      // Baseline capped at the clamp, not the unclamped 5/3.
-      expect(css).toContain('height: calc(2 * 24px)')
-      expect(css).not.toContain('calc(3 * 24px)')
+      expect(css).toContain('height: calc(6 * 24px)')
+      expect(css).not.toContain('calc(7 * 24px)')
+      expect(css).not.toContain('min-width: 60px')
+      expect(css).toContain('min-width: 200px')
+    })
+
+    it('runs the bands up to the width the run fits on one line', () => {
+      // The wrapper grows with its box past the 300px it was captured at.
+      const { css } = capture([threeLine()], { name: 'x' })
+      expect(css).toMatch(
+        /@container xr-t\d+ \(min-width: 320px\) \{[^}]*height: calc\(2 \* 24px\)/,
+      )
+      expect(css).toMatch(
+        /@container xr-t\d+ \(min-width: 480px\) \{[^}]*height: calc\(1 \* 24px\)/,
+      )
+    })
+
+    it('falls back when the run had more lines than the cap where it was captured', () => {
+      // The capped baseline would be short at the capture width.
+      scenario = {
+        bands: [
+          [0, 20],
+          [600, 2],
+        ],
+        longestWord: 80,
+      }
+      expectPillBar(
+        mountRun({ text: 'a very long paragraph', blockWidth: 300, lines: 20, lineHeight: 24 }),
+      )
+    })
+
+    it('caps the bands at an active -webkit-line-clamp (clamped text is never taller)', () => {
+      // The run would wrap to 6 lines at the narrow end / 3 at the 300px capture,
+      // but a `-webkit-line-clamp: 4` ancestor clips it at 4 — so no band may be
+      // taller than 4.
+      scenario = {
+        bands: [
+          [0, 6],
+          [200, 5],
+          [280, 3],
+        ],
+        longestWord: 80,
+      }
+      const p = mountRun({
+        text: 'a long paragraph that a line clamp clips when it gets narrow',
+        blockWidth: 300,
+        lines: 3,
+        lineHeight: 24,
+      })
+      stubLineClamp(p, 4)
+      const { css } = capture([p], { name: 'x' })
+      expect(css).toContain('height: calc(4 * 24px)')
+      expect(css).toMatch(
+        /@container xr-t\d+ \(min-width: 280px\) \{[^}]*height: calc\(3 \* 24px\)/,
+      )
       expect(css).not.toContain('calc(5 * 24px)')
+      expect(css).not.toContain('calc(6 * 24px)')
     })
 
     it('the container-name is plate-local-unique across two multi-line runs', () => {
-      // Two sibling paragraphs, each a 2-line run at 200px (steps to 1 at 280).
+      // Two sibling paragraphs, each a 2-line run at 200px (3 lines under 150).
       scenario = {
         bands: [
-          [0, 2],
-          [280, 1],
+          [0, 3],
+          [150, 2],
         ],
-        naturalWidth: 60,
+        longestWord: 60,
       }
       const host = document.createElement('div')
       const mk = (t: string): void => {
@@ -365,10 +365,10 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
       // rep's bands are dropped with it — no rule may reference the dropped bone.
       scenario = {
         bands: [
-          [0, 2],
-          [280, 1],
+          [0, 3],
+          [150, 2],
         ],
-        naturalWidth: 60,
+        longestWord: 60,
       }
       document.body.innerHTML = `<button style="background: rgb(20,40,200); ${NAMED_FONT}; line-height: 24px">a wrapping label across two lines</button>`
       const btn = firstChild()
@@ -393,7 +393,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
           [0, 3],
           [320, 2],
         ],
-        naturalWidth: 80,
+        longestWord: 80,
       }
       const p = mountRun({
         text: 'three line paragraph that would qualify',
@@ -413,7 +413,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
       beforeEach(enableCanvasMetrics)
 
       it('a single-line run stays the pill bar', () => {
-        scenario = { bands: [[0, 1]], naturalWidth: 40 }
+        scenario = { bands: [[0, 1]], longestWord: 40 }
         expectPillBar(mountRun({ text: 'one line', blockWidth: 300, lines: 1, lineHeight: 24 }))
       })
 
@@ -423,7 +423,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
             [0, 3],
             [320, 2],
           ],
-          naturalWidth: 80,
+          longestWord: 80,
         }
         // The fixture geometry is 3 lines tall, but CSS line-height is `normal`,
         // so the exact `lines × lh` identity does not hold — fall back.
@@ -442,7 +442,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
       })
 
       it('a single line records its font size and weight and holds its line box', () => {
-        scenario = { bands: [[0, 1]], naturalWidth: 40 }
+        scenario = { bands: [[0, 1]], longestWord: 40 }
         const p = mountRun({
           text: 'one line',
           blockWidth: 300,
@@ -452,8 +452,11 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
         })
         const plate = capture([p], { name: 'x' })
         expect(plate.tree?.kids?.[0]?.kids?.[0]?.leaf).toBe('text-line')
-        expect(plate.css).toContain('--xr-s: 16px; --xr-w: 600')
-        expect(plate.css).toContain('width: 300px; --xr-b: 24px')
+        expect(plate.css).toContain('--xr-s: 16px')
+        expect(plate.css).toContain('--xr-w: 600')
+        expect(plate.css).toContain('--xr-iw: 300px')
+        expect(plate.css).toContain('min-width: 300px')
+        expect(plate.css).toContain('--xr-b: 24px')
       })
 
       it('a generic (system-ui) font with no named face falls back', () => {
@@ -462,7 +465,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
             [0, 3],
             [320, 2],
           ],
-          naturalWidth: 80,
+          longestWord: 80,
         }
         document.body.innerHTML = `<p style="font-family: system-ui; font-size: 16px; line-height: 24px">three line paragraph here ok</p>`
         const p = firstChild()
@@ -477,7 +480,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
             [0, 3],
             [320, 2],
           ],
-          naturalWidth: 80,
+          longestWord: 80,
         }
         expectPillBar(
           mountRun({
@@ -496,7 +499,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
             [0, 3],
             [320, 2],
           ],
-          naturalWidth: 80,
+          longestWord: 80,
         }
         expectPillBar(
           mountRun({
@@ -510,13 +513,13 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
       })
 
       it('an unbreakable token wider than the container falls back (the spike failure)', () => {
-        // naturalWidth (widest forced line) exceeds the 300px container.
+        // The longest word exceeds the 300px container.
         scenario = {
           bands: [
             [0, 3],
             [320, 2],
           ],
-          naturalWidth: 360,
+          longestWord: 360,
         }
         expectPillBar(
           mountRun({
@@ -528,10 +531,30 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
         )
       })
 
+      it('a run whose line count holds across its whole range falls back', () => {
+        // A two-line clamp holds it at two lines from its longest word up.
+        scenario = {
+          bands: [
+            [0, 5],
+            [60, 3],
+            [320, 2],
+          ],
+          longestWord: 80,
+        }
+        const p = mountRun({
+          text: 'two lines at every width it can have',
+          blockWidth: 300,
+          lines: 3,
+          lineHeight: 24,
+        })
+        stubLineClamp(p, 2)
+        expectPillBar(p)
+      })
+
       it('falls back when pretext disagrees with the rendered line count at capture', () => {
         // pretext predicts 2 lines at 300px, but the geometry rendered 3 — the
         // agreement check fails, so the rep declines rather than ship a wrong profile.
-        scenario = { bands: [[0, 2]], naturalWidth: 80 }
+        scenario = { bands: [[0, 2]], longestWord: 80 }
         expectPillBar(
           mountRun({
             text: 'rendered three lines but pretext says two',
@@ -553,7 +576,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
           [0, 3],
           [150, 2],
         ],
-        naturalWidth: 60,
+        longestWord: 60,
       }
       const p = mountRun({
         text: 'two line wrapping paragraph here now',
@@ -575,7 +598,7 @@ describe('@container line-count text rep (ADR 0019 §2)', () => {
           [320, 2],
           [480, 1],
         ],
-        naturalWidth: 80,
+        longestWord: 80,
       }
       const p = mountRun({
         text: 'a paragraph that wraps to three lines here',

@@ -27,7 +27,7 @@ _Avoid_: flash, exposure, blip
 
 ### Bone
 
-A single placeholder shape inside a Skeleton, styled by `--xr-bone-*` tokens. A Bone is one of five kinds: `box` (a rounded rectangle carrying author border-radius), `text-line`, `text-block`, `media` (replaced content with its own radius token), or `hidden` (explicit-only via a Hint or Walker; holds its measured box without painting). A Bone is the on-screen rendering of a Plate's Leaf.
+A single placeholder shape inside a Skeleton, styled by `--xr-bone-*` tokens. A Bone is one of five kinds: `box` (a rounded rectangle carrying author border-radius), `text-line`, `text-block`, `media` (replaced content with its own radius token), or `hidden` (explicit-only via a Hint or Walker; holds its measured box without painting). A Bone sets no width of its own; copied page rules size it like its original element, and the captured content width caps how wide it grows on its own. A Bone is the on-screen rendering of a Plate's Leaf.
 _Avoid_: leaf (the structural node), chip, block (alone; `text-block` is a kind), text (alone; the kind is `text-line`)
 
 ### Bundle

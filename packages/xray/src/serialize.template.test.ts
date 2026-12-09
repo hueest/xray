@@ -73,6 +73,28 @@ describe('templateIR', () => {
     expect(bundle.root.kids[0]?.count).toBe(3)
   })
 
+  it('sizes a templated photo and button to the median width hint and ratio', () => {
+    const card = (w: number, h: number): IRNode =>
+      ir('container', {
+        kids: [
+          ir('media', {
+            size: ['box-sizing: border-box', `--xr-iw: ${w}px`, `aspect-ratio: ${w} / ${h}`],
+          }),
+          ir('box', { size: ['box-sizing: border-box', `--xr-iw: ${w / 2}px`, 'height: 40px'] }),
+        ],
+      })
+    const bundle = root([card(300, 200), card(320, 180), card(340, 240)])
+    tmpl(bundle)
+    expect(bundle.root.kids[0]?.count).toBe(3)
+    const [photo, button] = bundle.root.kids[0]?.kids ?? []
+    expect(photo?.decls.size).toEqual([
+      'box-sizing: border-box',
+      '--xr-iw: 320px',
+      'aspect-ratio: 320 / 200',
+    ])
+    expect(button?.decls.size).toContain('--xr-iw: 160px')
+  })
+
   it('tolerates a minority FEATURED badge: the run still groups, the badge normalizes away', () => {
     const plain = () =>
       ir('container', { kids: [ir('text-line', { size: ['width: 20px', 'height: 16px'] })] })

@@ -56,7 +56,7 @@ Measure keeps only the skips that cannot wait: Stitch boundaries, `data-xr-ignor
 
 ## Pass semantics
 
-- **Flatten:** removes passthrough or coincident wrapper chains while preserving layout and accumulated spacing; never crosses a Stitch. Keeps wrappers carrying properties their box does not show: a border, a pinned `line-height`, or a `text-align`, `direction`, or `writing-mode` differing from the parent.
+- **Flatten:** removes passthrough or coincident wrapper chains while preserving layout and accumulated spacing; never crosses a Stitch. Keeps wrappers carrying properties their box does not show: a border, a pinned `line-height`, an author `width`, `min-width`, or `max-width` (since a Bone takes its width from surrounding rules, ADR 0019), or a `text-align`, `direction`, or `writing-mode` differing from the parent.
 - **Superset:** drops any Bone whose box lies wholly inside a solid (`box` or `media`) Bone's box, regardless of stacking or opacity. Outline or paint-less containers keep their children.
 - **Crop:** drops Bones, hidden Bones, and empty containers past the bottom or right fold, then prunes orphaned containers with no spacer because off-screen content causes no layout shift (LTR-first horizontally). Dropping unpainted nodes prevents empty containers and their Frames from surviving orphan pruning, and nodes with no area fall back to their nearest boxed ancestor. Two folds apply:
   - **Clipping ancestors:** scrolling or `overflow`-clipping ancestors fold at `CROP_BUFFER` times their visible height and width from their own top-left corner.

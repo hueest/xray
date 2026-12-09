@@ -11,9 +11,10 @@ import {
 } from './style-cache.ts'
 // Capture-only text oracle for offline `@container` reflow bands; never bundled into render paths (ADR 0019).
 import {
-  measureLineStats,
   prepareWithSegments,
   layout,
+  measureNaturalWidth,
+  walkLineRanges,
   type PreparedTextWithSegments,
 } from '@chenglou/pretext'
 
@@ -82,7 +83,15 @@ export function textBar(
     box: { x: rect.x, y: rect.y, width: rectW, height: rectH },
   }
   if (width > 0 && height > 0) {
-    node.decls.size = [`width: ${px(width)}`]
+    // Cap growth at the measured ink width while keeping `min-width` at the narrowest wrap width
+    // so non-wrapping label rows still scroll instead of squeezing.
+    node.decls.size = [`--xr-iw: ${px(width)}`]
+    const style = runStyle(run, state.styles)
+    const narrowest = ['nowrap', 'pre'].includes(style?.whiteSpace ?? '')
+      ? width
+      : Math.min(width, longestWord(run))
+    if (narrowest > 0 && !/^(?:vertical|sideways)/u.test(parentStyle?.writingMode ?? ''))
+      node.decls.size.push(`min-width: ${px(narrowest)}`)
     // `Range` rects measure tight glyphs rather than full line boxes; reserve whole line heights
     // for wrapped runs while single lines get their height from base CSS.
     if (lineCount > 1) {
@@ -96,6 +105,19 @@ export function textBar(
   }
   state.nodes.push(node)
   return node
+}
+
+function longestWord(run: readonly Text[]): number {
+  let widest = 0
+  for (const node of run) {
+    const range = node.ownerDocument.createRange()
+    for (const word of node.data.matchAll(/\S+/gu)) {
+      range.setStart(node, word.index)
+      range.setEnd(node, word.index + word[0].length)
+      widest = Math.max(widest, range.getBoundingClientRect().width)
+    }
+  }
+  return widest
 }
 
 // Mixed-type runs take typography facts from the first visible text node.
@@ -201,7 +223,9 @@ function hasUsableTextMetrics(win: Window): boolean {
 // Inline wrappers do not constrain wrapping; climb to the nearest block-level host.
 function wrappingBlock(parent: Element | null, styles: StyleCache): Element | null {
   for (let host = parent; host; host = host.parentElement) {
-    if (!isInlineish(styles.get(host).display)) return host
+    const display = styles.get(host).display
+    // A `display: contents` element has no box to wrap in.
+    if (!isInlineish(display) && display !== 'contents') return host
   }
   return parent
 }
@@ -263,26 +287,41 @@ const MAX_REP_LINES = 16
 function lineCountStepFunction(
   prepared: PreparedTextWithSegments,
   lh: number,
-  minWidth: number,
   maxWidth: number,
   maxLines: number,
 ): LineBand[] {
-  const bands: LineBand[] = []
-  let prev = -1
-  for (let w = minWidth; w <= maxWidth; w++) {
-    const lines = Math.min(maxLines, Math.max(1, layout(prepared, w, lh).lineCount))
-    if (lines !== prev) {
-      bands.push({ minWidth: w, lines })
-      prev = lines
+  const linesAt = (width: number): number =>
+    Math.min(maxLines, Math.max(1, layout(prepared, width, lh).lineCount))
+  // Line counts decrease monotonically with width, so binary search finds each wrap step without sweeping thousands of px.
+  const firstWhere = (from: number, test: (width: number) => boolean): number => {
+    let lo = from
+    let hi = maxWidth + 1
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (test(mid)) hi = mid
+      else lo = mid + 1
     }
+    return lo
+  }
+  const bands: LineBand[] = []
+  // Pretext breaks words wider than the line while CSS overflows by default, so start where the longest word fits.
+  let width = firstWhere(1, (w) => !breaksWord(prepared, w))
+  while (width <= maxWidth) {
+    const lines = linesAt(width)
+    bands.push({ minWidth: width, lines })
     if (lines === 1) break
+    width = firstWhere(width + 1, (w) => linesAt(w) < lines)
   }
   return bands
 }
 
-const REP_MIN_WIDTH = 16
-// Upper sweep bound since breakpoints are derived after the walk.
-const REP_MAX_WIDTH = 1920
+function breaksWord(prepared: PreparedTextWithSegments, width: number): boolean {
+  let broken = false
+  walkLineRanges(prepared, width, ({ start, end }) => {
+    if (start.graphemeIndex !== 0 || end.graphemeIndex !== 0) broken = true
+  })
+  return broken
+}
 
 // Emit a leaf-scoped `@container` wrapper + `text-block` bone whose height steps at
 // each wrap width, or return null to fall back to a fixed pill bar (ADR 0019).
@@ -341,21 +380,21 @@ function textLineCountRep(
     return null
   }
 
-  // Min-content width (maxWidth 1) checks for unbreakable tokens wider than the
-  // container, where the browser overflows one line while pretext wraps.
-  const longestToken = measureLineStats(prepared, 1).maxLineWidth
-  if (longestToken > containerWidth + 0.5) return null
-
   // Guard against font substitution or wrap divergence at the capture width.
   const predictedAtCapture = Math.max(1, layout(prepared, containerWidth, lh).lineCount)
   if (predictedAtCapture !== renderedLineCount(range)) return null
 
   const clamp = activeLineClamp(parent, state.styles)
+  // Fall back if unclamped capture exceeds the band cap so the baseline is not shorter than captured.
+  if (clamp === null && predictedAtCapture > MAX_REP_LINES) return null
   const maxLines = clamp === null ? MAX_REP_LINES : Math.min(MAX_REP_LINES, clamp)
-  const bands = lineCountStepFunction(prepared, lh, REP_MIN_WIDTH, REP_MAX_WIDTH, maxLines)
-  if (bands.length < 2) return null
+  const oneLine = Math.ceil(measureNaturalWidth(prepared))
+  const bands = lineCountStepFunction(prepared, lh, oneLine, maxLines)
+  // Fall back when a single band adds nothing over a pill bar, or when an overflowing word breaks pretext parity.
+  if (bands.length < 2 || (bands[0]?.minWidth ?? 0) > Math.ceil(containerWidth)) return null
 
   const wrapperId = state.nextId++
+  const containerId = state.nextId++
   const boneId = state.nextId++
   // Leaf-scoped name prevents author `@container` rules from hijacking the bone's queries.
   const containerName = `xr-t${wrapperId}`
@@ -365,34 +404,42 @@ function textLineCountRep(
     el: null,
     kind: 'text-block',
     kids: [],
-    depth: depth + 1,
+    depth: depth + 2,
     decls: {
       fallback: ['display: block', 'width: 100%', ...typeFacts(runStyle(run, state.styles))],
     },
     style: EMPTY_STYLE,
   }
-
+  // Separate query container so inline-size containment inherits the wrapper's grid column rather than collapsing to 0.
+  const containerNode: IRNode = {
+    id: containerId,
+    el: null,
+    kind: 'container',
+    kids: [boneNode],
+    depth: depth + 1,
+    decls: {
+      fallback: ['container-type: inline-size', `container-name: ${containerName}`],
+    },
+    style: EMPTY_STYLE,
+  }
+  // Grid track stands in for the dropped text's min/max-content width so empty Bones do not collapse in shrink-to-fit boxes.
   const wrapperNode: IRNode = {
     id: wrapperId,
     el: null,
     kind: 'container',
-    kids: [boneNode],
+    kids: [containerNode],
     depth,
     decls: {
       fallback: [
-        'display: inline-block',
-        'container-type: inline-size',
-        `container-name: ${containerName}`,
-        // Use the definite wrapping width plus `max-width: 100%` instead of
-        // `width: 100%`, because an empty bone collapses to 0 inside shrink-to-fit
-        // ancestors and would fall back to the tallest baseline band.
-        `width: ${px(containerWidth)}`,
-        'max-width: 100%',
+        'display: inline-grid',
+        'width: 100%',
+        `grid-template-columns: minmax(${px(bands[0]?.minWidth ?? 0)}, ${px(oneLine)})`,
       ],
     },
     style: EMPTY_STYLE,
   }
   state.nodes.push(wrapperNode)
+  state.nodes.push(containerNode)
   state.nodes.push(boneNode)
 
   // Emit ascending `min-width` bands at `SPEC_LEAF` so the widest matching band wins by source order.
@@ -407,8 +454,7 @@ function textLineCountRep(
   })
   for (let i = 1; i < bands.length; i++) {
     const band = bands[i]
-    // Wrapper never exceeds the rounded capture width, so bands above ceil(containerWidth) never match.
-    if (!band || band.minWidth > Math.ceil(containerWidth)) continue
+    if (!band) continue
     state.extraRules.push({
       ids: [boneId],
       decls: [`height: calc(${band.lines} * ${px(lh)})`],

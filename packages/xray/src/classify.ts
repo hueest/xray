@@ -12,8 +12,8 @@ import {
 } from './plate.ts'
 
 /**
- * Content-address id-form rules into per-plate sequential classes emitted in cascade order, and
- * replace node ids with class tokens (ADR 0007).
+ * Content-address id-form rules into per-plate sequential classes emitted in cascade order
+ * (fallbacks, layered, then unlayered), and replace node ids with class tokens (ADR 0007).
  */
 export function classify(
   rules: readonly PlateRule[],
@@ -30,12 +30,10 @@ export function classify(
   // Strip inert font decls before content-addressing so rules that differ only
   // by font properties deduplicate.
   const filtered = dropDeadDecls(rules)
-  // Emit losers first (layered rules lose to unlayered at flat specificity).
+  // Emit fallbacks before layered and unlayered author rules so layered author CSS still refines
+  // fallback guesses at flat specificity.
   const sorted = filtered.toSorted(
-    (a, b) =>
-      Number(b.layered ?? false) - Number(a.layered ?? false) ||
-      a.spec - b.spec ||
-      a.order - b.order,
+    (a, b) => cascadeGroup(a) - cascadeGroup(b) || a.spec - b.spec || a.order - b.order,
   )
 
   const nameForKey = new Map<string, string>()
@@ -97,6 +95,11 @@ export function classify(
   }
 
   return { tree: render(tree, nodeClasses, base.length), css: lines.join('\n') }
+}
+
+function cascadeGroup(rule: PlateRule): number {
+  if (rule.spec < 0) return 0
+  return rule.layered ? 1 : 2
 }
 
 // Strip the repeating Plate class prefix from stored tokens; chunk lowering restores it (ADR 0007).

@@ -25,7 +25,7 @@ The name-to-prefix mapping must be injective so distinct Plate names never colli
 
 ## Unlayered rules ordered by cascade rank
 
-Rules stay unlayered under `[data-xr-root] .token` (specificity `0,2,0`), reproducing the cascade purely by emission order (losers first, winners last): layered rules first (so rules captured inside `@layer` lose to unlayered ones), then by full specificity (`SPEC_FOLD = 'full'`), then by source order. Because cascade rank is part of the content key, two identical declaration bodies at different cascade positions become distinct classes with unambiguous relative order.
+Rules stay unlayered under `[data-xr-root] .token` (specificity `0,2,0`), reproducing the cascade purely by emission order (losers first, winners last): generated fallbacks first (so defaults like `width: fit-content` lose even to layered author rules like `width: 100%`), then layered rules (so rules captured inside `@layer` lose to unlayered ones), then by full specificity (`SPEC_FOLD = 'full'`), then by source order. Because cascade rank is part of the content key, two identical declaration bodies at different cascade positions become distinct classes with unambiguous relative order.
 
 Using CSS `@layer` per cascade tier was rejected for three reasons: unlayered host-app resets override layered skeleton rules; `@layer` inverts `!important`, letting author `!important` rules defeat View `display:none !important` Gates; and document-wide layer ordering complicates multi-Plate composition with no payload win.
 

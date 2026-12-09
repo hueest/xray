@@ -263,6 +263,35 @@ function diagnosticFor(roots: Element[], code: DiagnosticCode): CaptureDiagnosti
   return (captureIdForm(roots).diagnostics ?? []).find((d) => d.code === code)
 }
 
+describe('Bone sizes', () => {
+  const sized = (el: Element, width: number, height: number): Element => {
+    Object.defineProperty(el, 'getBoundingClientRect', {
+      value: () => ({ x: 0, y: 0, top: 0, left: 0, width, height, right: width, bottom: height }),
+    })
+    return el
+  }
+
+  it('gives a painted empty box only its height', () => {
+    const host = mount('<div style="background: rgb(255, 0, 0)"></div>')
+    sized(child(host), 480, 40)
+    const { css } = capture([host], { name: 'x' })
+    expect(css).toContain('box-sizing: border-box')
+    expect(css).toContain('height: 40px')
+    expect(css).not.toContain('480px')
+  })
+
+  it('sizes a content-box Bone by its content box and keeps its insets', () => {
+    const host = mount(
+      '<div style="box-sizing: content-box; padding: 10px; background: rgb(255, 0, 0)"></div>',
+    )
+    sized(child(host), 120, 40)
+    const { css } = capture([host], { name: 'x' })
+    expect(css).toContain('box-sizing: content-box')
+    expect(css).toContain('padding: 10px 10px 10px 10px')
+    expect(css).toContain('height: 20px')
+  })
+})
+
 describe('capture diagnostics', () => {
   it('records a pseudo-element skip without one entry per selector', () => {
     style('.banner::before { height: 10px } .banner::after { width: 10px }')

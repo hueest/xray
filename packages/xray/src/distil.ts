@@ -10,7 +10,15 @@ import {
 } from './ir.ts'
 import { normalizeDisplay } from './css.ts'
 import { type DiagnosticsCollector } from './diagnostics.ts'
-import { establishesInlineFlow, isInlineish, pad, px, pxValue, typeFacts } from './style-cache.ts'
+import {
+  boneSize,
+  establishesInlineFlow,
+  isInlineish,
+  pad,
+  px,
+  pxValue,
+  typeFacts,
+} from './style-cache.ts'
 
 // Small epsilon catches `opacity: 0.001` visually-hidden patterns while keeping faint readable ink.
 const INVISIBLE_OPACITY = 0.01
@@ -72,9 +80,10 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
     if (node.markKind === 'media') node.isMedia = true
     for (const kid of effectiveKids(node)) kid.dropped = { reason: 'collapsed' }
     const fallback: string[] = []
+    const display: string[] = []
     if (isInlineish(node.style.display)) {
-      fallback.push('display: inline-block')
-      if (node.markKind === 'media') fallback.push('vertical-align: middle')
+      display.push('display: inline-block')
+      if (node.markKind === 'media') display.push('vertical-align: middle')
     } else {
       const disp = normalizeDisplay(node.style.display)
       if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
@@ -91,9 +100,8 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
       ...(node.box
         ? {
             size: [
-              'box-sizing: border-box',
-              `width: ${px(node.box.width)}`,
-              `height: ${px(node.box.height)}`,
+              ...display,
+              ...boneSize(node.style, node.box, { hint: true, ratio: node.markKind === 'media' }),
             ],
           }
         : {}),
@@ -124,22 +132,14 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
     node.kind = 'box'
     for (const kid of effKids) kid.dropped = { reason: 'absorbed' }
     const fallback: string[] = []
-    if (isInlineish(node.style.display)) fallback.push('display: inline-block')
-    else {
-      const disp = normalizeDisplay(node.style.display)
-      if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
-    }
+    const display = isInlineish(node.style.display) ? ['display: inline-block'] : []
+    const disp = normalizeDisplay(node.style.display)
+    if (display.length === 0 && disp && disp !== 'block') fallback.push(`display: ${disp}`)
     node.decls = {
       ...node.decls,
       fallback,
       ...(node.box
-        ? {
-            size: [
-              'box-sizing: border-box',
-              `width: ${px(node.box.width)}`,
-              `height: ${px(node.box.height)}`,
-            ],
-          }
+        ? { size: [...display, ...boneSize(node.style, node.box, { hint: true, ratio: false })] }
         : {}),
     }
   }
@@ -153,11 +153,10 @@ function isLabelUnit(node: IRNode): boolean {
   const kind = effectiveKind(node)
   if (kind === 'text-line' || kind === 'text-block') return true
   if (kind !== 'container') return false
+  // Recurse through single-child wrappers so reflow wrappers (two levels above their bar) still match.
   const kids = effectiveKids(node)
   const only = kids[0]
-  if (kids.length !== 1 || only === undefined) return false
-  const onlyKind = effectiveKind(only)
-  return (onlyKind === 'text-line' || onlyKind === 'text-block') && effectiveKids(only).length === 0
+  return kids.length === 1 && only !== undefined && isLabelUnit(only)
 }
 
 interface InkVisibility {
@@ -193,11 +192,17 @@ export function foldGlyphRowsIR(node: IRNode): void {
       const height = Math.max(icon.box.y + icon.box.height, unit.box.y + unit.box.height) - top
       const text = unit.kind === 'text-line' ? unit : unit.kids[0]
       const facts = text?.decls.fallback.filter((decl) => decl.startsWith('--xr-')) ?? []
+      // Preserve the icon width while letting the text shrink only as far as it could alone.
+      const min = sizeDim(text?.decls.size ?? [], 'min-width')
       unit.folded = {
         box: { x: left, y: top, width, height },
         decls: {
           fallback: ['display: inline-block', 'vertical-align: middle', ...facts],
-          size: [`width: ${px(width)}`, `--xr-b: ${px(height)}`],
+          size: [
+            `--xr-iw: ${px(width)}`,
+            ...(min ? [`min-width: ${px(width - unit.box.width + min)}`] : []),
+            `--xr-b: ${px(height)}`,
+          ],
         },
       }
       icon.dropped = { reason: 'folded' }
@@ -238,6 +243,8 @@ function isPassthroughWrapper(node: IRNode): boolean {
   if (node.decls.carried && node.decls.carried.length > 0) return false
   if (node.setsInherited) return false
   if (node.decls.fallback.some((decl) => decl.startsWith('line-height:'))) return false
+  // Bones take their width from the page's rules, so a wrapper's own width still sizes its child.
+  if (node.decls.author?.some((rule) => rule.decls.some((decl) => SIZING.test(decl)))) return false
   if (BORDER_WIDTHS.some((side) => pad(node.style[side]) > 0)) return false
   const child = node.kids[0]
   if (!child || !boxesCoincide(node.box, child.box)) return false
@@ -246,6 +253,8 @@ function isPassthroughWrapper(node: IRNode): boolean {
   if (node.style.transform && node.style.transform !== 'none') return false
   return true
 }
+
+const SIZING = /^\s*(min-|max-)?(width|inline-size)\s*:/u
 
 const BORDER_WIDTHS = [
   'borderTopWidth',
@@ -628,26 +637,31 @@ function applyMedianDims(template: IRNode, cells: readonly IRNode[]): void {
     const leafDecls = effectiveDecls(leaf)
     if (!leafDecls.size) continue
     const leafKind = effectiveKind(leaf)
-    const widths: number[] = []
-    const heights: number[] = []
+    const others: (readonly string[])[] = []
     for (const list of lists) {
       const other = list[i]
       if (!other) continue
       const otherDecls = effectiveDecls(other)
       if (effectiveKind(other) !== leafKind || !otherDecls.size) continue
-      const w = sizeDim(otherDecls.size, 'width')
-      const h = sizeDim(otherDecls.size, 'height')
-      if (w !== null) widths.push(w)
-      if (h !== null) heights.push(h)
+      others.push(otherDecls.size)
     }
-    const w = medianRounded(widths)
-    const h = medianRounded(heights)
     let size = leafDecls.size
-    if (w !== null) size = withDim(size, 'width', w)
-    if (h !== null) size = withDim(size, 'height', h)
+    for (const prop of MEDIAN_DIMS) {
+      const value = medianRounded(others.flatMap((decls) => sizeDim(decls, prop) ?? []))
+      if (value !== null) size = withDim(size, prop, value)
+    }
+    const ratios = others.map(sizeRatio).filter((ratio) => ratio !== null)
+    const ratioW = medianRounded(ratios.map(([w]) => w))
+    const ratioH = medianRounded(ratios.map(([, h]) => h))
+    if (ratioW !== null && ratioH !== null)
+      size = size.map((decl) =>
+        decl.startsWith('aspect-ratio:') ? `aspect-ratio: ${ratioW} / ${ratioH}` : decl,
+      )
     leafDecls.size = size
   }
 }
+
+const MEDIAN_DIMS = ['width', 'min-width', 'height', '--xr-iw'] as const
 
 // Exclude `text-block` bones because they reflow via `@container` bands rather than fixed dimensions.
 function fixedSizeLeaves(node: IRNode): IRNode[] {
@@ -670,6 +684,14 @@ function sizeDim(decls: readonly string[], prop: string): number | null {
   for (const decl of decls) {
     const colon = decl.indexOf(':')
     if (colon > 0 && decl.slice(0, colon).trim() === prop) return pxValue(decl.slice(colon + 1))
+  }
+  return null
+}
+
+function sizeRatio(decls: readonly string[]): [number, number] | null {
+  for (const decl of decls) {
+    const match = /^aspect-ratio:\s*([\d.]+)\s*\/\s*([\d.]+)$/u.exec(decl)
+    if (match) return [Number(match[1]), Number(match[2])]
   }
   return null
 }
