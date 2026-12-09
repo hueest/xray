@@ -7,21 +7,16 @@ export default defineConfig([
     format: ['esm'],
     platform: 'node',
     dts: true,
-    clean: true,
+    // Remove stale skill copies so deleted root guides do not ship.
+    clean: ['dist', 'skills'],
     failOnWarn: true,
     // Emit .js/.d.ts for type:module instead of platform:'node''s .mjs/.d.mts default.
     fixedExtension: false,
     copy: [
       // npm auto-includes LICENSE from the package root, while the canonical copy lives at repo root.
       { from: '../../LICENSE', to: '.' },
-      // Copy guides and glossary into the skill so agents read docs matching the installed version.
-      {
-        from: [
-          '../../apps/website/src/content/docs/guides/*.md',
-          '../../apps/website/src/content/docs/glossary.md',
-        ],
-        to: 'skills/xray/references',
-      },
+      // Bundle the root skill at the tarball root where pnpm discovers package skills.
+      { from: '../../skills', to: '.' },
     ],
   },
   {

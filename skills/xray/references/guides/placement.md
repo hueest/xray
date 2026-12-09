@@ -25,9 +25,9 @@ Place `<Skeleton>` inside a card rather than around it. A Plate keeps a card's b
 
 ## Several small Skeletons
 
-Prefer one `<Skeleton>` per data source over a single one wrapping the entire page. Each region reveals its content as soon as its own data arrives instead of waiting for the slowest request. Smaller Plates are also easier to review in diffs and faster to re-capture. A `<Skeleton>` rendered inside another `<Skeleton>` becomes a [Stitch](/guides/nested-skeletons/).
+Prefer one `<Skeleton>` per data source over a single one wrapping the entire page. Each region reveals its content as soon as its own data arrives instead of waiting for the slowest request. Smaller Plates are also easier to review in diffs and faster to re-capture. A `<Skeleton>` rendered inside another `<Skeleton>` becomes a [Stitch](./nested-skeletons.md).
 
-A capture that exceeds the [Collect limits](/guides/capture-customization/#collect-limits) is refused, which usually means the `<Skeleton>` sits too high in the tree.
+A capture that exceeds the [Collect limits](./capture-customization.md#collect-limits) is refused, which usually means the `<Skeleton>` sits too high in the tree.
 
 ## Mark the region busy
 
@@ -51,7 +51,7 @@ Wrap the real content in a `<Skeleton>` using that Plate, and render the same Pl
 
 Multiple `<Skeleton>` components can share a Plate. The one rendering real content performs the capture; if several are mounted with real content, the first in document order writes.
 
-Because these are separate instances, unmounting the gate's `<Skeleton>` and mounting the screen's resets the [display timing delay](/guides/display-timing/), causing the skeleton to disappear for up to 250ms before fading back in. Whenever the gate and screen can share a single mounted `<Skeleton>` by folding the gate check into `loading`, there is no visual gap.
+Because these are separate instances, unmounting the gate's `<Skeleton>` and mounting the screen's resets the [display timing delay](./display-timing.md), causing the skeleton to disappear for up to 250ms before fading back in. Whenever the gate and screen can share a single mounted `<Skeleton>` by folding the gate check into `loading`, there is no visual gap.
 
 ## Import the Plate next to its component
 

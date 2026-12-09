@@ -22,8 +22,8 @@ You can pass the same pair to the React adapter:
 
 ## Differences from the Vite plugin
 
-- **Single View:** `captureElement` captures only the current viewport width. There is no Session and no [Sweep](/guides/sweep/).
+- **Single View:** `captureElement` captures only the current viewport width. There is no Session and no [Sweep](./sweep.md).
 - **No Stitches in `renderPlateHtml`:** A Plate containing a nested `<Skeleton>` needs a framework adapter to mount child Plates, so `renderPlateHtml` throws if it encounters a Stitch.
-- **Oversized captures throw:** `captureElement` throws `CaptureTooLargeError` when a subtree exceeds the [Collect limits](/guides/capture-customization/#collect-limits), whereas the Vite plugin skips the capture and reports it.
+- **Oversized captures throw:** `captureElement` throws `CaptureTooLargeError` when a subtree exceeds the [Collect limits](./capture-customization.md#collect-limits), whereas the Vite plugin skips the capture and reports it.
 
-`captureElement` accepts the same `collect`, `crop`, and `walker` options as the plugin. See [Capture customization](/guides/capture-customization/) for details.
+`captureElement` accepts the same `collect`, `crop`, and `walker` options as the plugin. See [Capture customization](./capture-customization.md) for details.

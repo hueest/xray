@@ -75,4 +75,4 @@ Keep two codegen details in mind:
 
 - **Dev-only:** Production builds never import `fixture` exports or ship Record/Replay code.
 - **Git-tracked and reviewable:** Commit Plate modules for reproducible captures, or hand-author a `fixture` export for awkward states. Because the module executes in dev, review changes in pull requests and scrub sensitive data from authenticated views before committing.
-- **One Fixture per Plate:** Input data does not depend on viewport width, so one recorded Fixture paired with a [Sweep](/guides/sweep/) captures every View without live backend state.
+- **One Fixture per Plate:** Input data does not depend on viewport width, so one recorded Fixture paired with a [Sweep](./sweep.md) captures every View without live backend state.

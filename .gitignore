@@ -2,8 +2,8 @@ node_modules
 dist
 # build-time mirror of the root LICENSE (tsdown copy)
 packages/xray/LICENSE
-# build-time copy of the guides for the package skill (tsdown copy)
-packages/xray/skills/xray/references
+# build-time copy of the root agent skill (tsdown copy)
+packages/xray/skills
 coverage
 *.tsbuildinfo
 *.log

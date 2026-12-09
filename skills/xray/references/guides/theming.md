@@ -5,7 +5,7 @@ description: Style skeleton bones and display timing with inheritable CSS custom
 
 xray themes skeletons through inheritable CSS custom properties, with no theme props or JavaScript config. Set tokens on `:root`, a layout section, a Plate root, or a single leaf, and they cascade into every skeleton inside.
 
-Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-frame-color` styles container Frames (the visible borders a card or row keeps while loading), and `--xr-skeleton-*` controls whole-skeleton [display timing](/guides/display-timing/).
+Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-frame-color` styles container Frames (the visible borders a card or row keeps while loading), and `--xr-skeleton-*` controls whole-skeleton [display timing](./display-timing.md).
 
 | Token                                                         | Default                        | Role                                                                                                       |
 | ------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |

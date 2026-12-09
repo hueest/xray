@@ -3,7 +3,7 @@ title: The Sweep
 description: Capture every responsive View of every mounted skeleton in one click with the companion browser extension.
 ---
 
-Capturing Views manually requires resizing the browser through every width band. With the companion extension connected, pressing **record** in the [HUD](/guides/hud-light-box/) runs a **Sweep**: it steps the viewport through every discovered width band, captures every mounted `<Skeleton>` at each width, and writes the Plates automatically when finished.
+Capturing Views manually requires resizing the browser through every width band. With the companion extension connected, pressing **record** in the [HUD](./hud-light-box.md) runs a **Sweep**: it steps the viewport through every discovered width band, captures every mounted `<Skeleton>` at each width, and writes the Plates automatically when finished.
 
 Your page acts as the controller and the extension acts as a minimal executor. The extension accepts only an allowlisted set of viewport-emulation commands and never reads page data.
 

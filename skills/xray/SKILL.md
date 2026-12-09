@@ -9,21 +9,21 @@ xray captures skeletons from real components while the Vite dev server runs and 
 
 ## Read first
 
-The guides in `references/` match the installed version of `@hueest/xray`. Trust them over prior memory, and read the relevant guide before changing code. Internal links inside those files use site paths: `/guides/sweep/` maps to `references/sweep.md`, and `/glossary/` maps to `references/glossary.md`.
+The guides in `references/` match the installed version of `@hueest/xray`. Trust them over prior memory, and read the relevant guide before changing code.
 
-| Task                                                          | Read                                                 |
-| ------------------------------------------------------------- | ---------------------------------------------------- |
-| Decide what a Skeleton wraps, share a Plate, lazy routes      | `references/placement.md`                            |
-| Capture or inspect Plates from a browser tool                 | `references/agents.md`                               |
-| Cover every width, understand why a save dropped one          | `references/responsive-views.md`                     |
-| Nest a Skeleton inside another Skeleton                       | `references/nested-skeletons.md`                     |
-| Fix wrong shapes, refused captures, table rows, or long lists | `references/capture-customization.md`                |
-| Style colors, radius, dark mode, or animation                 | `references/theming.md`                              |
-| Fix a skeleton that flashes or appears too late               | `references/display-timing.md`                       |
-| Capture hard-to-reach states by recording and replaying data  | `references/fixtures.md`                             |
-| Use the dev HUD and the browser extension                     | `references/hud-light-box.md`, `references/sweep.md` |
-| Capture at runtime without the Vite plugin                    | `references/core.md`                                 |
-| Look up glossary terms (Plate, View, Bone, Frame, Stitch)     | `references/glossary.md`                             |
+| Task                                                               | Read                                                               |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Decide what a Skeleton wraps, share a Plate, lazy routes           | `references/guides/placement.md`                                   |
+| Capture or inspect Plates from a browser tool                      | `references/guides/agents.md`                                      |
+| Cover every width, understand why a save dropped one               | `references/guides/responsive-views.md`                            |
+| Nest a Skeleton inside another Skeleton                            | `references/guides/nested-skeletons.md`                            |
+| Fix wrong shapes, refused captures, table rows, or long lists      | `references/guides/capture-customization.md`                       |
+| Style colors, radius, dark mode, or animation                      | `references/guides/theming.md`                                     |
+| Fix a skeleton that flashes or appears too late                    | `references/guides/display-timing.md`                              |
+| Capture hard-to-reach states by recording and replaying data       | `references/guides/fixtures.md`                                    |
+| Use the dev HUD and the browser extension                          | `references/guides/hud-light-box.md`, `references/guides/sweep.md` |
+| Capture at runtime without the Vite plugin                         | `references/guides/core.md`                                        |
+| Look up glossary terms (Plate, View, Bone, Frame, Stitch, Session) | `references/glossary.md`                                           |
 
 ## Capture
 

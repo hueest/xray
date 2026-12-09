@@ -21,7 +21,7 @@ The skeleton mounts immediately so layout space is reserved from the first frame
 
 ## Customize timing
 
-All three tokens are inheritable CSS custom properties, configured like any other [theming token](/guides/theming/):
+All three tokens are inheritable CSS custom properties, configured like any other [theming token](./theming.md):
 
 ```css
 /* Global defaults */

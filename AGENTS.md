@@ -18,21 +18,22 @@
 
 ## Where the docs live
 
-The root keeps `README.md`, `AGENTS.md`, `DESIGN.md`, and the `CLAUDE.md` symlink. Internal decision records live in `docs/adr/`, and public docs live as website pages under `apps/website/src/content/docs/`:
+The root keeps `README.md`, `AGENTS.md`, `DESIGN.md`, and the `CLAUDE.md` symlink. Internal decision records live in `docs/adr/`. Public docs live as website pages under `apps/website/src/content/docs/`, except the guides and the glossary, which live in the agent skill under `skills/xray/references/`. The site renders them as pages, the package build copies the skill, and the site serves it at `/.well-known/agent-skills/` and in `/llms.txt`.
 
 | Doc                     | Path                                            | Skill             |
 | ----------------------- | ----------------------------------------------- | ----------------- |
 | Design system           | `DESIGN.md`                                     | -                 |
 | Decision records (ADRs) | `docs/adr/NNNN-*.md`                            | `grill-with-docs` |
-| Domain glossary         | `apps/website/src/content/docs/glossary.md`     | `grill-with-docs` |
+| Domain glossary         | `skills/xray/references/glossary.md`            | `grill-with-docs` |
+| Guides                  | `skills/xray/references/guides/*.md`            | -                 |
 | Architecture map        | `apps/website/src/content/docs/architecture.md` | -                 |
 | Roadmap                 | `apps/website/src/content/docs/roadmap.md`      | -                 |
 
-ADRs and website content use lowercase-kebab filenames. Website pages are public-facing: keep their tone public and their links site-relative or pointing to `github.com/hueest/xray`.
+ADRs, website content, and skill references use lowercase-kebab filenames. Website pages and the skill are public-facing: keep their tone public. Website pages link site-relative. The skill links to its own files with relative `.md` paths, which the site turns into page links, and to anything else with full `https://` URLs.
 
 ## Skill-flow overrides
 
-- **`grill-with-docs`:** The glossary lives at `apps/website/src/content/docs/glossary.md` (overriding the root default), and decision records live in `docs/adr/`. Sharpen domain terms in the glossary page.
+- **`grill-with-docs`:** The glossary lives at `skills/xray/references/glossary.md` (overriding the root default), and decision records live in `docs/adr/`. Sharpen domain terms in the glossary page.
 
 ## Design work and ADRs
 

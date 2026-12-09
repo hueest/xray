@@ -3,7 +3,7 @@ title: Agent calls
 description: Capture, save, and inspect Plates from an agent's browser tool or the console.
 ---
 
-The dev client exposes five calls on `window.__XRAY__`. They mirror the [HUD controls](/guides/hud-light-box/), wait until the page settles, and return plain JSON so an agent can drive captures through its browser eval tool. These calls exist under `vite dev` only, with or without the HUD enabled.
+The dev client exposes five calls on `window.__XRAY__`. They mirror the [HUD controls](./hud-light-box.md), wait until the page settles, and return plain JSON so an agent can drive captures through its browser eval tool. These calls exist under `vite dev` only, with or without the HUD enabled.
 
 | Call                   | Action                                                                  | Returns                          |
 | ---------------------- | ----------------------------------------------------------------------- | -------------------------------- |
@@ -30,7 +30,7 @@ Nothing writes to disk until you call `stop()`. Saving replaces a Plate's Views 
 
 Pass `names` to scope a Session: `capture(['hero'])` records only `hero`, and `stop()` then writes only `hero`.
 
-With the [Sweep extension](/guides/sweep/) connected, the Session visits every width and saves automatically in one call:
+With the [Sweep extension](./sweep.md) connected, the Session visits every width and saves automatically in one call:
 
 ```js
 await __XRAY__.sweep() // [{ name: 'hero', status: 'changed', lost: [], gained: [{ min: 768 }] }, …]
@@ -77,11 +77,11 @@ A call that cannot run rejects or throws with the reason, whereas the HUD logs a
 
 Everything else on `__XRAY__` lives under `__XRAY__.internal`. The React adapter and HUD depend on it, and its shape can change without notice.
 
-## The package skill
+## The agent skill
 
-`@hueest/xray` ships an agent skill in `skills/xray` alongside the guides for the installed version. It directs coding agents to the right guide for each task, lists the rules that keep captures from losing work, and defines when a capture is complete.
+The xray agent skill directs coding agents to the right guide for each task, lists the rules that keep captures from losing work, and defines when a capture is complete. These guides ship inside the skill so the agent always reads docs matching the version it works with.
 
-pnpm 12.11 or later links skills from direct dependencies into your project's agent folders (such as `.claude/skills` and `.agents/skills`) once you approve the package:
+`@hueest/xray` ships the skill in `skills/xray`. pnpm 12.11 or later links skills from direct dependencies into your project's agent folders (such as `.claude/skills` and `.agents/skills`) once you approve the package:
 
 ```sh
 pnpm approve @hueest/xray
@@ -91,4 +91,10 @@ With npm, run the `skills` CLI to link the skill from `node_modules` into `.agen
 
 ```sh
 npx skills sync
+```
+
+Without the package installed, the `skills` CLI installs the latest skill from the docs site, and [llms.txt](https://xray-js.dev/llms.txt) lists its files:
+
+```sh
+pnpx skills add xray-js.dev
 ```

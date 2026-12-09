@@ -41,7 +41,7 @@ The dev server generates `src/plates/xray-env.gen.d.ts` to type `virtual:xray/pl
 
 ## Agents
 
-`@hueest/xray` ships an agent skill in `skills/xray` alongside the guides for the installed version. With pnpm 12.11 or later, run `pnpm approve @hueest/xray` after installing so pnpm links the skill into your project's agent folders. With npm, run `npx skills sync`. Coding agents drive captures through five calls on `window.__XRAY__`; see the [Agent calls guide](https://xray-js.dev/guides/agents/).
+`@hueest/xray` ships an agent skill in `skills/xray` alongside the guides for the installed version. With pnpm 12.11 or later, run `pnpm approve @hueest/xray` after installing so pnpm links the skill into your project's agent folders. With npm, run `npx skills sync`. Without installing the package, run `pnpx skills add xray-js.dev` to install the latest skill from the site. Coding agents drive captures through five calls on `window.__XRAY__`; see the [Agent calls guide](https://xray-js.dev/guides/agents/).
 
 ## Learn more
 

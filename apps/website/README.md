@@ -36,6 +36,7 @@ After creating the Workers project, attach `xray-js.dev` once in the Cloudflare 
 - [ ] A guide page renders (for example, `https://xray-js.dev/guides/responsive-views/`).
 - [ ] A TypeDoc reference page renders (for example, `https://xray-js.dev/reference/api/xray/`) with linked types resolving.
 - [ ] `https://xray-js.dev/llms.txt` returns 200.
+- [ ] `pnpx skills add xray-js.dev` installs `SKILL.md` and its `references/`.
 - [ ] `https://xray-js.dev/sitemap-index.xml` returns 200.
 - [ ] Outbound links to [GitHub](https://github.com/hueest/xray) and [npm](https://www.npmjs.com/package/@hueest/xray) return 200.
 - [ ] Search works (Pagefind index built during `astro build`).

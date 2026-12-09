@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config'
 import starlight from '@astrojs/starlight'
+import { satteri } from '@astrojs/markdown-satteri'
 import mermaid from 'astro-mermaid'
 import starlightTypeDoc, {
   createStarlightTypeDocPlugin,
@@ -14,6 +15,22 @@ const [virtualTypeDoc, virtualTypeDocSidebarGroup] = createStarlightTypeDocPlugi
 
 export default defineConfig({
   site: 'https://xray-js.dev',
+  markdown: {
+    processor: satteri({
+      mdastPlugins: [
+        // Skill guides use relative .md links for disk traversal; rewrite them to site page URLs.
+        {
+          name: 'skill-links',
+          link(node, ctx) {
+            const at = ctx.fileURL?.pathname.split('/skills/xray/references/')[1]
+            if (!at || !/^[\w.-]+(\/[\w.-]+)*\.md(#|$)/.test(node.url)) return
+            const url = new URL(node.url, `https://site/${at}`)
+            ctx.setField(node, 'url', url.pathname.replace(/\.md$/, '/') + url.hash)
+          },
+        },
+      ],
+    }),
+  },
   // Self-host fonts with metric-matched fallbacks to avoid layout shift on swap; rendered via Head.astro.
   fonts: [
     {

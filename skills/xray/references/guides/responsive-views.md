@@ -26,13 +26,13 @@ Each save reports its outcome. The dev server logs one line per Plate, and the H
 
 1. Start your Vite dev server with xray enabled.
 2. Render your `<Skeleton plate={plate} loading={loading}>` component into its loaded state.
-3. Press **record** in the [HUD](/guides/hud-light-box/), or open the page with `?xray-capture`.
+3. Press **record** in the [HUD](./hud-light-box.md), or open the page with `?xray-capture`.
 4. Resize the browser through each width band and let the component render ready at each one.
 5. Press stop to end the Session and write the Plate, then commit `src/plates/<name>.ts`.
 
-With the [Sweep extension](/guides/sweep/) connected, pressing **record** runs a Sweep instead of steps 4 and 5: it visits every band and ends the Session automatically. Stopping a Sweep early writes only the widths reached so far. A page opened with `?xray-capture` is already recording, so it does not start a Sweep.
+With the [Sweep extension](./sweep.md) connected, pressing **record** runs a Sweep instead of steps 4 and 5: it visits every band and ends the Session automatically. Stopping a Sweep early writes only the widths reached so far. A page opened with `?xray-capture` is already recording, so it does not start a Sweep.
 
-If a component changes only through CSS, one structural capture covers multiple widths. If it swaps markup with JavaScript, xray records a Projection for each distinct View. To automate resizing across every width band, use the [Sweep](/guides/sweep/).
+If a component changes only through CSS, one structural capture covers multiple widths. If it swaps markup with JavaScript, xray records a Projection for each distinct View. To automate resizing across every width band, use the [Sweep](./sweep.md).
 
 ## Fill missing Views
 

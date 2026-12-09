@@ -89,13 +89,13 @@ captureElement([el], { name: 'demo', crop: { height: Infinity } })
 
 Crop runs at capture time, so changes take effect on the next capture rather than on page reload.
 
-CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A viewport unit such as `'150vh'` follows the capture window height (`2400px` during a [Sweep](/guides/sweep/), or your browser window height during a manual capture). Use `px` or `rem` when you want identical Plates across machines.
+CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A viewport unit such as `'150vh'` follows the capture window height (`2400px` during a [Sweep](./sweep.md), or your browser window height during a manual capture). Use `px` or `rem` when you want identical Plates across machines.
 
 Scrolling and clipping containers also crop their own content at 1.5 times their visible size regardless of `crop`. For example, a horizontal carousel keeps the visible cards plus half a container width more no matter what `cropWidth` is set to. Fixed elements and stuck sticky elements stay visible when the page scrolls, so the Plate fold never drops them.
 
 ## Collect limits
 
-Captures that exceed size limits are refused before anything writes to disk. The HUD badges the Plate and the console warns that the `<Skeleton>` likely sits too high in the tree. In most cases, move the `<Skeleton>` lower in the tree or split it into [several small Skeletons](/guides/placement/#several-small-skeletons).
+Captures that exceed size limits are refused before anything writes to disk. The HUD badges the Plate and the console warns that the `<Skeleton>` likely sits too high in the tree. In most cases, move the `<Skeleton>` lower in the tree or split it into [several small Skeletons](./placement.md#several-small-skeletons).
 
 Three limits govern capture size:
 
