@@ -5,8 +5,16 @@
 - `pnpm run format`: format the whole repo first
 - `pnpm run lint`: run oxlint with type-checking repo-wide
 - `pnpm run typecheck`: run additional type-checks not covered by oxlint
-- `pnpm run test`: run vitest
+- `pnpm run test`: run vitest, including the browser suite (see Tests)
 - `pnpm run build`: confirm apps and packages build cleanly
+
+## Tests
+
+- `packages/xray` has two Vitest projects. `unit` runs in Node or happy-dom, and neither has layout. `browser` runs `packages/xray/src/*.browser.test.ts` in Chromium, Firefox and WebKit, installed once with `pnpm --filter @hueest/xray exec playwright install --only-shell chromium firefox webkit`. Run one with `pnpm --filter @hueest/xray test --project unit`, or one row with `--project "browser (chromium)" -t "<row name>"`.
+- Anything about where a Bone lands or how big it is goes in the browser suite. New unit tests check that a declaration or a diagnostic code is there, not exact CSS strings.
+- A layout bug found in a real app becomes a row in `packages/xray/src/__fixtures__/browser-rows.ts` before it's fixed. A row xray can't get right yet has a `gap`, which makes it an expected failure. When a fix makes it pass, delete the `gap`.
+- When two CSS designs compete, write each by hand on a scratch page and compare them in the three engines through Playwright before changing the generator. Don't keep the page.
+- `PLATE_BYTES` in `packages/xray/src/core.browser.test.ts` is the rows' total Plate size. A deliberate change in size, or a new row, updates it in the same commit.
 
 ## Where the docs live
 

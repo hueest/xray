@@ -39,8 +39,9 @@ The dev server generates `src/plates/xray-env.gen.d.ts` to type `virtual:xray/pl
 
 ```sh
 pnpm install
+pnpm --filter @hueest/xray exec playwright install --only-shell chromium firefox webkit
 pnpm build        # tsdown
-pnpm test         # vitest
+pnpm test         # vitest, unit tests in Node and browser tests in the three engines
 pnpm lint         # oxlint
 pnpm format       # oxfmt
 pnpm typecheck    # wxt prepare + oxlint + astro check

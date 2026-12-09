@@ -43,6 +43,10 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      # Pinned engines, so a runner image update can't move layout results.
+      - name: Install browsers
+        run: pnpm --filter @hueest/xray exec playwright install --with-deps --only-shell chromium firefox webkit
+
       - name: Test
         run: pnpm run test
 
@@ -81,8 +85,9 @@ jobs:
       - name: Install peer combo (react ${{ matrix.react }}, vite ${{ matrix.vite }})
         run: pnpm --filter @hueest/xray add -D react@${{ matrix.react }} react-dom@${{ matrix.react }} vite@${{ matrix.vite }}
 
+      # Layout doesn't depend on the react or vite version, so the browser tests run in gates only.
       - name: Test
-        run: pnpm --filter @hueest/xray test
+        run: pnpm --filter @hueest/xray test --project unit
 
       - name: Build
         run: pnpm --filter @hueest/xray build

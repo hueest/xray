@@ -10,3 +10,5 @@ coverage
 .DS_Store
 *.tgz
 example-capture.json
+# failure screenshots from the browser tests
+.vitest

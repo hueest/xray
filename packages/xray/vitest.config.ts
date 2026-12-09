@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { playwright } from '@vitest/browser-playwright'
 import solid from '@solidjs/vite-plugin'
 
 // Scope the Solid transform to HUD files so React adapters keep the default TSX transform.
@@ -7,6 +8,32 @@ export default defineConfig({
   // @solidjs/web's node condition points at the SSR build where `render` throws; HUD tests mount.
   resolve: { conditions: ['development', 'browser'] },
   test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: ['src/**/*.browser.test.ts'],
+        },
+      },
+      // Layout tests run in real engines because happy-dom has no layout, and after unit tests
+      // so three browser engines do not starve CPU-heavy tests like the tsc check.
+      {
+        test: {
+          name: 'browser',
+          sequence: { groupOrder: 1 },
+          include: ['src/**/*.browser.test.ts'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            viewport: { width: 1280, height: 800 },
+            instances: [{ browser: 'chromium' }, { browser: 'firefox' }, { browser: 'webkit' }],
+          },
+        },
+      },
+    ],
     // vite-plugin-solid defaults to jsdom (uninstalled); pin back to node for per-file pragmas.
     environment: 'node',
     server: {
