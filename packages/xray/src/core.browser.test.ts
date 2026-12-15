@@ -3,8 +3,9 @@ import { page } from 'vitest/browser'
 import { expectBones, expectNear, mount, overflow, place } from './__fixtures__/browser-harness.ts'
 import { ROWS, svg, WIDTHS } from './__fixtures__/browser-rows.ts'
 import { serializePlate } from './chunk.ts'
-import { composeCss, renderPlateHtml } from './core.ts'
+import { captureElement, composeCss, renderPlateHtml } from './core.ts'
 import { captureView, distilPlate } from './measure.ts'
+import { BASE_CSS } from './plate.ts'
 import { serializePlateIR } from './serialize.ts'
 
 for (const { name, html, css, bones, widths = WIDTHS, gap } of ROWS) {
@@ -43,7 +44,7 @@ it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
 })
 
 // Summed gzipped Plate size across ROWS in the largest engine; update on deliberate changes.
-const PLATE_BYTES = 17_640
+const PLATE_BYTES = 17_930
 
 it('keeps the Plates within a quarter of their recorded size', async () => {
   let bytes = 0
@@ -92,5 +93,263 @@ it('shows the View captured on each side of a breakpoint', async () => {
       expectNear(got.x, want.x, `cell ${i} left at ${width}px`)
       expectNear(got.width, want.width, `cell ${i} width at ${width}px`)
     }
+  }
+})
+
+function placeXY(el: Element, half: Element) {
+  const box = el.getBoundingClientRect()
+  const origin = half.getBoundingClientRect()
+  return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height }
+}
+
+it('preserves escaped responsive utility classes across a breakpoint', async () => {
+  const saved = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(1000, 800)
+    document.body.style.margin = '0'
+    document.body.innerHTML = `<style>
+      .row { display: flex; gap: 16px }
+      .grid { display: grid; gap: 12px }
+      .gallery { flex: 1; min-width: 0 }
+      .details { flex: 1; min-width: 0 }
+      .thumb { height: 48px; background: #ccc; box-sizing: border-box }
+      .info { height: 64px; background: #ccc }
+      .after { margin-top: 16px; height: 40px; background: #bbb }
+      .w-1\\/6 { width: 16.6667% }
+      .py-1\\.5 { padding-block: 6px }
+      @media (width < 48rem) {
+        .max-md\\:flex-col { flex-direction: column }
+      }
+      @media (width >= 48rem) {
+        .md\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+      }
+    </style>
+    <div class="real">
+      <div class="row max-md:flex-col">
+        <div class="gallery grid md:grid-cols-2">
+          <div class="thumb py-1.5 t1"></div>
+          <div class="thumb py-1.5 t2"></div>
+        </div>
+        <div class="details">
+          <div class="info d1"></div>
+          <div class="thumb w-1/6 d2"></div>
+        </div>
+      </div>
+      <div class="after sib"></div>
+    </div>
+    <div class="skel"></div>`
+
+    const real = document.querySelector('.real')!
+    const skel = document.querySelector('.skel')!
+    // Capture one View at desktop width so the breakpoint switch relies on copied CSS.
+    const { plate, css } = captureElement([real], { name: 'escaped-media' })
+    skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+
+    const targets = ['.t1', '.t2', '.d1', '.d2', '.sib']
+    for (const width of [1000, 390]) {
+      // eslint-disable-next-line no-await-in-loop -- one viewport at a time
+      await page.viewport(width, 800)
+      expect(overflow(document.documentElement), `doc overflow at ${width}px`).toBeLessThanOrEqual(
+        0,
+      )
+      expectNear(overflow(skel), overflow(real), `skel overflow at ${width}px`)
+      const bones = [...skel.querySelectorAll('.xr-leaf')]
+      expect(bones, `Bone count at ${width}px`).toHaveLength(targets.length)
+      for (const [i, sel] of targets.entries()) {
+        const want = placeXY(real.querySelector(sel)!, real)
+        const got = placeXY(bones[i]!, skel)
+        expectNear(got.x, want.x, `${sel} x at ${width}px`)
+        expectNear(got.y, want.y, `${sel} y at ${width}px`)
+        expectNear(got.width, want.width, `${sel} width at ${width}px`)
+        expectNear(got.height, want.height, `${sel} height at ${width}px`)
+      }
+    }
+  } finally {
+    await page.viewport(saved.width, saved.height)
+  }
+})
+
+it('lifts native nested @media and child rules across a breakpoint', async () => {
+  const saved = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(1000, 800)
+    document.body.style.margin = '0'
+    const nestedCss = `
+      .layout {
+        display: flex;
+        gap: 16px;
+        & .pane {
+          flex: 1;
+          padding: 8px;
+          box-sizing: border-box;
+        }
+        & .box {
+          height: 40px;
+          background: #ccc;
+        }
+        @media (width < 48rem) {
+          flex-direction: column;
+          gap: 8px;
+          & .pane {
+            flex: none;
+            padding: 16px;
+          }
+        }
+      }
+      .after { margin-top: 12px; height: 32px; background: #bbb }
+    `
+    const flatCss = `
+      .layout { display: flex; gap: 16px }
+      .layout .pane { flex: 1; padding: 8px; box-sizing: border-box }
+      .layout .box { height: 40px; background: #ccc }
+      @media (width < 48rem) {
+        .layout { flex-direction: column; gap: 8px }
+        .layout .pane { flex: none; padding: 16px }
+      }
+      .after { margin-top: 12px; height: 32px; background: #bbb }
+    `
+    const markup = `
+      <div class="layout">
+        <div class="pane p1"><div class="box b1"></div></div>
+        <div class="pane p2"><div class="box b2"></div></div>
+      </div>
+      <div class="after sib"></div>`
+
+    const runCase = async (cssText: string, name: string) => {
+      document.body.innerHTML = `<style>${cssText}</style><div class="real">${markup}</div><div class="skel"></div>`
+      const real = document.querySelector('.real')!
+      const skel = document.querySelector('.skel')!
+      // Capture one View at desktop width so the breakpoint switch relies on copied CSS.
+      const { plate, css } = captureElement([real], { name })
+      skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+
+      const boxes: Record<number, ReturnType<typeof placeXY>[]> = {}
+      const targets = ['.b1', '.b2', '.sib']
+      for (const width of [1000, 390]) {
+        // eslint-disable-next-line no-await-in-loop -- one viewport at a time
+        await page.viewport(width, 800)
+        expectNear(overflow(skel), overflow(real), `${name} overflow at ${width}px`)
+        const bones = [...skel.querySelectorAll('.xr-leaf')]
+        expect(bones, `${name} Bone count at ${width}px`).toHaveLength(targets.length)
+        boxes[width] = targets.map((sel, i) => {
+          const want = placeXY(real.querySelector(sel)!, real)
+          const got = placeXY(bones[i]!, skel)
+          expectNear(got.x, want.x, `${name} ${sel} x at ${width}px`)
+          expectNear(got.y, want.y, `${name} ${sel} y at ${width}px`)
+          expectNear(got.width, want.width, `${name} ${sel} width at ${width}px`)
+          expectNear(got.height, want.height, `${name} ${sel} height at ${width}px`)
+          return got
+        })
+      }
+      return boxes
+    }
+
+    const nestedBoxes = await runCase(nestedCss, 'nested-media')
+    await page.viewport(1000, 800)
+    const flatBoxes = await runCase(flatCss, 'flat-media')
+
+    for (const width of [1000, 390]) {
+      for (const [i, got] of nestedBoxes[width]!.entries()) {
+        const want = flatBoxes[width]![i]!
+        expectNear(got.x, want.x, `nested vs flat box ${i} x at ${width}px`)
+        expectNear(got.y, want.y, `nested vs flat box ${i} y at ${width}px`)
+        expectNear(got.width, want.width, `nested vs flat box ${i} width at ${width}px`)
+        expectNear(got.height, want.height, `nested vs flat box ${i} height at ${width}px`)
+      }
+    }
+  } finally {
+    await page.viewport(saved.width, saved.height)
+  }
+})
+
+it('keeps base CSS and @layer statements quiet while warning on @scope', () => {
+  document.body.innerHTML = `<style>
+    @layer theme, base, components, utilities;
+    ${BASE_CSS}
+    @keyframes blink-test { from { opacity: 1 } to { opacity: 0.5 } }
+    .card { display: flex; gap: 8px }
+    .item { width: 80px; height: 24px; background: #ccc }
+  </style>
+  <div class="real"><div class="card"><div class="item"></div></div></div>`
+
+  const real = document.querySelector('.real')!
+  const clean = captureView([real])
+  expect(clean.views[0]?.diagnostics?.filter((d) => d.code === 'unsupported-rule') ?? []).toEqual(
+    [],
+  )
+
+  const scopeStyle = document.createElement('style')
+  scopeStyle.textContent = '@scope (.card) { .item { width: 120px } }'
+  document.body.append(scopeStyle)
+
+  const withScope = captureView([real])
+  const unsupported = withScope.views[0]?.diagnostics?.find((d) => d.code === 'unsupported-rule')
+  expect(unsupported).toBeDefined()
+  expect(unsupported?.detail).toContain('@scope')
+})
+
+it('preserves mixed static/dynamic nested parents, nested :root tokens, and trailing nested declarations', async () => {
+  const saved = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(800, 800)
+    document.body.style.margin = '0'
+    document.body.innerHTML = `<style>
+      :root {
+        & {
+          --tok-w: 100px;
+          @media (width < 600px) {
+            --tok-w: 200px;
+          }
+        }
+      }
+      .card, .card:hover {
+        padding-left: 8px;
+        & .item {
+          width: 160px;
+          height: 24px;
+          background: #ccc;
+        }
+        padding-left: 32px;
+        @media (width < 600px) {
+          & .item {
+            width: 80px;
+          }
+        }
+      }
+      .tok {
+        width: var(--tok-w);
+        height: 24px;
+        background: #bbb;
+      }
+    </style>
+    <div class="real">
+      <div class="card"><div class="item"></div></div>
+      <div class="tok"></div>
+    </div>
+    <div class="skel"></div>`
+
+    const real = document.querySelector('.real')!
+    const skel = document.querySelector('.skel')!
+    // Capture one View at 800px so the breakpoint switch relies on copied CSS.
+    const { plate, css } = captureElement([real], { name: 'nested-edges' })
+    skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+
+    const targets = ['.item', '.tok']
+    for (const width of [800, 500]) {
+      // eslint-disable-next-line no-await-in-loop -- one viewport at a time
+      await page.viewport(width, 800)
+      const bones = [...skel.querySelectorAll('.xr-leaf')]
+      expect(bones, `Bone count at ${width}px`).toHaveLength(targets.length)
+      for (const [i, sel] of targets.entries()) {
+        const want = placeXY(real.querySelector(sel)!, real)
+        const got = placeXY(bones[i]!, skel)
+        expectNear(got.x, want.x, `${sel} x at ${width}px`)
+        expectNear(got.y, want.y, `${sel} y at ${width}px`)
+        expectNear(got.width, want.width, `${sel} width at ${width}px`)
+        expectNear(got.height, want.height, `${sel} height at ${width}px`)
+      }
+    }
+  } finally {
+    await page.viewport(saved.width, saved.height)
   }
 })

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { deriveBreakpoints } from './breakpoints.ts'
 import type { XrayCaptureWalker } from './measure.ts'
 import { clampToClipping } from './text-metrics.ts'
 import { capture, captureIdForm } from './__fixtures__/single-view-capture.ts'
-import type { CaptureDiagnostic, DiagnosticCode } from './diagnostics.ts'
+import { createDiagnostics, type CaptureDiagnostic, type DiagnosticCode } from './diagnostics.ts'
 
 beforeEach(() => {
   document.head.querySelectorAll('style').forEach((s) => s.remove())
@@ -736,5 +737,142 @@ describe('manual capture root (ADR 0014)', () => {
       expect(node?.ref).toBe('child')
       expect(node?.kids).toBeUndefined()
     })
+  })
+})
+
+function mockStyleDecl(entries: Record<string, string>) {
+  const keys = Object.keys(entries)
+  return {
+    length: keys.length,
+    item: (i: number) => keys[i] ?? '',
+    getPropertyValue: (p: string) => entries[p] ?? '',
+    getPropertyPriority: () => '',
+  }
+}
+
+function mockRule(name: string, props: Record<string, unknown> = {}) {
+  return { constructor: { name }, ...props }
+}
+
+function withMockStyleSheets<T>(sheets: unknown[], fn: () => T): T {
+  const original = Object.getOwnPropertyDescriptor(document, 'styleSheets')
+  Object.defineProperty(document, 'styleSheets', { configurable: true, get: () => sheets })
+  try {
+    return fn()
+  } finally {
+    if (original) Object.defineProperty(document, 'styleSheets', original)
+    else Reflect.deleteProperty(document, 'styleSheets')
+  }
+}
+
+describe('CSS extraction edge cases', () => {
+  it('captures escaped class names and discovers their @media breakpoints', () => {
+    style(
+      '.row { display: flex } .w-1\\/6 { width: 16.6667% } .py-1\\.5 { padding-block: 6px } ' +
+        '.w-\\[120px\\] { gap: 16px } ' +
+        '@media (width < 48rem) { .max-md\\:flex-col { flex-direction: column } }',
+    )
+    const host = mount(
+      '<div class="row max-md:flex-col w-[120px]"><div class="w-1/6 py-1.5"></div></div>',
+    )
+    const idForm = captureIdForm([child(host)])
+    const decls = idForm.rules.flatMap((r) => r.decls)
+    expect(decls).toContain('width: 16.6667%')
+    expect(decls).toContain('padding-block: 6px')
+    expect(decls).toContain('gap: 16px')
+    expect(decls).toContain('flex-direction: column')
+    expect(deriveBreakpoints(idForm.rules)).toContain(768)
+  })
+
+  it('lifts CSSNestedDeclarations in source order and preserves per-selector specificity', () => {
+    const host = mount('<div class="a b"><div class="child"></div></div>')
+    const sheets = [
+      {
+        media: { mediaText: '' },
+        cssRules: [
+          mockRule('CSSStyleRule', {
+            selectorText: '.a, #other',
+            style: mockStyleDecl({ display: 'flex' }),
+            cssRules: [
+              mockRule('CSSStyleRule', {
+                selectorText: '& .child',
+                style: mockStyleDecl({ width: '50%' }),
+                cssRules: [],
+              }),
+              // Direct declarations after a nested rule keep source order and `.a`'s class specificity.
+              mockRule('CSSNestedDeclarations', {
+                style: mockStyleDecl({ gap: '8px' }),
+              }),
+              mockRule('CSSMediaRule', {
+                media: { mediaText: '(width < 48rem)' },
+                cssRules: [
+                  mockRule('CSSNestedDeclarations', {
+                    style: mockStyleDecl({ 'flex-direction': 'column' }),
+                  }),
+                ],
+              }),
+            ],
+          }),
+          // Class rule `.a.b` beats `.a`'s CSSNestedDeclarations, confirming it did not inherit `#other`'s ID specificity.
+          mockRule('CSSStyleRule', {
+            selectorText: '.a.b',
+            style: mockStyleDecl({ gap: '24px' }),
+            cssRules: [],
+          }),
+        ],
+      },
+    ]
+
+    const idForm = withMockStyleSheets(sheets, () => captureIdForm([child(host)]))
+    const parentFlex = idForm.rules.find((r) => r.decls.includes('display: flex'))
+    const childWidth = idForm.rules.find((r) => r.decls.includes('width: 50%'))
+    const gap8 = idForm.rules.find((r) => r.decls.includes('gap: 8px'))
+    const gap24 = idForm.rules.find((r) => r.decls.includes('gap: 24px'))
+    const flexCol = idForm.rules.find((r) => r.decls.includes('flex-direction: column'))
+    expect(parentFlex).toBeDefined()
+    expect(childWidth).toBeDefined()
+    expect(gap8).toBeDefined()
+    expect(gap24).toBeDefined()
+    expect(gap8!.order).toBeGreaterThan(childWidth!.order)
+    expect(childWidth!.order).toBeGreaterThan(parentFlex!.order)
+    expect(gap24!.spec).toBeGreaterThan(gap8!.spec)
+    expect(flexCol?.media).toEqual(['(width < 48rem)'])
+  })
+
+  it('omits non-lifted at-rules silently while warning with fixed labels on unsupported rules', () => {
+    const host = mount('<div></div>')
+    const quietSheets = [
+      {
+        media: { mediaText: '' },
+        cssRules: [
+          mockRule('CSSPropertyRule'),
+          mockRule('CSSKeyframesRule'),
+          mockRule('CSSStartingStyleRule'),
+          mockRule('CSSLayerStatementRule'),
+        ],
+      },
+    ]
+    const clean = withMockStyleSheets(quietSheets, () => captureIdForm([child(host)]))
+    expect(clean.diagnostics?.filter((d) => d.code === 'unsupported-rule') ?? []).toEqual([])
+
+    const scopeSheets = [
+      {
+        media: { mediaText: '' },
+        cssRules: [mockRule('CSSScopeRule'), mockRule('CSSScopeRule')],
+      },
+    ]
+    const warned = withMockStyleSheets(scopeSheets, () => captureIdForm([child(host)]))
+    const diag = warned.diagnostics?.find((d) => d.code === 'unsupported-rule')
+    expect(diag).toMatchObject({ code: 'unsupported-rule', count: 2, detail: '@scope' })
+  })
+
+  it('deduplicates and caps diagnostic details while keeping total counts', () => {
+    const d = createDiagnostics()
+    for (const label of ['@scope', '@scope', '@page', '@a', '@b', '@c', '@d']) {
+      d.add('unsupported-rule', { detail: label })
+    }
+    const [entry] = d.list()
+    expect(entry?.count).toBe(7)
+    expect(entry?.detail).toBe('@scope, @page, @a, @b, @c')
   })
 })

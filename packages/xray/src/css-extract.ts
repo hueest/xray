@@ -5,17 +5,15 @@ import {
   filterLayoutDecls,
   freezeUncarriedVars,
   referencedTokens,
+  resolveNestedSelector,
+  selectorPseudoDiagnostic,
+  selectorSubjectKey,
   specificity,
   splitSelectorList,
+  unwrapSelectorWrapper,
 } from './css.ts'
 import { type DiagnosticsCollector } from './diagnostics.ts'
 import { type StyleCache } from './style-cache.ts'
-
-// Interactive states never apply to a static skeleton, and pseudo-elements have no target box.
-const DYNAMIC_PSEUDO =
-  /:(hover|active|focus|focus-visible|focus-within|visited|link|target|enabled|disabled|checked)\b/
-const PSEUDO_ELEMENT =
-  /::?(before|after|placeholder|selection|marker|backdrop|first-line|first-letter|file-selector-button)\b/
 
 function baseRules(nodes: readonly IRNode[], styles: StyleCache): PlateRule[] {
   const rules: PlateRule[] = []
@@ -55,7 +53,8 @@ function baseRules(nodes: readonly IRNode[], styles: StyleCache): PlateRule[] {
 }
 
 interface FoundRule {
-  rule: CSSStyleRule
+  style: CSSStyleDeclaration
+  selectorText: string
   media: string[]
   container: string[]
   layered: boolean
@@ -80,6 +79,10 @@ function isCssStyleRule(rule: CSSRule): rule is CSSStyleRule {
   return rule.constructor.name === 'CSSStyleRule'
 }
 
+function isCssNestedDeclarations(rule: CSSRule): rule is CSSRule & { style: CSSStyleDeclaration } {
+  return rule.constructor.name === 'CSSNestedDeclarations' && 'style' in rule
+}
+
 function isCssMediaRule(rule: CSSRule): rule is CSSMediaRule {
   return rule.constructor.name === 'CSSMediaRule'
 }
@@ -98,6 +101,34 @@ function isCssLayerBlockRule(rule: CSSRule): rule is CSSGroupingRule {
 
 function isCssImportRule(rule: CSSRule): rule is CSSImportRule {
   return rule.constructor.name === 'CSSImportRule'
+}
+
+// Rule kinds omitted without a Diagnostic (base CSS, Blink keyframes, and @layer ordering statements).
+const OMITTED_RULE_CONSTRUCTORS = new Set([
+  'CSSKeyframesRule',
+  'CSSKeyframeRule',
+  'CSSFontFaceRule',
+  'CSSPropertyRule',
+  'CSSStartingStyleRule',
+  'CSSLayerStatementRule',
+  'CSSNamespaceRule',
+  'CSSCharsetRule',
+  'CSSCounterStyleRule',
+  'CSSFontPaletteValuesRule',
+  'CSSFontFeatureValuesRule',
+  'CSSViewTransitionRule',
+])
+
+const UNSUPPORTED_RULE_LABELS: Record<string, string> = {
+  CSSScopeRule: '@scope',
+  CSSPageRule: '@page',
+  CSSMarginRule: '@margin',
+  CSSPositionTryRule: '@position-try',
+}
+
+function unsupportedRuleLabel(rule: CSSRule): string {
+  const name = rule.constructor?.name ?? ''
+  return UNSUPPORTED_RULE_LABELS[name] ?? (name || 'unknown')
 }
 
 function importLayerName(rule: CSSImportRule): string | null {
@@ -129,31 +160,55 @@ function collectStyleRules(
     media: string[],
     container: string[],
     layered: boolean,
+    parentSelector: string | null,
   ) => {
     if (!list) return
     for (let i = 0; i < list.length; i++) {
       const rule = list[i]
       if (!rule) continue
       if (isCssStyleRule(rule)) {
-        out.push({ rule, media, container, layered })
+        const selectorText =
+          parentSelector !== null
+            ? resolveNestedSelector(parentSelector, rule.selectorText)
+            : rule.selectorText
+        if (rule.style.length > 0) {
+          out.push({ style: rule.style, selectorText, media, container, layered })
+        }
+        const nested = 'cssRules' in rule ? (rule as CSSGroupingRule).cssRules : undefined
+        if (nested && nested.length > 0) {
+          visit(nested, media, container, layered, selectorText)
+        }
+        continue
+      }
+      if (isCssNestedDeclarations(rule)) {
+        // Direct nested declarations keep each parent selector's own specificity instead of wrapping in `:is()`.
+        if (parentSelector !== null && rule.style.length > 0) {
+          out.push({ style: rule.style, selectorText: parentSelector, media, container, layered })
+        }
         continue
       }
       if (isCssMediaRule(rule)) {
-        visit(rule.cssRules, [...media, rule.media.mediaText], container, layered)
+        visit(rule.cssRules, [...media, rule.media.mediaText], container, layered, parentSelector)
         continue
       }
       if (isCssContainerRule(rule)) {
-        visit(rule.cssRules, media, [...container, containerCondition(rule)], layered)
+        visit(
+          rule.cssRules,
+          media,
+          [...container, containerCondition(rule)],
+          layered,
+          parentSelector,
+        )
         continue
       }
       if (isCssSupportsRule(rule)) {
         // Resolve `@supports` at capture since feature support is engine-static.
         if (supportsCondition(win, rule.conditionText))
-          visit(rule.cssRules, media, container, layered)
+          visit(rule.cssRules, media, container, layered, parentSelector)
         continue
       }
       if (isCssLayerBlockRule(rule)) {
-        visit(rule.cssRules, media, container, true)
+        visit(rule.cssRules, media, container, true, parentSelector)
         continue
       }
       if (isCssImportRule(rule)) {
@@ -164,13 +219,15 @@ function collectStyleRules(
             importMedia && importMedia !== 'all' ? [...media, importMedia] : media,
             container,
             layered || importLayerName(rule) != null,
+            parentSelector,
           )
         } catch {
           diagnostics.add('unreadable-import')
         }
         continue
       }
-      diagnostics.add('unsupported-rule')
+      if (OMITTED_RULE_CONSTRUCTORS.has(rule.constructor.name)) continue
+      diagnostics.add('unsupported-rule', { detail: unsupportedRuleLabel(rule) })
     }
   }
 
@@ -181,7 +238,7 @@ function collectStyleRules(
   for (const sheet of sheets) {
     const sheetMedia = sheet.media.mediaText
     try {
-      visit(sheet.cssRules, sheetMedia && sheetMedia !== 'all' ? [sheetMedia] : [], [], false)
+      visit(sheet.cssRules, sheetMedia && sheetMedia !== 'all' ? [sheetMedia] : [], [], false, null)
     } catch {
       diagnostics.add('unreadable-stylesheet')
     }
@@ -200,7 +257,7 @@ function safeMatches(el: Element, selector: string): boolean {
 // Keep selector entries immutable and DOM-independent; per-capture matches live
 // in a separate map so indexes never cross-write across captures (ADR 0025).
 interface Selector {
-  rule: CSSStyleRule
+  style: CSSStyleDeclaration
   selector: string
   media: string[]
   container: string[]
@@ -227,25 +284,6 @@ function pushSelector(map: Map<string, Selector[]>, key: string, sel: Selector):
   else map.set(key, [sel])
 }
 
-function rightmostCompound(selector: string): string {
-  let depth = 0
-  let quote = ''
-  for (let i = selector.length - 1; i >= 0; i--) {
-    const ch = selector.charAt(i)
-    if (quote) {
-      if (ch === quote) quote = ''
-      continue
-    }
-    if (ch === '"' || ch === "'") quote = ch
-    else if (ch === ')' || ch === ']') depth++
-    else if (ch === '(' || ch === '[') depth--
-    else if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) {
-      return selector.slice(i + 1)
-    }
-  }
-  return selector
-}
-
 // Bucket selectors by rightmost id, class, or tag (like a browser rule hash) to
 // avoid testing every author rule against every captured element.
 function indexRules(found: readonly FoundRule[], diagnostics: DiagnosticsCollector): RuleIndex {
@@ -258,18 +296,14 @@ function indexRules(found: readonly FoundRule[], diagnostics: DiagnosticsCollect
   let order = 1000
   for (const f of found) {
     order++
-    for (const selector of splitSelectorList(f.rule.selectorText)) {
-      // Check pseudo-elements before dynamic pseudo-classes so diagnostics blame the missing box.
-      if (PSEUDO_ELEMENT.test(selector)) {
-        diagnostics.add('skipped-pseudo-element')
-        continue
-      }
-      if (DYNAMIC_PSEUDO.test(selector)) {
-        diagnostics.add('skipped-dynamic-pseudo')
+    for (const selector of splitSelectorList(f.selectorText)) {
+      const pseudo = selectorPseudoDiagnostic(selector)
+      if (pseudo) {
+        diagnostics.add(pseudo)
         continue
       }
       const sel: Selector = {
-        rule: f.rule,
+        style: f.style,
         selector,
         media: f.media,
         container: f.container,
@@ -277,17 +311,10 @@ function indexRules(found: readonly FoundRule[], diagnostics: DiagnosticsCollect
         spec: specificity(selector),
         order,
       }
-      // Strip functional pseudo-class arguments (like `:not(.x)`) before extracting the subject key.
-      const compound = rightmostCompound(selector).replace(/:{1,2}[\w-]+\([^()]*\)/g, '')
-      const id = /#(-?[A-Za-z_][\w-]*)/.exec(compound)
-      const cls = /\.(-?[A-Za-z_][\w-]*)/.exec(compound)
-      const tag = /^(-?[A-Za-z][\w-]*)/.exec(compound)
-      const idName = id?.[1]
-      const className = cls?.[1]
-      const tagName = tag?.[1]
-      if (idName) pushSelector(index.byId, idName, sel)
-      else if (className) pushSelector(index.byClass, className, sel)
-      else if (tagName) pushSelector(index.byTag, tagName.toLowerCase(), sel)
+      const subject = selectorSubjectKey(selector)
+      if (subject?.kind === 'id') pushSelector(index.byId, subject.key, sel)
+      else if (subject?.kind === 'class') pushSelector(index.byClass, subject.key, sel)
+      else if (subject?.kind === 'tag') pushSelector(index.byTag, subject.key, sel)
       else index.universal.push(sel)
     }
   }
@@ -310,14 +337,14 @@ function collectTokenDefs(found: readonly FoundRule[]): Map<string, TokenDef[]> 
   let order = 0
   for (const f of found) {
     order++
-    const style = f.rule.style
+    const style = f.style
     for (let i = 0; i < style.length; i++) {
       const prop = style.item(i)
       if (!prop.startsWith('--')) continue
       const value = style.getPropertyValue(prop).trim()
       if (!value) continue
       // Record once per selector so each selector in a list anchors independently.
-      for (const selector of splitSelectorList(f.rule.selectorText)) {
+      for (const selector of splitSelectorList(f.selectorText)) {
         const def: TokenDef = {
           name: prop,
           value,
@@ -339,14 +366,14 @@ function collectTokenDefs(found: readonly FoundRule[]): Map<string, TokenDef[]> 
 
 const ROOT_SCOPE_SELECTOR = /^(?::root|html|\*)$/
 
-// Strip `:where(...)` wrappers before checking root scope; `:root:where(.theme)`
-// stays gated by `.theme` and does not match unconditionally.
+// Match unconditional root selectors, including `:is()`/`:where()` wrappers from nesting,
+// while keeping gated forms like `:root:where(.theme)` or `:is(:root).dark` scoped.
 function isRootScopeSelector(selector: string): boolean {
-  const bare = selector
-    .replace(/:where\([^()]*\)/g, '')
-    .replace(/\s+/g, '')
-    .trim()
-  return ROOT_SCOPE_SELECTOR.test(bare)
+  const s = selector.trim()
+  if (ROOT_SCOPE_SELECTOR.test(s)) return true
+  const inner = unwrapSelectorWrapper(s)
+  if (inner === null) return false
+  return splitSelectorList(inner).some(isRootScopeSelector)
 }
 
 function hasConditionalDef(defs: readonly TokenDef[]): boolean {
@@ -593,7 +620,7 @@ export function copyRules(
       const m = matchOf(sel)
       // Extract layout declarations once on first match; uncarried `var()`s freeze per element at emit.
       if (m.decls === null) {
-        m.decls = filterLayoutDecls(sel.rule.style, styles.get(el), carry)
+        m.decls = filterLayoutDecls(sel.style, styles.get(el), carry)
       }
       if (m.decls.length > 0) m.ids.push(node.id)
     }

@@ -28,23 +28,41 @@ export interface DiagnosticsCollector {
   list: () => CaptureDiagnostic[]
 }
 
+const MAX_DETAIL_ITEMS = 5
+const MAX_DETAIL_LENGTH = 80
+
+function trimDetail(raw: string): string {
+  const clean = raw.trim()
+  return clean.length > MAX_DETAIL_LENGTH ? `${clean.slice(0, MAX_DETAIL_LENGTH - 1)}…` : clean
+}
+
 /** Create an aggregating `DiagnosticsCollector` ordered by first-seen code. */
 export function createDiagnostics(): DiagnosticsCollector {
   const byCode = new Map<DiagnosticCode, CaptureDiagnostic>()
+  const detailsByCode = new Map<DiagnosticCode, Set<string>>()
   return {
     add(code, options) {
       const bump = options?.count ?? 1
-      const existing = byCode.get(code)
-      if (existing) {
-        existing.count = (existing.count ?? 0) + bump
-        return
+      let entry = byCode.get(code)
+      if (!entry) {
+        entry = { code, message: DIAGNOSTIC_MESSAGES[code], count: 0 }
+        byCode.set(code, entry)
       }
-      byCode.set(code, {
-        code,
-        message: DIAGNOSTIC_MESSAGES[code],
-        count: bump,
-        ...(options?.detail !== undefined ? { detail: options.detail } : {}),
-      })
+      entry.count = (entry.count ?? 0) + bump
+      if (options?.detail !== undefined) {
+        const token = trimDetail(options.detail)
+        if (token) {
+          let details = detailsByCode.get(code)
+          if (!details) {
+            details = new Set()
+            detailsByCode.set(code, details)
+          }
+          if (details.size < MAX_DETAIL_ITEMS) {
+            details.add(token)
+            entry.detail = [...details].join(', ')
+          }
+        }
+      }
     },
     list() {
       return [...byCode.values()]

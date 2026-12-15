@@ -326,4 +326,16 @@ export const ROWS: Row[] = [
     bones: ['text-line .c'],
     widths: TIGHT,
   },
+  {
+    name: 'escaped utility classes',
+    html: '<div class="flex gap-2"><div class="w-1/6 py-1.5 b1"></div><div class="w-[120px] 2col-pad b2"></div></div>',
+    css: `.flex { display: flex }
+      .gap-2 { gap: 8px }
+      .w-1\\/6 { width: 16.6667% }
+      .py-1\\.5 { padding-block: 6px }
+      .w-\\[120px\\] { width: 120px }
+      .\\32 col-pad { padding-inline: 12px }
+      .b1, .b2 { height: 24px; background: #ccc; box-sizing: border-box }`,
+    bones: ['box .b1', 'box .b2'],
+  },
 ]

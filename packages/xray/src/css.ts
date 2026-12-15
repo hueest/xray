@@ -243,75 +243,559 @@ export function filterLayoutDecls(
   return out
 }
 
-/**
- * Pack approximate selector specificity into a comparable number (`a * 1e6 + b * 1e3 + c`).
- *
- * Known approximation: `:is()` and `:not()` sum their arguments instead of taking the max.
- */
-export function specificity(selector: string): number {
-  let a = 0
-  let b = 0
-  let c = 0
-  let s = selector.replace(/(['"]).*?\1/g, ' ')
-  // `:where()` adds zero specificity.
-  s = s.replace(/:where\([^()]*\)/g, ' ')
-  // Non-selector functional pseudo-classes count as one class.
-  s = s.replace(/:(nth-[a-z-]+|lang|dir)\([^()]*\)/g, () => {
-    b++
-    return ' '
-  })
-  // Drop wrapper on `:not`/`:is`/`:has` so their inner arguments are counted.
-  s = s.replace(/:(not|is|has)\(/g, ' (')
-  s = s.replace(/\[[^\]]*\]/g, () => {
-    b++
-    return ' '
-  })
-  s = s.replace(/#[a-zA-Z][\w-]*/g, () => {
-    a++
-    return ' '
-  })
-  s = s.replace(/\.[a-zA-Z][\w-]*/g, () => {
-    b++
-    return ' '
-  })
-  s = s.replace(/::[a-z-]+/g, () => {
-    c++
-    return ' '
-  })
-  s = s.replace(/:[a-z-]+/g, () => {
-    b++
-    return ' '
-  })
-  for (const _ of s.matchAll(/[a-zA-Z][\w-]*/g)) c++
+function isCssSpace(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f'
+}
+
+function isNewline(ch: string | undefined): boolean {
+  return ch === '\n' || ch === '\r' || ch === '\f'
+}
+
+function isHex(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102)
+}
+
+function isIdentStartCode(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code >= 128
+}
+
+function isIdentCode(code: number): boolean {
+  return isIdentStartCode(code) || (code >= 48 && code <= 57) || code === 45
+}
+
+// Follow CSS Syntax Level 3 escape rules so trailing whitespace and invalid code points match browser parsing.
+function readEscape(s: string, i: number): { char: string; next: number } {
+  if (i + 1 >= s.length) return { char: '\uFFFD', next: i + 1 }
+  let j = i + 1
+  while (j < s.length && j - i <= 6 && isHex(s.charCodeAt(j))) j++
+  if (j > i + 1) {
+    const cp = Number.parseInt(s.slice(i + 1, j), 16)
+    if (s[j] === '\r' && s[j + 1] === '\n') j += 2
+    else if (isCssSpace(s[j])) j += 1
+    const char =
+      cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
+        ? '\uFFFD'
+        : String.fromCodePoint(cp)
+    return { char, next: j }
+  }
+  return { char: s[i + 1]!, next: i + 2 }
+}
+
+function readIdent(s: string, i: number): { value: string; next: number } | null {
+  const ch = s[i]
+  if (ch === undefined) return null
+  if (ch === '\\') {
+    if (i + 1 < s.length && isNewline(s[i + 1])) return null
+  } else if (ch === '-') {
+    const second = s[i + 1]
+    if (second === undefined) return null
+    if (
+      second !== '-' &&
+      !(second === '\\' && !isNewline(s[i + 2])) &&
+      !isIdentStartCode(s.charCodeAt(i + 1))
+    ) {
+      return null
+    }
+  } else if (!isIdentStartCode(s.charCodeAt(i))) {
+    return null
+  }
+
+  let out = ''
+  let j = i
+  while (j < s.length) {
+    if (s[j] === '\\') {
+      if (j + 1 < s.length && isNewline(s[j + 1])) break
+      const esc = readEscape(s, j)
+      out += esc.char
+      j = esc.next
+    } else if (isIdentCode(s.charCodeAt(j))) {
+      out += s[j]!
+      j++
+    } else {
+      break
+    }
+  }
+  return { value: out, next: j }
+}
+
+function skipString(s: string, i: number): number {
+  const quote = s[i]
+  let j = i + 1
+  while (j < s.length) {
+    const ch = s[j]
+    if (ch === '\\') {
+      j += s[j + 1] === '\r' && s[j + 2] === '\n' ? 3 : 2
+      continue
+    }
+    if (ch === quote) return j + 1
+    j++
+  }
+  return j
+}
+
+function skipBalanced(s: string, i: number, open: string, close: string): number {
+  let depth = 0
+  let j = i
+  while (j < s.length) {
+    const ch = s[j]
+    if (ch === '"' || ch === "'") {
+      j = skipString(s, j)
+    } else if (ch === '\\') {
+      j = readEscape(s, j).next
+    } else if (ch === open) {
+      depth++
+      j++
+    } else if (ch === close) {
+      depth--
+      j++
+      if (depth === 0) return j
+    } else {
+      j++
+    }
+  }
+  return j
+}
+
+const LEGACY_PSEUDO_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter'])
+const PSEUDO_ELEMENT_NAMES = new Set([
+  'before',
+  'after',
+  'placeholder',
+  'selection',
+  'marker',
+  'backdrop',
+  'first-line',
+  'first-letter',
+  'file-selector-button',
+])
+const DYNAMIC_PSEUDO_NAMES = new Set([
+  'hover',
+  'active',
+  'focus',
+  'focus-visible',
+  'focus-within',
+  'visited',
+  'link',
+  'target',
+  'enabled',
+  'disabled',
+  'checked',
+])
+
+function nthOfSelector(arg: string): string | null {
+  let i = 0
+  let depth = 0
+  while (i < arg.length) {
+    const ch = arg[i]!
+    if (ch === '"' || ch === "'") {
+      i = skipString(arg, i)
+    } else if (ch === '\\') {
+      i = readEscape(arg, i).next
+    } else if (ch === '(' || ch === '[') {
+      depth++
+      i++
+    } else if (ch === ')' || ch === ']') {
+      depth--
+      i++
+    } else if (depth === 0 && (ch === 'o' || ch === 'O')) {
+      const prev = i > 0 ? arg[i - 1] : undefined
+      const ident = readIdent(arg, i)
+      if (
+        ident &&
+        ident.value.toLowerCase() === 'of' &&
+        isCssSpace(prev) &&
+        isCssSpace(arg[ident.next])
+      ) {
+        return arg.slice(ident.next).trim()
+      }
+      i = ident ? ident.next : i + 1
+    } else {
+      i++
+    }
+  }
+  return null
+}
+
+function packSpecificity(a: number, b: number, c: number): number {
   return a * 1_000_000 + b * 1_000 + c
 }
 
-/** Split a CSS selector list on top-level commas, ignoring commas inside brackets or strings. */
+function maxSelectorListSpecificity(list: string): [number, number, number] {
+  let best: [number, number, number] = [0, 0, 0]
+  let bestScore = -1
+  for (const part of splitSelectorList(list)) {
+    const spec = selectorSpecificity(part)
+    const score = packSpecificity(spec[0], spec[1], spec[2])
+    if (score > bestScore) {
+      bestScore = score
+      best = spec
+    }
+  }
+  return best
+}
+
+function selectorSpecificity(s: string): [number, number, number] {
+  let a = 0
+  let b = 0
+  let c = 0
+  let i = 0
+  while (i < s.length) {
+    const ch = s[i]!
+    if (ch === '"' || ch === "'") {
+      i = skipString(s, i)
+      continue
+    }
+    if (ch === '[') {
+      b++
+      i = skipBalanced(s, i, '[', ']')
+      continue
+    }
+    if (ch === '#') {
+      const ident = readIdent(s, i + 1)
+      if (ident) {
+        a++
+        i = ident.next
+        continue
+      }
+      i++
+      continue
+    }
+    if (ch === '.') {
+      const ident = readIdent(s, i + 1)
+      if (ident) {
+        b++
+        i = ident.next
+        continue
+      }
+      i++
+      continue
+    }
+    if (ch === ':') {
+      const isDouble = s[i + 1] === ':'
+      const ident = readIdent(s, i + (isDouble ? 2 : 1))
+      if (!ident) {
+        i++
+        continue
+      }
+      const name = ident.value.toLowerCase()
+      let next = ident.next
+      if (isDouble) {
+        c++
+        if (s[next] === '(') next = skipBalanced(s, next, '(', ')')
+        i = next
+        continue
+      }
+      if (s[next] === '(') {
+        const end = skipBalanced(s, next, '(', ')')
+        const arg = s.slice(next + 1, end > next + 1 && s[end - 1] === ')' ? end - 1 : end)
+        if (name === 'where') {
+          // :where() contributes zero specificity.
+        } else if (name === 'is' || name === 'not' || name === 'has') {
+          const inner = maxSelectorListSpecificity(arg)
+          a += inner[0]
+          b += inner[1]
+          c += inner[2]
+        } else if (name === 'nth-child' || name === 'nth-last-child') {
+          b++
+          const ofSel = nthOfSelector(arg)
+          if (ofSel) {
+            const inner = maxSelectorListSpecificity(ofSel)
+            a += inner[0]
+            b += inner[1]
+            c += inner[2]
+          }
+        } else {
+          b++
+        }
+        i = end
+        continue
+      }
+      if (LEGACY_PSEUDO_ELEMENTS.has(name)) c++
+      else b++
+      i = next
+      continue
+    }
+    const ident = readIdent(s, i)
+    if (ident) {
+      // Skip namespace prefixes (ns|tag) so only the element type counts.
+      if (s[ident.next] === '|' && s[ident.next + 1] !== '=') {
+        i = ident.next + 1
+      } else {
+        c++
+        i = ident.next
+      }
+      continue
+    }
+    i++
+  }
+  return [a, b, c]
+}
+
+/** Pack selector specificity into a comparable number (`a * 1e6 + b * 1e3 + c`). */
+export function specificity(selector: string): number {
+  const [a, b, c] = selectorSpecificity(selector)
+  return packSpecificity(a, b, c)
+}
+
+/** Split a CSS selector list on top-level commas, ignoring brackets, strings, and escapes. */
 export function splitSelectorList(selectorText: string): string[] {
   const out: string[] = []
   let depth = 0
-  let quote = ''
-  let cur = ''
-  for (const ch of selectorText) {
-    if (quote) {
-      cur += ch
-      if (ch === quote) quote = ''
+  let start = 0
+  let i = 0
+  while (i < selectorText.length) {
+    const ch = selectorText[i]!
+    if (ch === '"' || ch === "'") {
+      i = skipString(selectorText, i)
       continue
     }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      cur += ch
+    if (ch === '\\') {
+      i = readEscape(selectorText, i).next
       continue
     }
     if (ch === '(' || ch === '[') depth++
     else if (ch === ')' || ch === ']') depth--
-    if (ch === ',' && depth === 0) {
-      if (cur.trim()) out.push(cur.trim())
-      cur = ''
+    else if (ch === ',' && depth === 0) {
+      const part = selectorText.slice(start, i).trim()
+      if (part) out.push(part)
+      start = i + 1
+    }
+    i++
+  }
+  const tail = selectorText.slice(start).trim()
+  if (tail) out.push(tail)
+  return out
+}
+
+// Skip only when every branch in :is()/:where() is uncapturable; one static branch still matches.
+function selectorListPseudoDiagnostic(
+  list: string,
+): 'skipped-pseudo-element' | 'skipped-dynamic-pseudo' | null {
+  const parts = splitSelectorList(list)
+  if (parts.length === 0) return null
+  let allPseudoElement = true
+  for (const part of parts) {
+    const diag = selectorPseudoDiagnostic(part)
+    if (diag === null) return null
+    if (diag !== 'skipped-pseudo-element') allPseudoElement = false
+  }
+  return allPseudoElement ? 'skipped-pseudo-element' : 'skipped-dynamic-pseudo'
+}
+
+/**
+ * Return the skip Diagnostic code for a selector with pseudo-elements or interactive
+ * pseudo-classes, or `null` if capturable.
+ */
+export function selectorPseudoDiagnostic(
+  selector: string,
+): 'skipped-pseudo-element' | 'skipped-dynamic-pseudo' | null {
+  let hasDynamic = false
+  let i = 0
+  while (i < selector.length) {
+    const ch = selector[i]!
+    if (ch === '"' || ch === "'") {
+      i = skipString(selector, i)
       continue
     }
-    cur += ch
+    if (ch === '[') {
+      i = skipBalanced(selector, i, '[', ']')
+      continue
+    }
+    if (ch === '#' || ch === '.') {
+      const ident = readIdent(selector, i + 1)
+      i = ident ? ident.next : i + 1
+      continue
+    }
+    if (ch === ':') {
+      const isDouble = selector[i + 1] === ':'
+      const ident = readIdent(selector, i + (isDouble ? 2 : 1))
+      if (!ident) {
+        i++
+        continue
+      }
+      const name = ident.value.toLowerCase()
+      let next = ident.next
+      if (isDouble || PSEUDO_ELEMENT_NAMES.has(name)) return 'skipped-pseudo-element'
+      if (DYNAMIC_PSEUDO_NAMES.has(name)) hasDynamic = true
+      if (selector[next] === '(') {
+        const end = skipBalanced(selector, next, '(', ')')
+        const arg = selector.slice(
+          next + 1,
+          end > next + 1 && selector[end - 1] === ')' ? end - 1 : end,
+        )
+        if (name === 'is' || name === 'where') {
+          const inner = selectorListPseudoDiagnostic(arg)
+          if (inner === 'skipped-pseudo-element') return inner
+          if (inner === 'skipped-dynamic-pseudo') hasDynamic = true
+        } else if (name === 'not' || name === 'has') {
+          const inner = selectorPseudoDiagnostic(arg)
+          if (inner === 'skipped-pseudo-element') return inner
+          if (inner === 'skipped-dynamic-pseudo') hasDynamic = true
+        } else if (name === 'nth-child' || name === 'nth-last-child') {
+          const ofSel = nthOfSelector(arg)
+          if (ofSel) {
+            const inner = selectorListPseudoDiagnostic(ofSel)
+            if (inner === 'skipped-pseudo-element') return inner
+            if (inner === 'skipped-dynamic-pseudo') hasDynamic = true
+          }
+        }
+        next = end
+      }
+      i = next
+      continue
+    }
+    if (ch === '\\') {
+      i = readEscape(selector, i).next
+      continue
+    }
+    const ident = readIdent(selector, i)
+    i = ident ? ident.next : i + 1
   }
-  if (cur.trim()) out.push(cur.trim())
-  return out
+  return hasDynamic ? 'skipped-dynamic-pseudo' : null
+}
+
+/** Return the inner selector list of a standalone `:is(...)` or `:where(...)` wrapper, or `null`. */
+export function unwrapSelectorWrapper(selector: string): string | null {
+  const s = selector.trim()
+  const prefix = s.startsWith(':is(') ? 4 : s.startsWith(':where(') ? 7 : 0
+  if (prefix === 0) return null
+  const end = skipBalanced(s, prefix - 1, '(', ')')
+  if (end !== s.length || s[end - 1] !== ')') return null
+  return s.slice(prefix, end - 1)
+}
+
+/** Decoded hash key for the rightmost compound of a CSS selector. */
+export type SubjectKey = { kind: 'id' | 'class' | 'tag'; key: string }
+
+/** Extract the decoded rightmost id, class, or tag key from a selector for rule indexing. */
+export function selectorSubjectKey(selector: string): SubjectKey | null {
+  let id: string | null = null
+  let cls: string | null = null
+  let tag: string | null = null
+  let afterCombinator = false
+  let i = 0
+
+  const startToken = () => {
+    if (!afterCombinator) return
+    id = null
+    cls = null
+    tag = null
+    afterCombinator = false
+  }
+
+  while (i < selector.length) {
+    const ch = selector[i]!
+    if (isCssSpace(ch) || ch === '>' || ch === '+' || ch === '~') {
+      afterCombinator = true
+      i++
+      continue
+    }
+    startToken()
+    if (ch === '"' || ch === "'") {
+      i = skipString(selector, i)
+      continue
+    }
+    if (ch === '[') {
+      i = skipBalanced(selector, i, '[', ']')
+      continue
+    }
+    if (ch === ':') {
+      const isDouble = selector[i + 1] === ':'
+      const ident = readIdent(selector, i + (isDouble ? 2 : 1))
+      let next = ident ? ident.next : i + 1
+      if (selector[next] === '(') next = skipBalanced(selector, next, '(', ')')
+      i = next
+      continue
+    }
+    if (ch === '#') {
+      const ident = readIdent(selector, i + 1)
+      if (ident) {
+        if (id === null) id = ident.value
+        i = ident.next
+        continue
+      }
+      i++
+      continue
+    }
+    if (ch === '.') {
+      const ident = readIdent(selector, i + 1)
+      if (ident) {
+        if (cls === null) cls = ident.value
+        i = ident.next
+        continue
+      }
+      i++
+      continue
+    }
+    if (ch === '*') {
+      i++
+      continue
+    }
+    const ident = readIdent(selector, i)
+    if (ident) {
+      if (selector[ident.next] === '|' && selector[ident.next + 1] !== '=') {
+        i = ident.next + 1
+      } else {
+        if (tag === null) tag = ident.value.toLowerCase()
+        i = ident.next
+      }
+      continue
+    }
+    i++
+  }
+
+  if (id !== null) return { kind: 'id', key: id }
+  if (cls !== null) return { kind: 'class', key: cls }
+  if (tag !== null) return { kind: 'tag', key: tag }
+  return null
+}
+
+/**
+ * Desugar a nested selector list against its parent selector.
+ *
+ * Wraps the parent in `:is(...)` per CSS Nesting Level 1 so specificity and compound boundaries
+ * stay intact.
+ */
+export function resolveNestedSelector(parent: string, child: string): string {
+  const parentRef = `:is(${parent})`
+  const out: string[] = []
+  for (const rawPart of splitSelectorList(child)) {
+    const part = rawPart.trim()
+    if (!part) continue
+    const leadingCombinator = part[0] === '>' || part[0] === '+' || part[0] === '~'
+    let hadAmpersand = false
+    let resolved = ''
+    let i = 0
+    while (i < part.length) {
+      const ch = part[i]!
+      if (ch === '"' || ch === "'") {
+        const end = skipString(part, i)
+        resolved += part.slice(i, end)
+        i = end
+        continue
+      }
+      if (ch === '[') {
+        const end = skipBalanced(part, i, '[', ']')
+        resolved += part.slice(i, end)
+        i = end
+        continue
+      }
+      if (ch === '\\') {
+        const end = readEscape(part, i).next
+        resolved += part.slice(i, end)
+        i = end
+        continue
+      }
+      if (ch === '&') {
+        hadAmpersand = true
+        resolved += parentRef
+        i++
+        continue
+      }
+      resolved += ch
+      i++
+    }
+    out.push(leadingCombinator || !hadAmpersand ? `${parentRef} ${resolved}` : resolved)
+  }
+  return out.join(', ')
 }

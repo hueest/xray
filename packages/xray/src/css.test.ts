@@ -7,6 +7,9 @@ import {
   isLayoutProp,
   normalizeDisplay,
   referencedTokens,
+  resolveNestedSelector,
+  selectorPseudoDiagnostic,
+  selectorSubjectKey,
   specificity,
   splitSelectorList,
 } from './css.ts'
@@ -73,17 +76,94 @@ describe('specificity', () => {
     expect(specificity('p::before')).toBe(specificity('p span'))
   })
 
-  it('gives :where() zero weight and counts :not() arguments', () => {
+  it('gives :where() zero weight and takes max specificity for :is()/:not()/:has()', () => {
     expect(specificity(':where(.a, .b) p')).toBe(specificity('p'))
+    expect(specificity(':where(.a, :is(#b, .c)) p')).toBe(specificity('p'))
     expect(specificity('div:not(.a)')).toBe(specificity('div.a'))
+    expect(specificity(':is(.a, #b)')).toBe(specificity('#b'))
+    expect(specificity(':is(.a, .b)')).toBe(specificity('.a'))
+    expect(specificity(':nth-child(2n of .a, #b)')).toBe(specificity('#b:first-child'))
   })
 
-  it('does not split on quoted or functional commas', () => {
-    expect(splitSelectorList('a[title="x, y"], .b, :is(.c, .d)')).toEqual([
-      'a[title="x, y"]',
-      '.b',
-      ':is(.c, .d)',
-    ])
+  it('scores escaped class and id identifiers as single selectors', () => {
+    for (const sel of [
+      '.md\\:grid-cols-2',
+      '.\\32 xl\\:flex',
+      '.w-1\\/6',
+      '.py-1\\.5',
+      '.w-\\[200px\\]',
+      '.foo\\.bar',
+    ]) {
+      expect(specificity(sel), sel).toBe(specificity('.x'))
+    }
+    expect(specificity('#\\31 a')).toBe(specificity('#a'))
+  })
+
+  it('does not split on quoted, functional, or escaped commas', () => {
+    expect(
+      splitSelectorList('a[title="x, \\"y\\""], .grid-cols-\\[1fr\\,2fr\\], :is(.c, .d)'),
+    ).toEqual(['a[title="x, \\"y\\""]', '.grid-cols-\\[1fr\\,2fr\\]', ':is(.c, .d)'])
+  })
+})
+
+describe('selectorPseudoDiagnostic', () => {
+  it('ignores escaped colons in class names and attribute values', () => {
+    expect(selectorPseudoDiagnostic('.has-\\[\\:checked\\]\\:block')).toBeNull()
+    expect(selectorPseudoDiagnostic('.foo\\:before')).toBeNull()
+    expect(selectorPseudoDiagnostic('[data-state=":hover"]')).toBeNull()
+  })
+
+  it('keeps :is()/:where() when at least one branch is static', () => {
+    expect(selectorPseudoDiagnostic(':is(.card, .card:hover) .item')).toBeNull()
+    expect(selectorPseudoDiagnostic(':where(.card, .card:focus-visible)')).toBeNull()
+    expect(selectorPseudoDiagnostic(':is(.card:hover, .card:focus) .item')).toBe(
+      'skipped-dynamic-pseudo',
+    )
+    expect(selectorPseudoDiagnostic(':is(.card::before, .card::after)')).toBe(
+      'skipped-pseudo-element',
+    )
+  })
+
+  it('decodes escaped pseudo names and checks inside functional selectors', () => {
+    expect(selectorPseudoDiagnostic('.btn:h\\6f ver')).toBe('skipped-dynamic-pseudo')
+    expect(selectorPseudoDiagnostic('.card:not(:hover)')).toBe('skipped-dynamic-pseudo')
+    expect(selectorPseudoDiagnostic('.btn:hover::before')).toBe('skipped-pseudo-element')
+    expect(selectorPseudoDiagnostic('.btn:\\62 efore')).toBe('skipped-pseudo-element')
+  })
+})
+
+describe('selectorSubjectKey', () => {
+  it('decodes escaped identifiers including hex escapes with trailing space', () => {
+    expect(selectorSubjectKey('.md\\:grid-cols-2')).toEqual({
+      kind: 'class',
+      key: 'md:grid-cols-2',
+    })
+    expect(selectorSubjectKey('.\\32 xl\\:grid-cols-4')).toEqual({
+      kind: 'class',
+      key: '2xl:grid-cols-4',
+    })
+    expect(selectorSubjectKey('.w-1\\/6')).toEqual({ kind: 'class', key: 'w-1/6' })
+    expect(selectorSubjectKey('.py-1\\.5')).toEqual({ kind: 'class', key: 'py-1.5' })
+    expect(selectorSubjectKey('.foo\\.bar')).toEqual({ kind: 'class', key: 'foo.bar' })
+    expect(selectorSubjectKey('.wrap\t>\n.w-\\[120px\\]:not(.hidden)')).toEqual({
+      kind: 'class',
+      key: 'w-[120px]',
+    })
+    expect(selectorSubjectKey('[data-x=".fake"]')).toBeNull()
+  })
+})
+
+describe('resolveNestedSelector', () => {
+  it('desugars explicit &, implicit descendants, leading combinators, and escaped &', () => {
+    expect(resolveNestedSelector('div', '&.card')).toBe(':is(div).card')
+    expect(resolveNestedSelector('div', '.card&')).toBe('.card:is(div)')
+    expect(resolveNestedSelector('div', '&&')).toBe(':is(div):is(div)')
+    expect(resolveNestedSelector('.a', '> .b &')).toBe(':is(.a) > .b :is(.a)')
+    expect(resolveNestedSelector('.a, #b', '&')).toBe(':is(.a, #b)')
+    expect(resolveNestedSelector('.card', '.item')).toBe(':is(.card) .item')
+    expect(resolveNestedSelector('.card', '.\\[\\&\\>svg\\]\\:w-4')).toBe(
+      ':is(.card) .\\[\\&\\>svg\\]\\:w-4',
+    )
   })
 })
 
