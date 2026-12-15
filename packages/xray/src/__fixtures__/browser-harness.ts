@@ -29,13 +29,13 @@ export async function mount(html: string, css = '', width = 480) {
   }
 }
 
-type Box = { x: number; width: number; height: number }
+type Box = { x: number; y: number; width: number; height: number }
 
 /** Measure a box relative to its half so real elements and Bones compare directly. */
 export function place(el: Element | Range, half: Element): Box {
   const box = el.getBoundingClientRect()
   const origin = half.getBoundingClientRect()
-  return { x: box.x - origin.x, width: box.width, height: box.height }
+  return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height }
 }
 
 function content(el: Element, half: Element): Box {
@@ -46,6 +46,7 @@ function content(el: Element, half: Element): Box {
     Number.parseFloat(style.getPropertyValue(`border-${side}-width`))
   return {
     x: box.x + inset('left'),
+    y: box.y + inset('top'),
     width: box.width - inset('left') - inset('right'),
     height: box.height - inset('top') - inset('bottom'),
   }
@@ -72,7 +73,12 @@ export function expectNear(actual: number, expected: number, message: string) {
  * Assert each Bone in order against `bones` (`"<kind> <selector>"`) across `widths`. Call at the
  * capture width before resizing so captured ink widths are recorded first.
  */
-export function expectBones(c: Case, bones: readonly string[], widths: readonly number[]) {
+export function expectBones(
+  c: Case,
+  bones: readonly string[],
+  widths: readonly number[],
+  options?: { checkY?: boolean },
+) {
   const kinds = c.bones.map((bone) => bone.className.match(/xr-leaf-([\w-]+)/)?.[1])
   expect(kinds).toEqual(bones.map((spec) => spec.slice(0, spec.indexOf(' '))))
   const targets = bones.map((spec) => spec.slice(spec.indexOf(' ') + 1))
@@ -87,6 +93,7 @@ export function expectBones(c: Case, bones: readonly string[], widths: readonly 
       if (!kinds[i]!.startsWith('text')) {
         const real = place(el, c.real)
         expectNear(bone.x, real.x, `${at}, left`)
+        if (options?.checkY) expectNear(bone.y, real.y, `${at}, top`)
         expectNear(bone.width, real.width, `${at}, width`)
         expectNear(bone.height, real.height, `${at}, height`)
         continue
@@ -94,6 +101,7 @@ export function expectBones(c: Case, bones: readonly string[], widths: readonly 
       const text = ink(el, c.real)
       const box = content(el, c.real)
       expectNear(bone.x, text.x, `${at}, left`)
+      if (options?.checkY) expectNear(bone.y, box.y, `${at}, top`)
       expect(bone.width, `${at}, width`).toBeGreaterThanOrEqual(
         Math.min(captured[i]!, box.width) - PX,
       )

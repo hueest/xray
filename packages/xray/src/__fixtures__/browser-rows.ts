@@ -24,6 +24,8 @@ export interface Row {
   bones: string[]
   /** Box widths to check after capturing at 480px. */
   widths?: number[]
+  /** Also assert vertical top coordinates against the real elements. */
+  checkY?: boolean
   /** Known failure reason; marks the row expected-fail until fixed. */
   gap?: string
 }
@@ -355,5 +357,29 @@ export const ROWS: Row[] = [
     html: '<div class="line"><span class="b" style="display: inline; background: #ccc; padding: 2px 6px; margin-right: 8px"><span style="display: inline-block">NEW</span></span><span class="t">Following label</span></div>',
     css: '',
     bones: ['box .b', 'text-line .t'],
+  },
+  {
+    name: 'bare paragraphs without reset',
+    html: '<p class="p1">First paragraph</p><p class="p2">Second paragraph</p><p class="p3">Third paragraph</p>',
+    css: '',
+    bones: ['text-line .p1', 'text-line .p2', 'text-line .p3'],
+    checkY: true,
+    gap: 'Browser default margins on <p> are not carried when no author rule sets them.',
+  },
+  {
+    name: 'bare unordered list without reset',
+    html: '<ul><li class="i1">First item</li><li class="i2">Second item</li></ul>',
+    css: '',
+    bones: ['text-line .i1', 'text-line .i2'],
+    checkY: true,
+    gap: 'Browser default padding and margins on <ul> are not carried.',
+  },
+  {
+    name: 'bare heading and paragraph without reset',
+    html: '<h1 class="h1">Section title</h1><p class="p1">Summary line</p>',
+    css: '',
+    bones: ['text-line .h1', 'text-line .p1'],
+    checkY: true,
+    gap: 'Browser default margins on <h1> and <p> are not carried.',
   },
 ]

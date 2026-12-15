@@ -8,9 +8,9 @@ import { captureView, distilPlate } from './measure.ts'
 import { BASE_CSS } from './plate.ts'
 import { serializePlateIR } from './serialize.ts'
 
-for (const { name, html, css, bones, widths = WIDTHS, gap } of ROWS) {
+for (const { name, html, css, bones, widths = WIDTHS, checkY, gap } of ROWS) {
   const test = gap ? it.fails : it
-  test(name, async () => expectBones(await mount(html, css), bones, widths))
+  test(name, async () => expectBones(await mount(html, css), bones, widths, { checkY }))
 }
 
 it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
@@ -44,7 +44,7 @@ it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
 })
 
 // Summed gzipped Plate size across ROWS in the largest engine; update on deliberate changes.
-const PLATE_BYTES = 18_886
+const PLATE_BYTES = 19_785
 
 it('keeps the Plates within a quarter of their recorded size', async () => {
   let bytes = 0
@@ -455,4 +455,151 @@ it('preserves token inheritance precedence and multi-hop display token chains on
   } finally {
     await page.viewport(saved.width, saved.height)
   }
+})
+
+it('keeps outer flex, margins, and line-box height on folded icon-label rows', async () => {
+  const iconSvg =
+    '<svg width="14" height="14" viewBox="0 0 14 14" style="flex: none"><rect width="14" height="14" rx="2" fill="#8ac"/></svg>'
+  const c = await mount(
+    `<div class="row r1">${iconSvg}<p class="grow reset">Account settings</p><div class="btn"></div></div>
+     <div class="row r2">${iconSvg}<p class="spaced reset">Notification preferences</p></div>
+     <div class="row r3">${iconSvg}<p class="tight reset">Tight heading</p></div>
+     <div class="after"></div>`,
+    `.row { display: flex; align-items: center; gap: 8px }
+     .reset { margin: 0 }
+     .grow { flex: 1; font: 16px/24px Arial }
+     .btn { flex: none; width: 80px; height: 24px; background: #ccc }
+     .spaced { margin-bottom: 12px; font: 16px/24px Arial }
+     .tight { font: 24px/20px Arial }
+     .after { height: 20px; background: #bbb }`,
+    600,
+  )
+
+  expect(c.bones.map((b) => b.className.match(/xr-leaf-([\w-]+)/)?.[1])).toEqual([
+    'text-line',
+    'box',
+    'text-line',
+    'text-line',
+    'box',
+  ])
+
+  for (const width of [600, 900, 1440]) {
+    c.resize(width)
+    // Outer flex growth keeps the following button pinned to the right edge at every width.
+    const btnWant = place(c.real.querySelector('.btn')!, c.real)
+    const btnGot = place(c.bones[1]!, c.skel)
+    expectNear(btnGot.x, btnWant.x, `btn x at ${width}px`)
+    expectNear(btnGot.width, btnWant.width, `btn width at ${width}px`)
+
+    // Row 1 keeps its 24px line-box height even when sharing `p.reset { margin: 0 }`.
+    const r1Want = place(c.real.querySelector('.r1')!, c.real)
+    const r1Got = place(c.bones[1]!.parentElement!, c.skel)
+    expectNear(r1Got.height, r1Want.height, `r1 height at ${width}px`)
+
+    const r3Want = place(c.real.querySelector('.r3')!, c.real)
+    const afterWant = place(c.real.querySelector('.after')!, c.real)
+    const afterGot = place(c.bones[4]!, c.skel)
+    expectNear(afterGot.y, afterWant.y, `after y at ${width}px`)
+    expectNear(place(c.bones[3]!, c.skel).y, r3Want.y, `tight row y at ${width}px`)
+  }
+})
+
+it('declines glyph-fold when dropping the icon would break pair footprint or grid tracks', async () => {
+  const iconSvg =
+    '<svg width="16" height="16" viewBox="0 0 16 16" style="flex: none"><rect width="16" height="16" rx="2" fill="#8ac"/></svg>'
+
+  // Trailing chevron beside a flex: 1 label stays separate instead of folding across empty space.
+  const chevron = await mount(
+    `<div class="row"><p class="grow">Account</p>${iconSvg}</div>`,
+    '.row { display: flex; align-items: center; gap: 8px } .grow { flex: 1; margin: 0 }',
+    480,
+  )
+  expect(chevron.bones).toHaveLength(2)
+  chevron.resize(900)
+  expectNear(
+    place(chevron.bones[1]!, chevron.skel).x,
+    place(chevron.real.querySelector('svg')!, chevron.real).x,
+    'trailing chevron x at 900px',
+  )
+
+  // Fixed-width label beside icon: dropping icon would shift following button left.
+  const fixed = await mount(
+    `<div class="row">${iconSvg}<p class="fixed">Label</p><div class="btn"></div></div>`,
+    '.row { display: flex; align-items: center; gap: 8px } .fixed { width: 100px; margin: 0 } .btn { width: 60px; height: 20px; background: #ccc }',
+    480,
+  )
+  expect(fixed.bones).toHaveLength(3)
+  expectNear(
+    place(fixed.bones[2]!, fixed.skel).x,
+    place(fixed.real.querySelector('.btn')!, fixed.real).x,
+    'button x after fixed-width label',
+  )
+
+  // Multiple growing siblings: dropping icon would redistribute freed space to the other grower.
+  const multiGrow = await mount(
+    `<div class="row">${iconSvg}<p class="g1">Label</p><div class="g2"></div></div>`,
+    '.row { display: flex; align-items: center; gap: 8px } .g1 { flex: 1; margin: 0 } .g2 { flex: 1; height: 20px; background: #ccc }',
+    480,
+  )
+  expect(multiGrow.bones).toHaveLength(3)
+  multiGrow.resize(900)
+  expectNear(
+    place(multiGrow.bones[2]!, multiGrow.skel).x,
+    place(multiGrow.real.querySelector('.g2')!, multiGrow.real).x,
+    'second grower x at 900px',
+  )
+
+  // CSS Grid row: dropping icon would shift label into column 1 (`20px` track).
+  const grid = await mount(
+    `<div class="grid">${iconSvg}<p class="lbl">Grid label</p></div>`,
+    '.grid { display: grid; grid-template-columns: 20px 1fr; align-items: center; gap: 8px } .lbl { margin: 0 }',
+    480,
+  )
+  expect(grid.bones).toHaveLength(2)
+  expectNear(
+    place(grid.bones[1]!, grid.skel).x,
+    place(grid.real.querySelector('.lbl')!, grid.real).x,
+    'grid label x in column 2',
+  )
+
+  // Fractional flex-grow (< 1): sole grower only absorbs part of freed icon+gap width.
+  const frac = await mount(
+    `<div class="row">${iconSvg}<p class="half">Label</p><div class="btn"></div></div>`,
+    '.row { display: flex; align-items: center; gap: 8px } .half { flex: 0.5; margin: 0 } .btn { flex: none; width: 60px; height: 20px; background: #ccc }',
+    480,
+  )
+  expect(frac.bones).toHaveLength(3)
+  expectNear(
+    place(frac.bones[2]!, frac.skel).x,
+    place(frac.real.querySelector('.btn')!, frac.real).x,
+    'button x after fractional flex-grow',
+  )
+
+  // Wrapping flex row: icon and label must still wrap independently when narrowed.
+  const wrap = await mount(
+    `<div class="row">${iconSvg}<p class="lbl">Label</p><div class="btn"></div></div>`,
+    '.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px } .lbl { margin: 0 } .btn { width: 60px; height: 20px; background: #ccc }',
+    480,
+  )
+  expect(wrap.bones).toHaveLength(3)
+  wrap.resize(80)
+  expectNear(
+    place(wrap.bones[2]!, wrap.skel).y,
+    place(wrap.real.querySelector('.btn')!, wrap.real).y,
+    'wrapped button y at 80px',
+  )
+
+  // Percentage gap: resizing the container scales the gap, so folding cannot freeze it in px.
+  const pctGap = await mount(
+    `<div class="row">${iconSvg}<p class="lbl">Label</p><div class="btn"></div></div>`,
+    '.row { display: flex; align-items: center; gap: 2% } .lbl { margin: 0 } .btn { width: 60px; height: 20px; background: #ccc }',
+    480,
+  )
+  expect(pctGap.bones).toHaveLength(3)
+  pctGap.resize(900)
+  expectNear(
+    place(pctGap.bones[2]!, pctGap.skel).x,
+    place(pctGap.real.querySelector('.btn')!, pctGap.real).x,
+    'button x after percentage gap resize',
+  )
 })

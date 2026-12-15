@@ -325,21 +325,20 @@ describe('Glyph-fold across a flex/grid row — geometry decides, not the parent
   afterEach(() => vi.restoreAllMocks())
 
   it('folds a glyph-sized icon into an adjacent label in a FLEX row', () => {
-    // The dogfood "⬇ Download our Q1 investor letter" case: align-items:center flex
-    // row, gap ~4px. The icon and label collapse to ONE text-line bar.
     const kids = capture([mountRow('flex', rect(0, 0, 18, 18), rect(22, 0, 200, 18))], {
       name: 'x',
     }).tree?.kids?.[0]?.kids
     expect(kids).toHaveLength(1)
-    expect(kids?.[0]?.leaf).toBe('text-line')
+    expect(kids?.[0]?.kids).toHaveLength(1)
+    expect(kids?.[0]?.kids?.[0]?.leaf).toBe('text-line')
   })
 
-  it('folds in a GRID row too — the parent display does not gate the fold', () => {
+  it('keeps an icon separate in a GRID row so track placement does not shift', () => {
     const kids = capture([mountRow('grid', rect(0, 0, 18, 18), rect(22, 0, 200, 18))], {
       name: 'x',
     }).tree?.kids?.[0]?.kids
-    expect(kids).toHaveLength(1)
-    expect(kids?.[0]?.leaf).toBe('text-line')
+    expect(kids).toHaveLength(2)
+    expect(kids?.some((k) => k.leaf === 'media')).toBe(true)
   })
 
   it('keeps a taller-than-text icon in a flex row as its own media bone', () => {

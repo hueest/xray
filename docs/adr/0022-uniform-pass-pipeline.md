@@ -36,13 +36,13 @@ Each stage sees the annotations left by earlier stages: measure faithfully, clas
 
 With the single exception of Template collapsing a sibling run's cells in place and recording `count`, Distil passes only add annotations and never delete, restructure, or overwrite prior ones. Annotations compose: a node kept by one pass can still be marked `dropped` by a later pass, and `dropped` wins at Serialize.
 
-| Annotation         | Set by                                       | Realized by Serialize as                      |
-| ------------------ | -------------------------------------------- | --------------------------------------------- |
-| `dropped {reason}` | Walker, Mark-ink, Glyph-fold, Superset, Crop | omit the node and its entire subtree          |
-| `count = N`        | Template                                     | expand the representative cell back to N      |
-| `flattened`        | Flatten                                      | splice the wrapper out and hoist its children |
-| `folded {box,...}` | Glyph-fold                                   | replace the survivor with the folded text bar |
-| size/dim override  | Template (median dimensions)                 | apply the override onto the surviving Bone    |
+| Annotation         | Set by                                       | Realized by Serialize as                         |
+| ------------------ | -------------------------------------------- | ------------------------------------------------ |
+| `dropped {reason}` | Walker, Mark-ink, Glyph-fold, Superset, Crop | omit the node and its entire subtree             |
+| `count = N`        | Template                                     | expand the representative cell back to N         |
+| `flattened`        | Flatten                                      | splice the wrapper out and hoist its children    |
+| `folded {box,...}` | Glyph-fold                                   | resize the inner text bar to the icon+text union |
+| size/dim override  | Template (median dimensions)                 | apply the override onto the surviving Bone       |
 
 Drop reasons cover `ignored` (Walker `ctx.ignore()` only; `data-xr-ignore` is skipped at Collect and never enters the IR), `invisible` (`visibility: hidden` or near-zero opacity), `absorbed` (a painted surface reduced to one label), `collapsed` (`data-xr-bone-kind` or `ctx.bone()`), `folded` (glyph-sized inline media folded into a text bar), `subset` / `orphaned` (Superset), and `cropped` (Crop).
 
@@ -56,6 +56,7 @@ Measure keeps only the skips that cannot wait: Stitch boundaries, `data-xr-ignor
 
 ## Pass semantics
 
+- **Glyph-fold:** merges a glyph-sized media icon into an adjacent label's inner synthetic `text-line` bar inside non-wrapping horizontal flex rows (`flex` / `inline-flex`, `flex-direction: row`, `flex-wrap: nowrap`, fixed column gap, without `space-between` / `space-around` / `space-evenly`). Annotating the inner bar rather than the outer element preserves outer `flex`, margin, and line-box rules. Declines when dropping the icon would shift siblings or tracks (grid/table rows, painted surfaces, padded/bordered/horizontally-margined/fixed-width labels, fractional `flex-grow < 1`, multiple growing siblings, trailing icons after a growing label, or childless element-backed `text-line` Hints) and preserves the line-height cap on `--xr-b`.
 - **Flatten:** removes passthrough or coincident wrapper chains while preserving layout and accumulated spacing; never crosses a Stitch. Keeps wrappers carrying properties their box does not show: a border, a pinned `line-height`, an author `width`, `min-width`, or `max-width` (since a Bone takes its width from surrounding rules, ADR 0019), or a `text-align`, `direction`, or `writing-mode` differing from the parent.
 - **Superset:** drops any Bone whose box lies wholly inside a solid (`box` or `media`) Bone's box, regardless of stacking or opacity. Outline or paint-less containers keep their children.
 - **Crop:** drops Bones, hidden Bones, and empty containers past the bottom or right fold, then prunes orphaned containers with no spacer because off-screen content causes no layout shift (LTR-first horizontally). Dropping unpainted nodes prevents empty containers and their Frames from surviving orphan pruning, and nodes with no area fall back to their nearest boxed ancestor. Two folds apply:

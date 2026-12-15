@@ -11,6 +11,10 @@ export type IRKind = LeafKind | 'root' | 'container' | 'stitch'
  */
 export interface LiteStyleDeclaration {
   display: string
+  flexDirection: string
+  flexGrow: string
+  flexWrap: string
+  justifyContent: string
   lineHeight: string
   fontSize: string
   fontWeight: string
@@ -36,6 +40,10 @@ export interface LiteStyleDeclaration {
 /** Frozen all-empty style snapshot for entry-less nodes (root, stitch, synthetic text bars). */
 export const EMPTY_STYLE: LiteStyleDeclaration = Object.freeze({
   display: '',
+  flexDirection: '',
+  flexGrow: '',
+  flexWrap: '',
+  justifyContent: '',
   lineHeight: '',
   fontSize: '',
   fontWeight: '',
@@ -236,6 +244,10 @@ function emptyIRNode(node: PlateNode, depth: number): IRNode {
 export function snapshotStyle(cs: CSSStyleDeclaration): LiteStyleDeclaration {
   return Object.freeze({
     display: cs.display ?? '',
+    flexDirection: cs.flexDirection ?? '',
+    flexGrow: cs.flexGrow ?? '',
+    flexWrap: cs.flexWrap ?? '',
+    justifyContent: cs.justifyContent ?? '',
     lineHeight: cs.lineHeight ?? '',
     fontSize: cs.fontSize ?? '',
     fontWeight: cs.fontWeight ?? '',

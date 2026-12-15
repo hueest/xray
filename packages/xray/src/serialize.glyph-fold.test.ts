@@ -1,25 +1,9 @@
 // @vitest-environment happy-dom
 
-/**
- * GLYPH-FOLD — Phase-3 annotate-only icon-into-text fold (ADR 0022 §4).
- *
- * The geometry-driven group pass (ADR 0021 §2, "row anything"): a glyph-sized `media` icon that
- * hugs an adjacent single-line text Bone on the same row folds WITH it into one text-line bar. Per
- * ADR 0022 §4 this is now ANNOTATE-ONLY — `foldGlyphRowsIR` never restructures `kids`; it SETS
- * `folded = { box, decls }` on the surviving text unit (the icon+text union box + the synthesized
- * inline-block + width/height decls the old destructive merge baked into its synthetic bar) and
- * marks the icon `dropped: { reason: 'folded' }`. The survivor keeps its id, so `emit` projects the
- * SAME single text-bar leaf (icon gone, unit a `text` leaf at the union) the old merge produced,
- * and every downstream pass reads the union via `boneBox` and the leaf shape via the effective-node
- * accessors.
- *
- * Tested directly on a built IR — `foldGlyphRowsIR` is a pure `IRNode` mutation over snapshotted
- * boxes. happy-dom supplies the element refs the fold gates on (`el !== null`), but no layout:
- * every box is fed explicitly.
- */
 import { describe, expect, it } from 'vitest'
 
 import { cropIR, foldGlyphRowsIR, supersetIR, templateIR } from './distil.ts'
+import { createDiagnostics } from './diagnostics.ts'
 import {
   emit,
   EMPTY_STYLE,
@@ -28,18 +12,15 @@ import {
   type IRRect,
   type LiteStyleDeclaration,
 } from './ir.ts'
-import { createDiagnostics } from './diagnostics.ts'
 
 function box(x: number, y: number, width: number, height: number): IRRect {
   return { x, y, width, height }
 }
 
-/** A `LiteStyleDeclaration` from a partial override, the rest empty strings (EMPTY_STYLE). */
 function style(over: Partial<LiteStyleDeclaration> = {}): LiteStyleDeclaration {
   return { ...EMPTY_STYLE, ...over }
 }
 
-/** A throwaway element ref — the fold gates on `el !== null` but never reads it. */
 function el(): Element {
   return document.createElement('span')
 }
@@ -58,23 +39,48 @@ function icon(id: number, b: IRRect, over: Partial<IRNode> = {}): IRNode {
   }
 }
 
-/** A single-line element-backed text unit (a `text` leaf) the fold can absorb. */
-function textUnit(id: number, b: IRRect, over: Partial<IRNode> = {}): IRNode {
-  return {
-    id,
-    el: el(),
+function textUnit(
+  unitId: number,
+  textId: number,
+  b: IRRect,
+  opts: {
+    unit?: Partial<IRNode>
+    text?: Partial<IRNode>
+  } = {},
+): { unit: IRNode; text: IRNode } {
+  const text: IRNode = {
+    id: textId,
+    el: null,
     kind: 'text-line',
     kids: [],
-    depth: 1,
-    decls: { fallback: ['display: block'], author: [] },
+    depth: 2,
+    decls: {
+      fallback: ['display: inline-block', '--xr-s: 16px', '--xr-w: 400', 'vertical-align: top'],
+      size: [`--xr-iw: ${b.width}px`, `--xr-b: ${b.height}px`],
+    },
     style: style(),
     box: b,
-    ...over,
+    ...opts.text,
   }
+  const unit: IRNode = {
+    id: unitId,
+    el: el(),
+    kind: 'container',
+    kids: [text],
+    depth: 1,
+    decls: { fallback: [], author: [] },
+    style: style(),
+    box: b,
+    ...opts.unit,
+  }
+  return { unit, text }
 }
 
-/** A non-flow (flex) parent — the post-walk fold only runs under a non-inline-flow parent. */
-function flexRow(id: number, kids: IRNode[]): IRNode {
+function flexRow(
+  id: number,
+  kids: IRNode[],
+  styleOver: Partial<LiteStyleDeclaration> = {},
+): IRNode {
   return {
     id,
     el: el(),
@@ -82,7 +88,7 @@ function flexRow(id: number, kids: IRNode[]): IRNode {
     kids,
     depth: 0,
     decls: { fallback: [] },
-    style: style({ display: 'flex', lineHeight: '20px', fontSize: '16px' }),
+    style: style({ display: 'flex', lineHeight: '20px', fontSize: '16px', ...styleOver }),
     box: box(0, 0, 240, 20),
   }
 }
@@ -91,140 +97,265 @@ function root(kids: IRNode[]): IRNode {
   return { id: 0, el: null, kind: 'root', kids, depth: 0, decls: { fallback: [] }, style: style() }
 }
 
-// An emoji-sized icon (18×18) hugging a label (left 22, so a 4px gap) on the same
-// 20px row — the dogfood "⬇ Download …" flex case. lineHeight 20 ⇒ icon ≤ 30 and
-// gap ≤ 12 both pass.
 const ICON_RECT = box(0, 0, 18, 18)
 const TEXT_RECT = box(22, 0, 200, 18)
 const UNION = box(0, 0, 222, 18)
 
-describe('foldGlyphRowsIR — annotate-only icon→text fold (ADR 0022 §4)', () => {
-  it('annotates the survivor `folded` and drops the icon, leaving `kids` intact', () => {
+describe('foldGlyphRowsIR', () => {
+  it('folds the icon onto the inner synthetic text-line bar and keeps the outer unit intact', () => {
     const ic = icon(1, ICON_RECT)
-    const tx = textUnit(2, TEXT_RECT)
-    const tree = root([flexRow(3, [ic, tx])])
+    const { unit, text } = textUnit(2, 20, TEXT_RECT)
+    const tree = root([flexRow(3, [ic, unit])])
     foldGlyphRowsIR(tree)
 
-    // Tree structurally untouched: the row still holds BOTH kids.
     expect(tree.kids[0]?.kids).toHaveLength(2)
-    // The icon is dropped with the new `folded` reason; the text unit survives.
     expect(ic.dropped).toEqual({ reason: 'folded' })
-    expect(tx.dropped).toBeUndefined()
-    // The survivor carries the union box + the synthesized bar decls.
-    expect(tx.folded).toEqual({
+    expect(unit.dropped).toBeUndefined()
+    expect(unit.folded).toBeUndefined()
+    expect(text.dropped).toBeUndefined()
+    expect(text.folded).toEqual({
       box: UNION,
       decls: {
-        fallback: ['display: inline-block', 'vertical-align: middle'],
+        fallback: ['display: inline-block', '--xr-s: 16px', '--xr-w: 400', 'vertical-align: top'],
         size: ['--xr-iw: 222px', '--xr-b: 18px'],
       },
     })
-    // Raw fields are preserved (non-destructive) — only the EFFECTIVE projection changes.
-    expect(tx.box).toEqual(TEXT_RECT)
-    expect(tx.kind).toBe('text-line')
+    expect(text.box).toEqual(TEXT_RECT)
   })
 
-  it('projects ONE text-bar leaf — icon gone, survivor sized to the union (no own decls)', () => {
+  it('keeps outer unit author rules while projecting the folded inner text bar', () => {
     const ic = icon(1, ICON_RECT)
-    const tx = textUnit(2, TEXT_RECT, {
-      decls: {
-        fallback: ['display: block'],
-        author: [{ ids: [2], decls: ['color: red'], spec: 1, order: 9 }],
+    const { unit, text } = textUnit(2, 20, TEXT_RECT, {
+      unit: {
+        decls: {
+          fallback: [],
+          author: [{ ids: [2], decls: ['flex: 1', 'margin-bottom: 12px'], spec: 1, order: 9 }],
+        },
+        style: style({ flexGrow: '1', margin: '0px 0px 12px 0px' }),
       },
     })
-    const row = flexRow(3, [ic, tx])
-    const tree = root([row])
+    const tree = root([flexRow(3, [ic, unit])])
     foldGlyphRowsIR(tree)
 
     const bundle: IRBundle = { root: tree, extraRules: [] }
     const { tree: plate, rules } = emit(bundle)
 
-    // The row projects a single leaf — the icon is omitted entirely.
     const rowNode = plate.kids?.[0]
     expect(rowNode?.kids).toHaveLength(1)
-    const bar = rowNode?.kids?.[0]
-    expect(bar?.id).toBe(2)
+    const unitNode = rowNode?.kids?.[0]
+    expect(unitNode?.id).toBe(2)
+    expect(unitNode?.leaf).toBeUndefined()
+    expect(unitNode?.kids).toHaveLength(1)
+    const bar = unitNode?.kids?.[0]
+    expect(bar?.id).toBe(20)
     expect(bar?.leaf).toBe('text-line')
-    expect(bar?.kids).toBeUndefined()
 
-    // The bar emits ONLY the synthesized fallback + size — its own author rule
-    // (`color: red`) and original `display: block` fallback are SUPPRESSED, and the
-    // icon contributes no rule at all.
-    const forBar = rules.filter((r) => r.ids.length === 1 && r.ids[0] === 2)
-    expect(forBar.map((r) => r.decls)).toEqual([
-      ['display: inline-block', 'vertical-align: middle'],
-      ['--xr-iw: 222px', '--xr-b: 18px'],
-    ])
-    expect(rules.some((r) => r.decls.includes('color: red'))).toBe(false)
+    expect(rules.some((r) => r.ids.includes(2) && r.decls.includes('flex: 1'))).toBe(true)
+    expect(rules.some((r) => r.ids.includes(2) && r.decls.includes('margin-bottom: 12px'))).toBe(
+      true,
+    )
+    expect(rules.some((r) => r.ids.includes(20) && r.decls.includes('--xr-iw: 222px'))).toBe(true)
     expect(rules.some((r) => r.ids.includes(1))).toBe(false)
+    expect(text.folded?.box).toEqual(UNION)
   })
 
-  it('keeps a rule the survivor shares with another node off the bar', () => {
-    const shared = { ids: [2, 4], decls: ['margin-top: 0px'], spec: 1, order: 9 }
-    const ic = icon(1, ICON_RECT)
-    const tx = textUnit(2, TEXT_RECT, {
-      decls: { fallback: ['display: block'], author: [shared] },
+  it('preserves a tight line-height cap on --xr-b instead of using the tall glyph box', () => {
+    const ic = icon(1, box(0, 3, 14, 14))
+    const { unit, text } = textUnit(2, 20, box(22, 0, 120, 27), {
+      text: {
+        decls: {
+          fallback: ['display: inline-block', '--xr-s: 24px', '--xr-w: 400', 'vertical-align: top'],
+          size: ['--xr-iw: 120px', '--xr-b: 20px'],
+        },
+      },
     })
-    const other = textUnit(4, box(0, 40, 200, 18), {
-      decls: { fallback: ['display: block'], author: [shared] },
-    })
-    const tree = root([flexRow(3, [ic, tx]), other])
+    const tree = root([flexRow(3, [ic, unit], { lineHeight: '20px', fontSize: '24px' })])
     foldGlyphRowsIR(tree)
 
-    const { rules } = emit({ root: tree, extraRules: [] })
-    expect(rules.find((r) => r.decls.includes('margin-top: 0px'))?.ids).toEqual([4])
+    expect(ic.dropped).toEqual({ reason: 'folded' })
+    expect(text.folded?.decls.size).toContain('--xr-b: 20px')
   })
 
   it('leaves an icon alone when the label beside it is dropped', () => {
     const ic = icon(1, ICON_RECT)
-    const tx = textUnit(2, TEXT_RECT, { dropped: { reason: 'invisible' } })
-    const tree = root([flexRow(3, [ic, tx])])
+    const { unit, text } = textUnit(2, 20, TEXT_RECT, {
+      unit: { dropped: { reason: 'invisible' } },
+    })
+    const tree = root([flexRow(3, [ic, unit])])
     foldGlyphRowsIR(tree)
     expect(ic.dropped).toBeUndefined()
-    expect(tx.folded).toBeUndefined()
+    expect(text.folded).toBeUndefined()
   })
 
-  it('prefers the LEFT neighbour and folds each icon into at most one unit', () => {
-    // [unit0, icon1, unit2]: icon1 folds LEFT into unit0 (i-1 before i+1); unit2 is
-    // untouched — mirroring the old destructive pass's lo/hi splice + advance.
-    const u0 = textUnit(1, box(0, 0, 80, 18))
+  it('prefers the left neighbour and folds each icon into at most one unit', () => {
+    const { unit: u0, text: t0 } = textUnit(1, 10, box(0, 0, 80, 18))
     const ic = icon(2, box(82, 0, 18, 18))
-    const u2 = textUnit(3, box(104, 0, 80, 18))
+    const { unit: u2, text: t2 } = textUnit(3, 30, box(104, 0, 80, 18))
     const tree = root([flexRow(4, [u0, ic, u2])])
     foldGlyphRowsIR(tree)
 
-    expect(u0.folded?.box).toEqual(box(0, 0, 100, 18)) // union of u0 + icon
+    expect(t0.folded?.box).toEqual(box(0, 0, 100, 18))
     expect(ic.dropped).toEqual({ reason: 'folded' })
-    expect(u2.folded).toBeUndefined() // the right unit is never pulled in
+    expect(t2.folded).toBeUndefined()
   })
 
-  it('does not re-use a folded unit as a second icon neighbour', () => {
-    // [icon0, unit1, icon2]: icon0 folds RIGHT into unit1; icon2 then finds unit1
-    // already folded (skipped) and stays its own bone.
+  it('does not re-use a folded text bar as a second icon neighbour', () => {
     const i0 = icon(1, box(0, 0, 18, 18))
-    const u1 = textUnit(2, box(22, 0, 60, 18))
+    const { unit: u1, text: t1 } = textUnit(2, 20, box(22, 0, 60, 18))
     const i2 = icon(3, box(84, 0, 18, 18))
     const tree = root([flexRow(4, [i0, u1, i2])])
     foldGlyphRowsIR(tree)
 
     expect(i0.dropped).toEqual({ reason: 'folded' })
-    expect(u1.folded?.box).toEqual(box(0, 0, 82, 18)) // icon0 + unit1 union only
-    expect(i2.dropped).toBeUndefined() // icon2 never folds into the already-folded unit
+    expect(t1.folded?.box).toEqual(box(0, 0, 82, 18))
+    expect(i2.dropped).toBeUndefined()
+  })
+
+  it('declines non-flex containers, row-reverse, wrapping rows, space-distributed rows, and variable gaps', () => {
+    for (const styleOver of [
+      { display: 'grid' },
+      { display: 'table-row' },
+      { display: 'flex', flexDirection: 'row-reverse' },
+      { display: 'flex', flexDirection: 'column' },
+      { display: 'flex', flexWrap: 'wrap' },
+      { display: 'flex', flexWrap: 'wrap-reverse' },
+      { display: 'flex', justifyContent: 'space-between' },
+      { display: 'flex', justifyContent: 'space-around' },
+      { display: 'flex', justifyContent: 'space-evenly' },
+    ]) {
+      const ic = icon(1, ICON_RECT)
+      const { unit, text } = textUnit(2, 20, TEXT_RECT)
+      const tree = root([flexRow(3, [ic, unit], styleOver)])
+      foldGlyphRowsIR(tree)
+      expect(ic.dropped).toBeUndefined()
+      expect(text.folded).toBeUndefined()
+    }
+
+    for (const gapDecl of ['gap: 2%', 'column-gap: 2vw', 'gap: 8px clamp(4px, 2cqi, 16px)']) {
+      const ic = icon(1, ICON_RECT)
+      const { unit, text } = textUnit(2, 20, TEXT_RECT)
+      const row = flexRow(3, [ic, unit])
+      row.decls.author = [{ ids: [3], decls: [gapDecl], spec: 1, order: 1 }]
+      foldGlyphRowsIR(root([row]))
+      expect(ic.dropped).toBeUndefined()
+      expect(text.folded).toBeUndefined()
+    }
+  })
+
+  it('declines childless element-backed text-line hints', () => {
+    const ic = icon(1, ICON_RECT)
+    const hint: IRNode = {
+      id: 2,
+      el: el(),
+      kind: 'text-line',
+      kids: [],
+      depth: 1,
+      decls: { fallback: ['display: block'], author: [] },
+      style: style(),
+      box: TEXT_RECT,
+    }
+    const tree = root([flexRow(3, [ic, hint])])
+    foldGlyphRowsIR(tree)
+    expect(ic.dropped).toBeUndefined()
+    expect(hint.folded).toBeUndefined()
+  })
+
+  it('declines units with painted surfaces, padding, border, fixed sizing, or horizontal margin', () => {
+    const cases: Partial<IRNode>[] = [
+      { paint: { surface: true } },
+      { style: style({ paddingLeft: '8px' }) },
+      { style: style({ borderLeftWidth: '1px' }) },
+      { style: style({ margin: '0px 8px' }) },
+      { style: style({ transform: 'translateX(4px)' }) },
+      {
+        decls: { fallback: [], author: [{ ids: [2], decls: ['width: 120px'], spec: 1, order: 1 }] },
+      },
+      {
+        decls: {
+          fallback: [],
+          author: [{ ids: [2], decls: ['flex-basis: 120px'], spec: 1, order: 1 }],
+        },
+      },
+      { decls: { fallback: [], author: [{ ids: [2], decls: ['order: 2'], spec: 1, order: 1 }] } },
+    ]
+    for (const unitOver of cases) {
+      const ic = icon(1, ICON_RECT)
+      const { unit, text } = textUnit(2, 20, TEXT_RECT, { unit: unitOver })
+      const tree = root([flexRow(3, [ic, unit])])
+      foldGlyphRowsIR(tree)
+      expect(ic.dropped).toBeUndefined()
+      expect(text.folded).toBeUndefined()
+    }
+  })
+
+  it('declines growing units with fractional flex-grow, another grower, or a trailing icon', () => {
+    // Fractional flex-grow (< 1) absorbs only part of the freed icon+gap footprint.
+    const ic0 = icon(10, ICON_RECT)
+    const { unit: frac, text: t0 } = textUnit(11, 110, TEXT_RECT, {
+      unit: {
+        style: style({ flexGrow: '0.5' }),
+        decls: { fallback: [], author: [{ ids: [11], decls: ['flex: 0.5'], spec: 1, order: 1 }] },
+      },
+    })
+    foldGlyphRowsIR(root([flexRow(12, [ic0, frac])]))
+    expect(ic0.dropped).toBeUndefined()
+    expect(t0.folded).toBeUndefined()
+
+    // Two growing siblings: dropping the icon would redistribute freed space to the second grower.
+    const ic1 = icon(1, ICON_RECT)
+    const { unit: g1, text: t1 } = textUnit(2, 20, TEXT_RECT, {
+      unit: { style: style({ flexGrow: '1' }) },
+    })
+    const g2: IRNode = {
+      id: 3,
+      el: el(),
+      kind: 'box',
+      kids: [],
+      depth: 1,
+      decls: { fallback: [] },
+      style: style({ flexGrow: '1' }),
+      box: box(230, 0, 80, 18),
+    }
+    foldGlyphRowsIR(root([flexRow(4, [ic1, g1, g2])]))
+    expect(ic1.dropped).toBeUndefined()
+    expect(t1.folded).toBeUndefined()
+
+    // Trailing icon right of a growing unit stays unfolded even if close at capture width.
+    const { unit: g3, text: t3 } = textUnit(5, 50, box(0, 0, 80, 18), {
+      unit: { style: style({ flexGrow: '1' }), box: box(0, 0, 80, 18) },
+    })
+    const trailing = icon(6, box(84, 0, 16, 16))
+    foldGlyphRowsIR(root([flexRow(7, [g3, trailing])]))
+    expect(trailing.dropped).toBeUndefined()
+    expect(t3.folded).toBeUndefined()
+  })
+
+  it('allows flex: 1 with min-width: 0 on a sole growing label', () => {
+    const ic = icon(1, ICON_RECT)
+    const { unit, text } = textUnit(2, 20, TEXT_RECT, {
+      unit: {
+        style: style({ flexGrow: '1' }),
+        decls: {
+          fallback: [],
+          author: [{ ids: [2], decls: ['flex: 1', 'min-width: 0'], spec: 1, order: 1 }],
+        },
+      },
+    })
+    foldGlyphRowsIR(root([flexRow(3, [ic, unit])]))
+    expect(ic.dropped).toEqual({ reason: 'folded' })
+    expect(text.folded?.box).toEqual(UNION)
   })
 })
 
-describe('a folded node is an effective text LEAF for Superset / Crop (ADR 0022 §3–4)', () => {
-  it('Superset reads the folded survivor at its UNION box (boneBox), not its raw text box', () => {
-    // A solid card spans x 50→300. The RAW text box (62→182) sits inside it, but the
-    // fold's UNION box reaches LEFT to x=40 (the icon), so it pokes outside the card.
-    // Reading `boneBox` (the union) ⇒ NOT a subset; reading the raw text box would
-    // (wrongly) drop it. So this asserts Superset uses the effective box.
+describe('a folded inner text bar stays an effective leaf for Superset and Crop', () => {
+  it('Superset reads the folded bar at its union box, not its raw text box', () => {
     const ic = icon(1, box(40, 40, 18, 18))
-    const tx = textUnit(2, box(62, 40, 120, 18))
+    const { unit, text } = textUnit(2, 20, box(62, 40, 120, 18))
     const card = {
       id: 3,
       el: el(),
       kind: 'box' as const,
-      kids: [ic, tx],
+      kids: [ic, unit],
       depth: 1,
       decls: { fallback: [] },
       style: style({ display: 'flex', lineHeight: '20px', fontSize: '16px' }),
@@ -232,27 +363,23 @@ describe('a folded node is an effective text LEAF for Superset / Crop (ADR 0022 
     } satisfies IRNode
     const tree = root([card])
     foldGlyphRowsIR(tree)
-    expect(tx.folded?.box).toEqual(box(40, 40, 142, 18)) // union pokes left of the card
+    expect(text.folded?.box).toEqual(box(40, 40, 142, 18))
 
     const diagnostics = createDiagnostics()
     supersetIR(tree, diagnostics)
-    // The union is NOT fully inside the card (its left 40 < card left 50), so the
-    // folded bar survives — Superset judged it by `boneBox`, not the raw text box.
     expect(diagnostics.list().find((d) => d.code === 'dropped-subset')?.count ?? 0).toBe(0)
-    expect(tx.dropped).toBeUndefined()
+    expect(text.dropped).toBeUndefined()
+    expect(unit.dropped).toBeUndefined()
   })
 
-  it('Superset drops a folded bar wholly inside a solid card, and never the dropped icon', () => {
-    // The complementary case: the whole union sits inside the card, so the folded
-    // bar IS a subset (a `text` bar is never a solid superset). The dropped icon is
-    // never collected as a leaf.
+  it('Superset drops a folded bar wholly inside a solid card and orphan-prunes its wrapper', () => {
     const ic = icon(1, box(60, 40, 18, 18))
-    const tx = textUnit(2, box(82, 40, 120, 18))
+    const { unit, text } = textUnit(2, 20, box(82, 40, 120, 18))
     const card = {
       id: 3,
       el: el(),
       kind: 'box' as const,
-      kids: [ic, tx],
+      kids: [ic, unit],
       depth: 1,
       decls: { fallback: [] },
       style: style({ display: 'flex', lineHeight: '20px', fontSize: '16px' }),
@@ -260,78 +387,34 @@ describe('a folded node is an effective text LEAF for Superset / Crop (ADR 0022 
     } satisfies IRNode
     const tree = root([card])
     foldGlyphRowsIR(tree)
-    expect(tx.folded?.box).toEqual(box(60, 40, 142, 18)) // union wholly inside the card
+    expect(text.folded?.box).toEqual(box(60, 40, 142, 18))
 
     const diagnostics = createDiagnostics()
     supersetIR(tree, diagnostics)
     expect(diagnostics.list().find((d) => d.code === 'dropped-subset')?.count).toBe(1)
-    expect(tx.dropped).toEqual({ reason: 'subset', by: 3 })
-    expect(ic.dropped).toEqual({ reason: 'folded' }) // still just folded, not double-counted
+    expect(text.dropped).toEqual({ reason: 'subset', by: 3 })
+    expect(unit.dropped).toEqual({ reason: 'orphaned' })
+    expect(ic.dropped).toEqual({ reason: 'folded' })
   })
 
-  it('Crop tests the folded survivor by its union box top, never its raw text box', () => {
-    // The icon's union pushes the effective top to y=900 (below an 800 fold), while
-    // the raw text box top is the same here — the point is Crop reads `boneBox`
-    // (the union), and never separately crops the dropped icon or the raw subtree.
+  it('Crop tests the folded bar by its union box top and orphan-prunes its wrapper', () => {
     const ic = icon(1, box(0, 900, 18, 18))
-    const tx = textUnit(2, box(22, 900, 200, 18))
-    const tree = root([flexRow(3, [ic, tx])])
-    // The flex row itself sits below the fold-free area but is a container (not a
-    // leaf); only the folded bar leaf is cropped. Give the row a tall box so it is
-    // not the thing under test.
-    const row = tree.kids[0]
-    if (row) row.box = box(0, 0, 240, 920)
+    const { unit, text } = textUnit(2, 20, box(22, 900, 200, 18))
+    const row = flexRow(3, [ic, unit])
+    row.box = box(0, 0, 240, 920)
+    const tree = root([row])
     foldGlyphRowsIR(tree)
-    expect(tx.folded?.box).toEqual(box(0, 900, 222, 18))
+    expect(text.folded?.box).toEqual(box(0, 900, 222, 18))
 
     const diagnostics = createDiagnostics()
-    // Fold at viewport 500 ⇒ CROP_BUFFER(1.5)×500 = 750; the bar's union top (900) is
-    // below it, so the folded bar crops. (Its raw text box top is also 900 here — the
-    // point is Crop reads the union via `boneBox`, not that the two differ.) The
-    // horizontal fold is wide (Infinity) so only the VERTICAL axis bites here.
     cropIR(tree, { height: 750, width: Number.POSITIVE_INFINITY }, diagnostics)
-    expect(tx.dropped).toEqual({ reason: 'cropped' })
-    // The icon was already folded-dropped, not separately cropped.
+    expect(text.dropped).toEqual({ reason: 'cropped' })
+    expect(unit.dropped).toEqual({ reason: 'orphaned' })
     expect(ic.dropped).toEqual({ reason: 'folded' })
   })
 })
 
-describe('a folded node is an effective text LEAF for Template cell-shape / median dims (ADR 0022 §3–4)', () => {
-  // A thin `<span><text/></span>` label unit (`textLineUnitIR` admits a `container`
-  // with one `text` kid) — its RAW kind is `container`, but the fold makes its
-  // EFFECTIVE projection a `text` bar. This is the exact raw-vs-effective case the
-  // Template family must read through: structuralHash / cellShape / fixedSizeLeaves
-  // must see the bar `emit` projects, not the raw container.
-  function labelUnit(id: number, textId: number, b: IRRect): IRNode {
-    return {
-      id,
-      el: el(),
-      kind: 'container',
-      kids: [
-        {
-          id: textId,
-          el: el(),
-          kind: 'text-line',
-          kids: [],
-          depth: 2,
-          decls: { fallback: ['display: block'], author: [] },
-          style: style(),
-          box: b,
-        },
-      ],
-      depth: 1,
-      // A raw author decl on the container — under the OLD raw read this would leak
-      // into the structural identity; under the effective read it is suppressed (the
-      // bar emits only its synthesized fallback).
-      decls: { fallback: [], author: [{ ids: [id], decls: ['gap: 4px'], spec: 1, order: 1 }] },
-      style: style(),
-      box: b,
-    }
-  }
-
-  // One feed cell: a flex row [icon, labelUnit]. After the fold the icon is dropped
-  // and the labelUnit (a `container`!) carries the union as a `text` bar. `unionW`
-  // varies per cell so the median width is observable.
+describe('a folded inner text bar templates with median union dims', () => {
   function cell(
     cellId: number,
     iconId: number,
@@ -340,44 +423,36 @@ describe('a folded node is an effective text LEAF for Template cell-shape / medi
     unionW: number,
   ): IRNode {
     const ic = icon(iconId, box(0, 0, 18, 18))
-    // text box runs from x=22 to x=unionW; the icon at x=0..18 makes the union 0..unionW.
-    const unit = labelUnit(unitId, textId, box(22, 0, unionW - 22, 18))
+    const { unit } = textUnit(unitId, textId, box(22, 0, unionW - 22, 18), {
+      unit: {
+        decls: {
+          fallback: [],
+          author: [{ ids: [unitId], decls: ['flex: 1'], spec: 1, order: 1 }],
+        },
+        style: style({ flexGrow: '1' }),
+      },
+    })
     return flexRow(cellId, [ic, unit])
   }
 
-  it('templates a run of folded container-survivor cells on the bar shape, with median union dims', () => {
-    // Three structurally identical cells whose folded-bar union widths differ
-    // (200 / 220 / 240). The RAW survivor kind is `container` and each carries a
-    // `gap: 4px` author decl, so a raw structuralHash would (a) tag the cells as
-    // `container|gap:4px` and (b) never collect the survivor in fixedSizeLeaves
-    // (a container has no own `decls.size`). The effective read tags them as the
-    // `text` bar and pairs their `folded.decls.size` for the median.
+  it('templates a run of folded icon-label rows and computes median union width', () => {
     const c0 = cell(10, 11, 12, 13, 200)
     const c1 = cell(20, 21, 22, 23, 220)
     const c2 = cell(30, 31, 32, 33, 240)
     const tree = root([c0, c1, c2])
     foldGlyphRowsIR(tree)
 
-    // Sanity: each cell's label unit folded with its own union width; raw kind stays container.
-    expect(c0.kids[1]?.folded?.box).toEqual(box(0, 0, 200, 18))
-    expect(c0.kids[1]?.kind).toBe('container')
+    expect(c0.kids[1]?.kids[0]?.folded?.box).toEqual(box(0, 0, 200, 18))
+    expect(c0.kids[1]?.folded).toBeUndefined()
 
     const bundle: IRBundle = { root: tree, extraRules: [] }
     templateIR(bundle)
 
-    // The three cells collapsed into ONE template cell with count 3 — only possible
-    // if their EFFECTIVE shapes matched (folded bar + flex row), not their raw
-    // container identities (which still match here, but the bar is what emit projects).
     expect(tree.kids).toHaveLength(1)
     const template = tree.kids[0]
     expect(template?.count).toBe(3)
 
-    // The surviving template cell's folded bar carries the MEDIAN union width (220)
-    // — proving fixedSizeLeaves collected the folded survivor (effective kind/size)
-    // and applyMedianDims wrote into `folded.decls.size` (effective write). Under the
-    // old raw read the container has no `decls.size`, so no median would be written
-    // and the bar would keep its own pre-template width.
-    const bar = template?.kids[1]
+    const bar = template?.kids[1]?.kids[0]
     expect(bar?.folded?.decls.size).toEqual(['--xr-iw: 220px', '--xr-b: 18px'])
   })
 })

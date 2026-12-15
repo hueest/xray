@@ -23,14 +23,20 @@ import {
 // Small epsilon catches `opacity: 0.001` visually-hidden patterns while keeping faint readable ink.
 const INVISIBLE_OPACITY = 0.01
 
-// Single-line text leaf or thin `<span>` wrapper around one; icons only fold onto a single line.
-function textLineUnitIR(kid: IRNode): boolean {
-  if (kid.kind === 'text-line' && kid.kids.length === 0) return true
-  if (kid.kind === 'container' && kid.kids.length === 1) {
-    const only = kid.kids[0]
-    return only !== undefined && only.kind === 'text-line' && only.kids.length === 0
-  }
-  return false
+// Skip childless element-backed text-line Hints so folding never strips outer element rules.
+function textLineTargetIR(kid: IRNode): IRNode | null {
+  if (kid.kind !== 'container' || kid.kids.length !== 1) return null
+  const only = kid.kids[0]
+  if (
+    !only ||
+    only.kind !== 'text-line' ||
+    only.el !== null ||
+    only.kids.length !== 0 ||
+    only.folded ||
+    only.dropped
+  )
+    return null
+  return only
 }
 
 // Icon reads as a glyph when text-height, sharing the row, and within a word gap.
@@ -164,41 +170,55 @@ interface InkVisibility {
 const NOT_HIDDEN: InkVisibility = { groupHidden: false, visHidden: false }
 
 /**
- * Glyph-fold pass for non-flow rows (flex, grid, table): fold glyph-sized media into an adjacent
- * element-backed `text-line` via `folded` and `dropped: 'folded'` Annotations (ADR 0021, ADR
- * 0022).
+ * Glyph-fold pass for horizontal flex rows: fold glyph-sized media into an adjacent label's inner
+ * synthetic `text-line` bar via `folded` and `dropped: 'folded'` Annotations so the outer label
+ * keeps its flex, margin, and line-box rules (ADR 0021, ADR 0022).
  */
 export function foldGlyphRowsIR(node: IRNode): void {
   for (const kid of node.kids) foldGlyphRowsIR(kid)
-  if (establishesInlineFlow(node.style.display)) return
+  if (!isFoldableFlexRow(node)) return
   const kids = node.kids
   if (kids.length <= 1) return
+  const growingCount = kids.filter((kid) => !kid.dropped && isGrowingItem(kid)).length
   const lineHeight = pxValue(node.style.lineHeight) ?? (pxValue(node.style.fontSize) ?? 0) * 1.2
   for (let i = 0; i < kids.length; i++) {
     const icon = kids[i]
-    if (!icon || icon.kind !== 'media' || icon.el === null || !icon.box || icon.dropped) continue
+    if (!icon || !canFoldIcon(icon)) continue
     for (const j of [i - 1, i + 1]) {
       const unit = kids[j]
-      // Skip dropped units so folding does not hide the icon with them.
-      if (!unit || unit.el === null || !unit.box || unit.folded || unit.dropped) continue
-      if (!textLineUnitIR(unit)) continue
-      if (!boxGlyphGeometry(icon.box, unit.box, lineHeight)) continue
-      const left = Math.min(icon.box.x, unit.box.x)
-      const top = Math.min(icon.box.y, unit.box.y)
-      const width = Math.max(icon.box.x + icon.box.width, unit.box.x + unit.box.width) - left
-      const height = Math.max(icon.box.y + icon.box.height, unit.box.y + unit.box.height) - top
-      const text = unit.kind === 'text-line' ? unit : unit.kids[0]
-      const facts = text?.decls.fallback.filter((decl) => decl.startsWith('--xr-')) ?? []
+      if (!unit) continue
+      const unitGrows = isGrowingItem(unit)
+      // A trailing icon after a growing label moves to the far edge as the row widens.
+      if (unitGrows && j < i) continue
+      // Only a sole grower with flex-grow >= 1 absorbs the full icon and gap footprint.
+      if (unitGrows && (growingCount > 1 || !hasFullFlexGrow(unit))) continue
+      const text = canFoldIntoUnit(unit, unitGrows)
+      if (!text) continue
+      const targetBox = text.box ?? unit.box
+      if (!targetBox || !icon.box) continue
+      if (!boxGlyphGeometry(icon.box, targetBox, lineHeight)) continue
+      const left = Math.min(icon.box.x, targetBox.x)
+      const top = Math.min(icon.box.y, targetBox.y)
+      const width = Math.max(icon.box.x + icon.box.width, targetBox.x + targetBox.width) - left
+      const unionHeight =
+        Math.max(icon.box.y + icon.box.height, targetBox.y + targetBox.height) - top
+      // Preserve `alignTextBar`'s line-height cap on `--xr-b` so tight headings do not drift rows.
+      const existingB = sizeDim(text.decls.size ?? [], '--xr-b')
+      const barHeight = Math.max(existingB ?? targetBox.height, icon.box.height)
       // Preserve the icon width while letting the text shrink only as far as it could alone.
-      const min = sizeDim(text?.decls.size ?? [], 'min-width')
-      unit.folded = {
-        box: { x: left, y: top, width, height },
+      const min = sizeDim(text.decls.size ?? [], 'min-width')
+      const fallback =
+        text.decls.fallback.length > 0
+          ? [...text.decls.fallback]
+          : ['display: inline-block', 'vertical-align: middle']
+      text.folded = {
+        box: { x: left, y: top, width, height: unionHeight },
         decls: {
-          fallback: ['display: inline-block', 'vertical-align: middle', ...facts],
+          fallback,
           size: [
             `--xr-iw: ${px(width)}`,
-            ...(min ? [`min-width: ${px(width - unit.box.width + min)}`] : []),
-            `--xr-b: ${px(height)}`,
+            ...(min ? [`min-width: ${px(width - targetBox.width + min)}`] : []),
+            `--xr-b: ${px(barHeight)}`,
           ],
         },
       }
@@ -206,6 +226,238 @@ export function foldGlyphRowsIR(node: IRNode): void {
       break
     }
   }
+}
+
+const PADDING_SIDES = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const
+const UNITLESS_NUMBER = /^(?:\d+(?:\.\d+)?|\.\d+)$/u
+const SPACE_JUSTIFY = /\bspace-(?:between|around|evenly)\b/u
+const VARIABLE_GAP_UNIT = /(?:%|[\d.](?:[sdl]?v(?:[whib]|min|max)|cq(?:[whib]|min|max))\b)/iu
+
+function isFoldableFlexRow(node: IRNode): boolean {
+  const { style } = node
+  if (style.display !== 'flex' && style.display !== 'inline-flex') return false
+  if (style.flexDirection !== '' && style.flexDirection !== 'row') return false
+  if (style.flexWrap !== '' && style.flexWrap !== 'nowrap') return false
+  if (SPACE_JUSTIFY.test(style.justifyContent)) return false
+  return !rowHasVariableGap(node)
+}
+
+function isConditionalRule(rule: { media?: string[]; container?: string[] }): boolean {
+  return (rule.media?.length ?? 0) > 0 || (rule.container?.length ?? 0) > 0
+}
+
+function rowHasVariableGap(node: IRNode): boolean {
+  for (const rule of node.decls.author ?? []) {
+    const conditional = isConditionalRule(rule)
+    for (const decl of rule.decls) {
+      const parts = declParts(decl)
+      if (!parts) continue
+      const [prop, val] = parts
+      if (prop !== 'gap' && prop !== 'column-gap') continue
+      if (conditional) return true
+      // Only the column gap affects horizontal row folding.
+      const colVal = prop === 'gap' ? (splitTopLevelTokens(val)[1] ?? val) : val
+      if (VARIABLE_GAP_UNIT.test(colVal)) return true
+    }
+  }
+  return false
+}
+
+function splitTopLevelTokens(val: string): string[] {
+  const tokens: string[] = []
+  let depth = 0
+  let start = -1
+  for (let i = 0; i < val.length; i++) {
+    const ch = val[i]
+    if (ch === '(') depth++
+    else if (ch === ')') depth = Math.max(0, depth - 1)
+    const ws = depth === 0 && /\s/u.test(ch ?? '')
+    if (!ws && start < 0) start = i
+    else if (ws && start >= 0) {
+      tokens.push(val.slice(start, i))
+      start = -1
+    }
+  }
+  if (start >= 0) tokens.push(val.slice(start))
+  return tokens
+}
+
+function canFoldIcon(icon: IRNode): boolean {
+  if (icon.kind !== 'media' || icon.el === null || !icon.box || icon.dropped) return false
+  if (icon.style.position !== '' && icon.style.position !== 'static') return false
+  if (isGrowingItem(icon)) return false
+  if (hasNonZeroMargin(icon.style.margin)) return false
+  return !iconHasUnsafeAuthorDecls(icon)
+}
+
+function canFoldIntoUnit(unit: IRNode, unitGrows: boolean): IRNode | null {
+  if (unit.el === null || !unit.box || unit.dropped || unit.folded) return null
+  const text = textLineTargetIR(unit)
+  if (!text) return null
+  if (unit.paint?.surface) return null
+  if (BORDER_WIDTHS.some((side) => pad(unit.style[side]) > 0)) return null
+  if (PADDING_SIDES.some((side) => pad(unit.style[side]) > 0)) return null
+  if (unit.style.position !== '' && unit.style.position !== 'static') return null
+  if (unit.style.transform && unit.style.transform !== 'none') return null
+  if (hasHorizontalMargin(unit.style.margin)) return null
+  if (unitHasUnsafeAuthorDecls(unit, unitGrows)) return null
+  return text
+}
+
+function declParts(decl: string): [string, string] | null {
+  const colon = decl.indexOf(':')
+  if (colon <= 0) return null
+  const prop = decl.slice(0, colon).trim().toLowerCase()
+  const val = decl
+    .slice(colon + 1)
+    .replace(/\s*!important\s*$/iu, '')
+    .trim()
+    .toLowerCase()
+  return [prop, val]
+}
+
+function parseGrowDecl(decl: string): number | 'var' | null {
+  const parts = declParts(decl)
+  if (!parts) return null
+  const [prop, val] = parts
+  if (prop === 'flex-grow') {
+    if (val.includes('var(')) return 'var'
+    const n = Number.parseFloat(val)
+    return Number.isFinite(n) ? n : null
+  }
+  if (prop === 'flex') {
+    if (val === 'none' || val === 'initial') return 0
+    if (val === 'auto') return 1
+    if (val.includes('var(')) return 'var'
+    const first = val.split(/\s+/u)[0]
+    return first !== undefined && UNITLESS_NUMBER.test(first) ? Number.parseFloat(first) : 0
+  }
+  return null
+}
+
+function isGrowingItem(kid: IRNode): boolean {
+  if (Number.parseFloat(kid.style.flexGrow) > 0) return true
+  return (
+    kid.decls.author?.some((rule) =>
+      rule.decls.some((decl) => {
+        const g = parseGrowDecl(decl)
+        return g === 'var' || (g !== null && g > 0)
+      }),
+    ) ?? false
+  )
+}
+
+function hasFullFlexGrow(unit: IRNode): boolean {
+  const computed = Number.parseFloat(unit.style.flexGrow)
+  if (Number.isFinite(computed) && computed > 0 && computed < 1) return false
+  let authorFull = false
+  for (const rule of unit.decls.author ?? []) {
+    for (const decl of rule.decls) {
+      const g = parseGrowDecl(decl)
+      if (g === 'var') return false
+      if (g !== null && g > 0 && g < 1) return false
+      if (g !== null && g >= 1) authorFull = true
+    }
+  }
+  return (Number.isFinite(computed) && computed >= 1) || authorFull
+}
+
+function isSafeFlexBasis(val: string, unitGrows: boolean): boolean {
+  if (val === 'auto' || val === 'content') return true
+  return unitGrows && (val === '0' || val === '0px' || val === '0%')
+}
+
+function iconHasUnsafeAuthorDecls(icon: IRNode): boolean {
+  for (const rule of icon.decls.author ?? []) {
+    const conditional = isConditionalRule(rule)
+    for (const decl of rule.decls) {
+      const parts = declParts(decl)
+      if (!parts) continue
+      const [prop, val] = parts
+      if (prop === 'order') return true
+      if (prop === 'position' && val !== 'static') return true
+      if (prop === 'display' && (conditional || val === 'none')) return true
+      if (prop.startsWith('margin') && /\bauto\b/u.test(val)) return true
+    }
+  }
+  return false
+}
+
+function unitHasUnsafeAuthorDecls(unit: IRNode, unitGrows: boolean): boolean {
+  for (const rule of unit.decls.author ?? []) {
+    const conditional = isConditionalRule(rule)
+    for (const decl of rule.decls) {
+      const parts = declParts(decl)
+      if (!parts) continue
+      const [prop, val] = parts
+      if (prop === 'order') return true
+      if (prop === 'position' && val !== 'static') return true
+      if (prop === 'transform' && val !== 'none') return true
+      if (prop === 'display' && (conditional || val === 'none')) return true
+      if (
+        (prop === 'margin' ||
+          prop === 'margin-left' ||
+          prop === 'margin-right' ||
+          prop === 'margin-inline' ||
+          prop === 'margin-inline-start' ||
+          prop === 'margin-inline-end') &&
+        /\bauto\b/u.test(val)
+      )
+        return true
+      if ((prop === 'width' || prop === 'inline-size') && val !== 'auto') return true
+      if (
+        (prop === 'min-width' || prop === 'min-inline-size') &&
+        val !== '0' &&
+        val !== '0px' &&
+        val !== '0%' &&
+        val !== 'auto'
+      )
+        return true
+      if ((prop === 'max-width' || prop === 'max-inline-size') && val !== 'none') return true
+      if (prop === 'flex-basis' && !isSafeFlexBasis(val, unitGrows)) return true
+      if (prop === 'flex') {
+        if (val === 'none' || val === 'auto' || val === 'initial') continue
+        if (val.includes('var(')) return true
+        const tokens = val.split(/\s+/u)
+        if (tokens.length === 1) {
+          const basis = UNITLESS_NUMBER.test(tokens[0]!) ? '0%' : tokens[0]!
+          if (!isSafeFlexBasis(basis, unitGrows)) return true
+        } else if (tokens.length === 2) {
+          const basis = UNITLESS_NUMBER.test(tokens[1]!) ? '0%' : tokens[1]!
+          if (!isSafeFlexBasis(basis, unitGrows)) return true
+        } else if (tokens.length === 3) {
+          if (!isSafeFlexBasis(tokens[2]!, unitGrows)) return true
+        } else {
+          return true
+        }
+      }
+    }
+  }
+  return false
+}
+
+function marginSides(margin: string | undefined): [string, string, string, string] | null {
+  if (!margin) return null
+  const parts = margin.trim().split(/\s+/u)
+  if (parts.length === 1) return [parts[0]!, parts[0]!, parts[0]!, parts[0]!]
+  if (parts.length === 2) return [parts[0]!, parts[1]!, parts[0]!, parts[1]!]
+  if (parts.length === 3) return [parts[0]!, parts[1]!, parts[2]!, parts[1]!]
+  if (parts.length === 4) return [parts[0]!, parts[1]!, parts[2]!, parts[3]!]
+  return null
+}
+
+function isZeroMargin(v: string): boolean {
+  return v === '0px' || v === '0'
+}
+
+function hasNonZeroMargin(margin: string | undefined): boolean {
+  const sides = marginSides(margin)
+  return sides !== null && sides.some((v) => !isZeroMargin(v))
+}
+
+function hasHorizontalMargin(margin: string | undefined): boolean {
+  const sides = marginSides(margin)
+  return sides !== null && (!isZeroMargin(sides[1]) || !isZeroMargin(sides[3]))
 }
 
 /**
