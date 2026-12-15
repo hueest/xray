@@ -476,8 +476,7 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
       kids: [inner],
     })
     markInk(root([declared]))
-    expect(declared.decls.fallback).toEqual([])
-    expect(declared.decls.size?.[0]).toBe('display: inline-block')
+    expect(declared.decls.fallback).toEqual(['display: inline-block'])
   })
 
   it('adds vertical-align: middle for an inline-ish declared MEDIA bone (matches boneElement)', () => {
@@ -489,10 +488,7 @@ describe('markInk — declared bone (data-xr-bone-kind → markKind) re-stamp', 
       kids: [inner],
     })
     markInk(root([declared]))
-    expect(declared.decls.size?.slice(0, 2)).toEqual([
-      'display: inline-block',
-      'vertical-align: middle',
-    ])
+    expect(declared.decls.fallback).toEqual(['display: inline-block', 'vertical-align: middle'])
   })
 
   it('emits a non-block, non-inline display verbatim for a declared bone', () => {

@@ -31,5 +31,5 @@ The HUD renders inside a shadow root. Solid 2.0 scopes event delegation to the r
 
 ## Consequences
 
-- `hud.js` (~60 KB including Solid runtime and wordmark asset) is dev-only and loads only when `hud: true`; production bundles are untouched.
+- `hud.js` (~60 KB including Solid runtime and wordmark asset) is dev-only and loads only when `dev: { hud: true }`; production bundles are untouched.
 - Upgrading Solid requires bumping `solid-js` and `@solidjs/web` together and keeping the Solid transform scoped to HUD sources in both `tsdown` and `vitest` configs.

@@ -39,22 +39,24 @@ import { xrayVitePlugin } from '@hueest/xray'
 export default defineConfig({
   plugins: [
     xrayVitePlugin({
-      hud: true,
-      fixtures: { record: 'manual', replay: 'missing-only' },
+      dev: {
+        hud: true,
+        fixtures: { replay: 'missing-only' },
+      },
     }),
   ],
 })
 ```
 
-`record` controls when Fixtures are written:
+Record and Replay boot modes are mutually exclusive under `dev.fixtures`. Omit `fixtures` to stay in manual mode: Fixtures record only when you click the HUD's `◆` button and never replay on boot.
 
-- `'manual'` (default): Records only when you click the HUD's `◆` button, preventing accidental commits of live data.
+Set `record` to write Fixtures automatically:
+
 - `'first-ready'`: Records once on the first ready render when no Fixture exists yet.
 - `'always'`: Re-records on every ready render.
 
-`replay` controls when a Fixture replaces live `data`:
+Set `replay` to substitute committed Fixtures for live `data` on boot:
 
-- `false` (default): Never replays; always renders live data.
 - `'prefer'`: Always uses the Fixture when one exists.
 - `'missing-only'`: Uses the Fixture only when live `data` is `null` or `undefined`. Empty arrays and objects count as present so empty states remain capturable.
 

@@ -44,7 +44,7 @@ it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
 })
 
 // Summed gzipped Plate size across ROWS in the largest engine; update on deliberate changes.
-const PLATE_BYTES = 17_930
+const PLATE_BYTES = 18_886
 
 it('keeps the Plates within a quarter of their recorded size', async () => {
   let bytes = 0
@@ -349,6 +349,109 @@ it('preserves mixed static/dynamic nested parents, nested :root tokens, and trai
         expectNear(got.height, want.height, `${sel} height at ${width}px`)
       }
     }
+  } finally {
+    await page.viewport(saved.width, saved.height)
+  }
+})
+
+it('preserves responsive display: none and author vertical-align on inline Bones', async () => {
+  const saved = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(800, 800)
+    document.body.style.margin = '0'
+    document.body.innerHTML = `<style>
+      :root { --badge-display: inline }
+      .line { font: 16px/36px Arial }
+      .hide-sm { display: inline }
+      .tok-badge { display: var(--badge-display) }
+      .top-img { width: 16px; height: 16px; vertical-align: top }
+      @media (width < 600px) {
+        :root { --badge-display: none }
+        .hide-sm { display: none }
+      }
+    </style>
+    <div class="real">
+      <div class="line"><span class="hide-sm" data-xr-bone-kind="media">BADGE</span><span class="tok-badge" data-xr-bone-kind="media">TAG</span><img class="top-img" alt="" src="${svg(16, 16)}"><span class="after">Label</span></div>
+    </div>
+    <div class="skel"></div>`
+
+    const real = document.querySelector('.real')!
+    const skel = document.querySelector('.skel')!
+    await Promise.all([...real.querySelectorAll('img')].map((img) => img.decode()))
+    const { plate, css } = captureElement([real], { name: 'inline-responsive' })
+    skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+
+    const bones = [...skel.querySelectorAll('.xr-leaf')]
+    expect(bones).toHaveLength(4)
+
+    // At 800px, all inline Bones are visible with non-zero width and the image respects `vertical-align: top`.
+    const topImgWant = placeXY(real.querySelector('.top-img')!, real)
+    const topImgGot = placeXY(bones[2]!, skel)
+    expectNear(topImgGot.y, topImgWant.y, 'top-img y at 800px')
+    expect(placeXY(bones[0]!, skel).width).toBeGreaterThan(20)
+    expect(placeXY(bones[1]!, skel).width).toBeGreaterThan(20)
+
+    // At 500px, both the direct `@media` and carried `var(--badge-display)` hide their inline Bones.
+    await page.viewport(500, 800)
+    expect(getComputedStyle(bones[0]!).display).toBe('none')
+    expect(getComputedStyle(bones[1]!).display).toBe('none')
+    const afterWant = placeXY(real.querySelector('.after')!, real)
+    const afterGot = placeXY(bones[3]!, skel)
+    expectNear(afterGot.x, afterWant.x, 'after text x at 500px')
+  } finally {
+    await page.viewport(saved.width, saved.height)
+  }
+})
+
+it('preserves token inheritance precedence and multi-hop display token chains on inline Bones', async () => {
+  const saved = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(800, 800)
+    document.body.style.margin = '0'
+    document.body.innerHTML = `<style>
+      :root {
+        --base: inline;
+        --chain: var(--base);
+      }
+      #outer {
+        --scoped: inline;
+      }
+      .inner {
+        --scoped: block;
+      }
+      .chain-badge { display: var(--chain) }
+      .scoped-badge { display: var(--scoped) }
+      @media (width < 600px) {
+        :root { --base: none }
+        #outer { --scoped: none }
+      }
+    </style>
+    <div class="real">
+      <div id="outer">
+        <span class="chain-badge" data-xr-bone-kind="media">CHAIN</span>
+        <div class="inner"><span class="scoped-badge" data-xr-bone-kind="media">SCOPED</span></div>
+      </div>
+    </div>
+    <div class="skel"></div>`
+
+    const real = document.querySelector('.real')!
+    const skel = document.querySelector('.skel')!
+    const { plate, css } = captureElement([real], { name: 'inline-token-chains' })
+    skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+
+    const bones = [...skel.querySelectorAll('.xr-leaf')]
+    expect(bones).toHaveLength(2)
+
+    // At 800px: two-hop `--chain -> --base: inline` renders as inline-block with real width;
+    // `.inner`'s `--scoped: block` beats `#outer`'s higher-specificity `--scoped: inline`.
+    expect(placeXY(bones[0]!, skel).width).toBeGreaterThan(20)
+    expect(getComputedStyle(bones[1]!).display).toBe('block')
+
+    // At 500px: two-hop `--base: none` hides the chain Bone, while `.inner`'s `--scoped: block`
+    // still overrides `#outer`'s responsive `--scoped: none` by inheritance.
+    await page.viewport(500, 800)
+    expect(getComputedStyle(bones[0]!).display).toBe('none')
+    expect(getComputedStyle(bones[1]!).display).toBe('block')
   } finally {
     await page.viewport(saved.width, saved.height)
   }

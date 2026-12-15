@@ -20,6 +20,8 @@ describe('renderPlateHtml', () => {
   it('renders a stitch-free plate to a <style> + markup string with the given css', () => {
     const html = renderPlateHtml(plate, composeCss(plateCss))
     expect(html).toContain('data-xr-root="my-banner"')
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).not.toContain('aria-busy')
     expect(html).toContain('display: flex')
     // The standard composition carries BASE_CSS (bones paint + pulse).
     expect(html).toContain('@keyframes xr-pulse')

@@ -33,6 +33,10 @@ A capture that exceeds the [Collect limits](./capture-customization.md#collect-l
 
 The skeleton root sets `aria-hidden`, hiding it from assistive technology. Put `aria-busy` on the container element that stays mounted around `<Skeleton>`, as shown in the example above.
 
+## Background refetches
+
+When data is already on screen and a query refetches (for example after changing a filter, sort, or page), keep `loading` `false` so the existing content stays mounted instead of swapping back to Bones. Use the persistent container around `<Skeleton>` to signal the refresh with `aria-busy={isFetching}` and subtle dimming, leaving focus and interactivity under your app's control.
+
 ## Share a Plate across a loading gate
 
 A Plate is captured from a `<Skeleton>` displaying real content. A Plate rendered only as a fallback has nothing to capture from, which commonly happens with a session or auth gate rendered before a screen mounts.

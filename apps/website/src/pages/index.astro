@@ -15,7 +15,7 @@ import { xrayVitePlugin } from '@hueest/xray'
 export default defineConfig({
   plugins: [
     react(),
-    xrayVitePlugin({ hud: true }),
+    xrayVitePlugin({ dev: { hud: true } }),
   ],
 })`
 
@@ -177,9 +177,9 @@ export default async function ProductDetails({ params }) {
       </li>
       <li>
         <strong>Browse your dev server.</strong> Capture starts off: tick <strong>Capture</strong>{' '}
-        in the HUD (or pass <code>capture: true</code>) and, when the component renders for real,
-        xray captures its Plate into <code>src/plates/</code>. The HUD tracks Coverage across every
-        width band; commit the Plate and you are shipping faithful skeletons.
+        in the HUD (or pass <code>{'dev: { capture: true }'}</code>) and, when the component renders
+        for real, xray captures its Plate into <code>src/plates/</code>. The HUD tracks Coverage
+        across every width band; commit the Plate and you are shipping faithful skeletons.
         <Hud />
       </li>
     </ol>

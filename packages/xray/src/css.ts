@@ -219,9 +219,11 @@ export function filterLayoutDecls(
   carry?: CarryContext,
 ): string[] {
   const out: string[] = []
+  let hasVerticalAlign = false
   for (let i = 0; i < style.length; i++) {
     const prop = style.item(i)
     if (!isLayoutProp(prop)) continue
+    if (prop === 'vertical-align') hasVerticalAlign = true
     let value = style.getPropertyValue(prop).trim()
     if (value.includes('var(')) {
       if (carry) {
@@ -239,6 +241,24 @@ export function filterLayoutDecls(
     else if (prop === 'display') value = normalizeDisplay(value)
     const priority = style.getPropertyPriority(prop)
     out.push(`${prop}: ${value}${priority ? ' !important' : ''}`)
+  }
+  // Firefox expands `vertical-align` into CSS Inline 3 longhands (`baseline-source`, etc.)
+  // omitted from `EXACT_PROPS`; recover the shorthand directly when authored.
+  if (!hasVerticalAlign) {
+    let va = style.getPropertyValue('vertical-align').trim()
+    if (va) {
+      if (va.includes('var(')) {
+        if (carry) {
+          for (const name of referencedTokens(va)) carry.referenced.add(name)
+        } else if (computed) {
+          va = resolveVars(va, computed).trim()
+        }
+      }
+      if (va) {
+        const priority = style.getPropertyPriority('vertical-align')
+        out.push(`vertical-align: ${va}${priority ? ' !important' : ''}`)
+      }
+    }
   }
   return out
 }

@@ -38,17 +38,23 @@ export type {
 export { collectRefs } from './chunk.ts'
 export { isValidPlateName } from './name.ts'
 
-/** Options for `xrayVitePlugin()`. */
-export interface XrayOptions {
-  /**
-   * Directory for plate modules (`<name>.ts`, ADR 0034) relative to the Vite root. Default:
-   * `src/plates` (ADR 0032), matching standard `include: ["src"]` tsconfigs.
-   */
-  platesDir?: string
-  /** Mount the dev HUD deck and plate list. Default: `false`. */
-  hud?: boolean
-  /** Engage recording automatically on page boot in dev. Default: `false`. */
-  capture?: boolean
+/** Mutually exclusive dev-only Fixture boot policy (ADR 0015, ADR 0034). Omit for manual mode. */
+export type XrayFixturesOptions =
+  | {
+      /** Record live `data` automatically (`'first-ready'` or `'always'`). */
+      record: 'first-ready' | 'always'
+      replay?: never
+    }
+  | {
+      /** Replay committed Fixtures on boot (`'prefer'` or `'missing-only'`). */
+      replay: 'prefer' | 'missing-only'
+      record?: never
+    }
+
+/** Dev-only capture timing, Collect limits, and Crop bounds (ADR 0022). */
+export interface XrayCaptureOptions {
+  /** Engage Capture automatically on page boot in dev. Default: `false`. */
+  auto?: boolean
   /** Settle delay in milliseconds before capturing a ready Skeleton. Default: `200`. */
   delay?: number
   /** Upper bound in milliseconds on waiting for a busy subtree to settle. Default: `5000`. */
@@ -68,24 +74,35 @@ export interface XrayOptions {
    * axis. Default: `{ height: 2400, width: '150vw' }`.
    */
   crop?: CropLimits
-  /** Dev-only Fixture Record and Replay boot defaults (ADR 0015, ADR 0034). */
-  fixtures?: {
-    /**
-     * When to record live `data`: `'manual'` (HUD button only), `'first-ready'`, or `'always'`.
-     * Default: `'manual'`.
-     */
-    record?: 'manual' | 'first-ready' | 'always'
-    /**
-     * Replay policy: `false`, `'prefer'`, or `'missing-only'` (only when live `data` is nullish).
-     * Default: `false`.
-     */
-    replay?: false | 'prefer' | 'missing-only'
-  }
+}
+
+/** Dev client, HUD, capture, and Fixture configuration for `vite dev`. */
+export interface XrayDevOptions {
+  /** Mount the dev HUD deck and plate list. Default: `false`. */
+  hud?: boolean
+  /** Engage Capture on boot (`true`) or configure Capture timing and bounds. Default: `false`. */
+  capture?: boolean | XrayCaptureOptions
+  /** Dev-only Fixture Record or Replay boot mode (mutually exclusive). Omit for manual mode. */
+  fixtures?: XrayFixturesOptions
+}
+
+/** Options for `xrayVitePlugin()`. */
+export interface XrayOptions {
+  /**
+   * Directory for plate modules (`<name>.ts`, ADR 0034) relative to the Vite root. Default:
+   * `src/plates` (ADR 0032), matching standard `include: ["src"]` tsconfigs.
+   */
+  platesDir?: string
   /**
    * Skip writing `src/plates/xray-env.gen.d.ts` (ADR 0032). Existing committed env files remain
    * active until deleted. Default: `false`.
    */
   noTypes?: boolean
+  /**
+   * Dev client configuration. Boots headless (`window.__XRAY__`, Hot-swap, `?xray-*`) by default in
+   * `vite dev`. Pass `'off'` to disable dev client injection and dev adapter aliasing.
+   */
+  dev?: 'off' | XrayDevOptions
 }
 
 const RESOLVED_PREFIX = `\0${VIRTUAL_PREFIX}`
@@ -106,20 +123,26 @@ const plateCssId = (name: string): string => `${VIRTUAL_PREFIX}${name}.css`
  */
 export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
   const platesDir = options.platesDir ?? 'src/plates'
-  const capture = options.capture ?? false
-  const delay = options.delay ?? 200
-  const settleCap = options.settleCap ?? 5_000
-  const collect = options.collect
-  const hud = options.hud ?? false
-  const recordMode = options.fixtures?.record ?? 'manual'
-  const replayMode = options.fixtures?.replay ?? false
+  const devOff = options.dev === 'off'
+  const devOpts: XrayDevOptions = typeof options.dev === 'object' ? options.dev : {}
+  const captureOpts = typeof devOpts.capture === 'object' ? devOpts.capture : undefined
+  const capture =
+    !devOff &&
+    (typeof devOpts.capture === 'boolean' ? devOpts.capture : (captureOpts?.auto ?? false))
+  const delay = captureOpts?.delay ?? 200
+  const settleCap = captureOpts?.settleCap ?? 5_000
+  const collect = captureOpts?.collect
+  const crop = captureOpts?.crop
+  const hud = !devOff && (devOpts.hud ?? false)
+  const recordMode = devOpts.fixtures?.record ?? 'manual'
+  const replayMode = devOpts.fixtures?.replay ?? false
   const fixtureTypes = !options.noTypes
   let root = process.cwd()
 
   const dir = () => resolve(root, platesDir)
 
   let building = false
-  const warned = new Set<string>()
+  const warned = new Map<string, string>()
   const platePath = (name: string) => resolve(root, platesDir, `${name}.ts`)
   const envPath = () => resolve(root, platesDir, 'xray-env.gen.d.ts')
 
@@ -150,11 +173,15 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
       // Skip addWatchFile so capture writes do not remount boundaries; updates flow over `xray:plate`.
       const source = isValidPlateName(name) ? await importPlateSource(platePath(name)) : undefined
       if (!source?.plate && !source?.uncaptured) {
-        // Fail builds on uncaptured Plates so production never ships a blank loading state; dev warns once.
+        // Fail builds on uncaptured Plates so production never ships a blank loading state; dev warns per transition.
         const issue = uncapturedIssue(name, `${platesDir}/${name}.ts`, source)
         if (building) this.error(issue)
-        if (!warned.has(name)) this.warn(issue)
-        warned.add(name)
+        if (warned.get(name) !== issue.pluginCode) {
+          this.warn(issue)
+          warned.set(name, issue.pluginCode)
+        }
+      } else {
+        warned.delete(name)
       }
       return renderPlateModule(source?.plate ?? emptyPlate(name), name)
     },
@@ -163,8 +190,9 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
   const dev: Plugin = {
     name: 'xray:dev',
     apply: 'serve',
-    // Swap the production adapter for the dev adapter in serve only (ADR 0008).
+    // Swap the production adapter for the dev adapter in serve unless dev client is off (ADR 0008).
     config() {
+      if (devOff) return undefined
       return {
         resolve: {
           alias: [{ find: /^@hueest\/xray\/react$/, replacement: '@hueest/xray/react/dev' }],
@@ -174,10 +202,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
     transformIndexHtml: {
       order: 'pre',
       handler() {
-        // Boot the dev client whenever capture, HUD, Replay, or auto-record is active.
-        if (!capture && !hud && replayMode === false && recordMode === 'manual') {
-          return undefined
-        }
+        if (devOff) return undefined
         // Prepend to <head> so the hook and matchMedia interception run before first render.
         return [
           {
@@ -196,16 +221,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
     load(id) {
       if (id === RESOLVED_FIXTURES_ID) return fixturesModule(resolve(root, platesDir), platesDir)
       if (id !== RESOLVED_BOOT_ID) return undefined
-      return bootstrapCode(
-        delay,
-        settleCap,
-        collect,
-        options.crop,
-        hud,
-        capture,
-        recordMode,
-        replayMode,
-      )
+      return bootstrapCode(delay, settleCap, collect, crop, hud, capture, recordMode, replayMode)
     },
     configureServer(server) {
       const regenEnv = fixtureTypes
@@ -232,13 +248,16 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
           announcePlate(server.ws, name, null)
           return
         }
-        void importPlateSource(file).then(({ plate }) => {
+        void importPlateSource(file).then(({ plate, uncaptured }) => {
+          // Clear cached dev warnings when a Plate recovers via Hot-swap without a reload.
+          if (plate || uncaptured) warned.delete(name)
           if (plate) announcePlate(server.ws, name, plate)
         })
       }
       server.watcher.on('add', (file: string) => onPlateModule(file, false))
       server.watcher.on('change', (file: string) => onPlateModule(file, false))
       server.watcher.on('unlink', (file: string) => onPlateModule(file, true))
+      if (devOff) return
       server.middlewares.use(ENDPOINT, (req, res) => {
         if (req.method === 'GET' && req.url === '/coverage') {
           void readCoverage(dir()).then((coverage) => {
@@ -260,7 +279,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
           void handleFixturePost(req, res, server, platePath)
           return
         }
-        void handleCapturePost(req, res, server, platePath)
+        void handleCapturePost(req, res, server, platePath, (name) => warned.delete(name))
       })
     },
   }
@@ -276,7 +295,7 @@ function cropLiteral(value: number | string | undefined): string {
 function bootstrapCode(
   delay: number,
   settleCap: number,
-  collect: XrayOptions['collect'],
+  collect: XrayCaptureOptions['collect'],
   crop: CropLimits | undefined,
   hud: boolean,
   capture: boolean,
@@ -695,6 +714,7 @@ export async function handleCapturePost(
   res: CaptureResponse,
   server: CaptureServer,
   platePath: (name: string) => string,
+  onSaved?: (name: string) => void,
 ): Promise<void> {
   const body = await readJsonPost(req, res)
   if (body === null) return
@@ -726,6 +746,7 @@ export async function handleCapturePost(
       const serialized = renderPlateSourceModule({ plate: stored, fixturePayload })
       // Compare values so formatted files count as unchanged and keep their mtime.
       if (existing.plate && isDeepStrictEqual(existing.plate, stored)) {
+        onSaved?.(stored.name)
         answerSave(server, res, existing.plate, stored, 'unchanged')
         return
       }
@@ -741,6 +762,7 @@ export async function handleCapturePost(
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, serialized)
       bumpFileRev(file)
+      onSaved?.(stored.name)
       announcePlate(server.ws, stored.name, stored)
       // Fire-and-forget invalidation; do not block the POST response on dev HMR.
       void invalidatePlateModules(server, stored.name)

@@ -390,6 +390,9 @@ describe('renderPlate: the explicit css parameter', () => {
     }
     render(renderPlate(plate, () => null, false))
     expect(container.querySelector('style')).toBeNull()
+    const rootEl = container.querySelector('[data-xr-root="my-banner"]')
+    expect(rootEl?.getAttribute('aria-hidden')).toBe('true')
+    expect(rootEl?.hasAttribute('aria-busy')).toBe(false)
     // The chunk content itself still renders.
     expect(container.querySelector('.xr-my-banner-1')).not.toBeNull()
   })

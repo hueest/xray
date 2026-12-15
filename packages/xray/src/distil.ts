@@ -80,10 +80,9 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
     if (node.markKind === 'media') node.isMedia = true
     for (const kid of effectiveKids(node)) kid.dropped = { reason: 'collapsed' }
     const fallback: string[] = []
-    const display: string[] = []
     if (isInlineish(node.style.display)) {
-      display.push('display: inline-block')
-      if (node.markKind === 'media') display.push('vertical-align: middle')
+      fallback.push('display: inline-block')
+      if (node.markKind === 'media') fallback.push('vertical-align: middle')
     } else {
       const disp = normalizeDisplay(node.style.display)
       if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
@@ -99,10 +98,7 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
       fallback,
       ...(node.box
         ? {
-            size: [
-              ...display,
-              ...boneSize(node.style, node.box, { hint: true, ratio: node.markKind === 'media' }),
-            ],
+            size: boneSize(node.style, node.box, { hint: true, ratio: node.markKind === 'media' }),
           }
         : {}),
     }
@@ -132,15 +128,16 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
     node.kind = 'box'
     for (const kid of effKids) kid.dropped = { reason: 'absorbed' }
     const fallback: string[] = []
-    const display = isInlineish(node.style.display) ? ['display: inline-block'] : []
-    const disp = normalizeDisplay(node.style.display)
-    if (display.length === 0 && disp && disp !== 'block') fallback.push(`display: ${disp}`)
+    if (isInlineish(node.style.display)) {
+      fallback.push('display: inline-block')
+    } else {
+      const disp = normalizeDisplay(node.style.display)
+      if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
+    }
     node.decls = {
       ...node.decls,
       fallback,
-      ...(node.box
-        ? { size: [...display, ...boneSize(node.style, node.box, { hint: true, ratio: false })] }
-        : {}),
+      ...(node.box ? { size: boneSize(node.style, node.box, { hint: true, ratio: false }) } : {}),
     }
   }
 }

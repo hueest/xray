@@ -48,7 +48,7 @@ export function renderPlateHtml(plate: Plate, css: string): string {
   if (!chunks) return ''
   const className = plate.rootCls ? `${ROOT_CLASS} ${plate.rootCls}` : ROOT_CLASS
   // Untrusted css may come from hand-edited plates; neutralize </style> and comment terminators.
-  return `<div ${ROOT_ATTR}="${plate.name}" class="${className}" aria-hidden="true" aria-busy="true"><style>${escapeStyleText(css)}</style>${chunksToHtml(chunks)}</div>`
+  return `<div ${ROOT_ATTR}="${plate.name}" class="${className}" aria-hidden="true"><style>${escapeStyleText(css)}</style>${chunksToHtml(chunks)}</div>`
 }
 
 function chunksToHtml(chunks: readonly Chunk[]): string {

@@ -338,4 +338,22 @@ export const ROWS: Row[] = [
       .b1, .b2 { height: 24px; background: #ccc; box-sizing: border-box }`,
     bones: ['box .b1', 'box .b2'],
   },
+  {
+    name: 'hinted inline span with stylesheet display inline',
+    html: '<div class="line"><span class="m" data-xr-bone-kind="media">ICON</span><span class="t">Following label</span></div>',
+    css: '.m { display: inline; margin-right: 8px }',
+    bones: ['media .m', 'text-line .t'],
+  },
+  {
+    name: 'hinted inline span with inline style display inline',
+    html: '<div class="line"><span class="m" style="display: inline; margin-right: 8px" data-xr-bone-kind="media">ICON</span><span class="t">Following label</span></div>',
+    css: '',
+    bones: ['media .m', 'text-line .t'],
+  },
+  {
+    name: 'absorbed inline badge with inline style display inline',
+    html: '<div class="line"><span class="b" style="display: inline; background: #ccc; padding: 2px 6px; margin-right: 8px"><span style="display: inline-block">NEW</span></span><span class="t">Following label</span></div>',
+    css: '',
+    bones: ['box .b', 'text-line .t'],
+  },
 ]

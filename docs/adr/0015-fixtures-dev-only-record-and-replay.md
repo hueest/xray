@@ -18,7 +18,7 @@ Replay is data substitution in front of the render prop, not a new capture trigg
 Key properties:
 
 - **One width-independent Fixture per Plate.** Input data does not depend on viewport width; only rendered structure does. Turning Replay on and running a Sweep (ADR 0010) deterministically produces a full multi-View Plate with no live backend state.
-- **Safe controls and defaults.** Plugin config sets boot state, while the HUD holds per-tab authority. `record` defaults to `'manual'` (`manual | first-ready | always`) so live app data is never committed silently. `replay` accepts `false | prefer | missing-only`, where missing means nullish only (`null` or `undefined`): empty arrays and objects count as present so genuine empty states remain capturable.
+- **Safe controls and defaults.** Plugin config (`dev.fixtures`) sets a mutually exclusive boot mode, while the HUD holds per-tab authority. Omitting `dev.fixtures` starts in manual mode so live app data is never committed silently. Auto-record accepts `{ record: 'first-ready' | 'always' }`, and auto-replay accepts `{ replay: 'prefer' | 'missing-only' }`, where missing means nullish only (`null` or `undefined`): empty arrays and objects count as present so genuine empty states remain capturable.
 - **Vocabulary (`glossary.md`).** Use Fixture, Record, and Replay for render inputs; reserve Capture strictly for Plates.
 
 ## Considered alternatives
@@ -32,5 +32,5 @@ Key properties:
 - Fixtures never enter production bundles.
 - Live `data` registration uses a per-Plate instance stack returning a disposer so unmounted components never leave stale data behind; among mounted twins, the most recently registered instance supplies the live value (distinct from Capture's first-in-DOM writer rule in ADR 0006).
 - Site participation (`registerSite`) is tracked independently from ready `data` so HUD Fixture controls remain mounted with an accurate disabled state while loading or in Light Box.
-- The dev client boots whenever Replay or auto-Record is configured, even if Capture and the HUD are off.
+- The headless dev client boots by default in `vite dev` unless `dev: 'off'` disables dev client injection, so Fixtures and `window.__XRAY__` work even when the HUD is off.
 - Scrubbing PII from recorded auth-walled data (or hand-authoring the Fixture) is a documented developer responsibility.

@@ -3,7 +3,7 @@ title: Agent calls
 description: Capture, save, and inspect Plates from an agent's browser tool or the console.
 ---
 
-The dev client exposes five calls on `window.__XRAY__`. They mirror the [HUD controls](./hud-light-box.md), wait until the page settles, and return plain JSON so an agent can drive captures through its browser eval tool. These calls exist under `vite dev` only, with or without the HUD enabled.
+The dev client exposes five calls on `window.__XRAY__`. They mirror the [HUD controls](./hud-light-box.md), wait until the page settles, and return plain JSON so an agent can drive captures through its browser eval tool. These calls exist under `vite dev` by default, with or without `dev: { hud: true }` (unless `dev: 'off'` disables the dev client).
 
 | Call                   | Action                                                                  | Returns                          |
 | ---------------------- | ----------------------------------------------------------------------- | -------------------------------- |
@@ -69,7 +69,7 @@ __XRAY__.lightbox(true, ['hero']) // only hero
 __XRAY__.lightbox(false)
 ```
 
-Turn on Light Box and take a screenshot to compare a saved Plate against the content it replaces.
+Turn on Light Box and compare a saved Plate against the real content at every target viewport width. `remaining: []` and empty `diagnostics` confirm that widths were visited without warnings, not that the skeleton matches the layout. Check visible box geometry and horizontal overflow (`document.documentElement.scrollWidth <= window.innerWidth`) instead of checking only DOM presence. Never target or style generated `.xr-*` classes in app CSS to patch a misaligned skeleton: fix the component markup, CSS, or `<Skeleton>` placement (or use [capture customization](./capture-customization.md)), then capture again.
 
 ## Errors
 

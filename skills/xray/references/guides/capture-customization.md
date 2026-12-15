@@ -76,7 +76,7 @@ Configure either axis with `crop`. Pass a number in pixels, any CSS length strin
 
 ```tsx
 // Project default in vite.config.ts
-xrayVitePlugin({ crop: { height: 3000 } })
+xrayVitePlugin({ dev: { capture: { crop: { height: 3000 } } } })
 
 // Keep every row for a single Skeleton
 ;<Skeleton plate={plate} loading={loading} cropHeight={Infinity}>
@@ -107,7 +107,7 @@ Raise these limits for components that are intentionally large:
 
 ```tsx
 // Project default in vite.config.ts
-xrayVitePlugin({ collect: { maxBreadth: 1024 } })
+xrayVitePlugin({ dev: { capture: { collect: { maxBreadth: 1024 } } } })
 
 // Single Skeleton
 ;<Skeleton plate={plate} loading={loading} maxNodes={8000}>

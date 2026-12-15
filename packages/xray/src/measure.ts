@@ -792,11 +792,12 @@ function defaultClassify(
   if (MEDIA_TAGS.has(tag)) {
     node.isMedia = true
     node.kind = 'media'
-    // Inline media needs `inline-block` at `SPEC_LEAF` so an author `display: inline` cannot undo sizing;
-    // block media outside flex/grid uses `fit-content` so an empty `<div>` does not stretch across the row.
+    // Inline media keeps `inline-block` and `vertical-align: middle` at fallback so responsive
+    // author rules (like `display: none` or `vertical-align: top`) still override it, while `emit()`
+    // normalizes author `display: inline` to `inline-block` on leaf Bones.
     const inline = isInlineish(cs.display)
-    const display = inline ? ['display: inline-block', 'vertical-align: middle'] : []
-    if (!inline && !/flex|grid/u.test(pcs?.display ?? '')) fallback.push('width: fit-content')
+    if (inline) fallback.push('display: inline-block', 'vertical-align: middle')
+    else if (!/flex|grid/u.test(pcs?.display ?? '')) fallback.push('width: fit-content')
     // Replaced elements with degenerate boxes (such as overflow-painting chart SVGs)
     // fall back to their sole parent's content box as the honest paint area.
     let { width, height } = rect
@@ -815,7 +816,7 @@ function defaultClassify(
       { hint: true, ratio: SCALING_MEDIA_TAGS.has(tag) },
     )
     // Keep height in fallback so author rules (such as `height: 100%` inside a ratio box) can override it.
-    node.decls.size = [...display, ...size.filter((decl) => !decl.startsWith('height:'))]
+    node.decls.size = size.filter((decl) => !decl.startsWith('height:'))
     fallback.push(...size.filter((decl) => decl.startsWith('height:')))
     return node
   }
@@ -919,18 +920,19 @@ function defaultClassify(
   }
 
   const painted = hasVisibleBackground(cs, state.win)
-  // Plain inline boxes ignore dimensions; for painted Bones this sits in `size` to beat author `display: inline`.
-  const inline = isInlineish(cs.display) ? ['display: inline-block'] : []
-  if (!painted) fallback.push(...inline)
+  // Keep `display: inline-block` at fallback so responsive `display: none` still overrides it, while
+  // `emit()` normalizes author `display: inline` to `inline-block` on leaf Bones.
+  const inline = isInlineish(cs.display)
+  if (inline) fallback.push('display: inline-block')
   const disp = normalizeDisplay(cs.display)
-  if (inline.length === 0 && disp && disp !== 'block') fallback.push(`display: ${disp}`)
+  if (!inline && disp && disp !== 'block') fallback.push(`display: ${disp}`)
   if (painted) {
     // Keep an intrinsic width hint only when generated content sized the element, since Bones drop it.
     node.kind = 'box'
-    node.decls.size = [
-      ...inline,
-      ...boneSize(node.style, rect, { hint: hasGeneratedContent(el, state.win), ratio: false }),
-    ]
+    node.decls.size = boneSize(node.style, rect, {
+      hint: hasGeneratedContent(el, state.win),
+      ratio: false,
+    })
   } else {
     // Unpainted empty elements act as spacers whose min-size author CSS may override.
     fallback.push(

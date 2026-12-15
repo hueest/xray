@@ -278,7 +278,6 @@ export function renderPlate(
     [ROOT_ATTR]: plate.name,
     className,
     'aria-hidden': true,
-    'aria-busy': true,
     ...(rootRef ? { ref: rootRef } : {}),
     ...(instant && !nested ? { [ROOT_INSTANT_ATTR]: '' } : {}),
   }

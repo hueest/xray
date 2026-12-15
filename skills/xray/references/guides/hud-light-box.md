@@ -3,13 +3,13 @@ title: The HUD & Light Box
 description: Use the dev deck to record Plates, inspect skeletons with Light Box, and check View Coverage.
 ---
 
-Enabling `xrayVitePlugin({ hud: true })` adds a floating dev panel (the **deck**) to the corner of your page. It includes two primary controls: **record** (crimson dot) and **Light Box** (play triangle), plus a status ticker and a collapsible plates list. Production builds strip the HUD and capture client completely.
+Enabling `xrayVitePlugin({ dev: { hud: true } })` adds a floating dev panel (the **deck**) to the corner of your page. It includes two primary controls: **record** (crimson dot) and **Light Box** (play triangle), plus a status ticker and a collapsible plates list. Production builds strip the HUD and capture client completely.
 
 ```ts
 import { xrayVitePlugin } from '@hueest/xray'
 
 export default defineConfig({
-  plugins: [xrayVitePlugin({ hud: true })],
+  plugins: [xrayVitePlugin({ dev: { hud: true } })],
 })
 ```
 

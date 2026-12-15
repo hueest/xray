@@ -258,6 +258,75 @@ describe('xrayVitePlugin', () => {
       expect(ctx.warnings.map((issue) => issue.pluginCode)).toEqual(['plate-invalid'])
     })
 
+    it('warns again when a dev Plate changes failure mode or recovers and fails again', async () => {
+      const [data, dev] = xrayVitePlugin()
+      callable<(cfg: { root: string; command: string }) => void>(data?.configResolved)({
+        root,
+        command: 'serve',
+      })
+      const resolveId = callable<(id: string) => string | undefined>(data?.resolveId)
+      const load = callable<(this: HookCtx, id: string) => Promise<string | undefined>>(data?.load)
+      const watchers = new Map<string, (file: string) => void>()
+      const fakeServer = {
+        watcher: {
+          add: () => {},
+          on: (event: string, fn: (file: string) => void) => void watchers.set(event, fn),
+        },
+        ws: { send: () => {} },
+        middlewares: { use: () => {} },
+        config: { logger: { info: () => {}, warn: () => {} } },
+      }
+      callable<(s: typeof fakeServer) => void>(dev?.configureServer)(fakeServer)
+
+      const loadOnce = async () => {
+        const resolved = defined(resolveId('virtual:xray/plates/my-banner'), 'resolved')
+        await load.call(ctx, resolved)
+      }
+
+      // missing -> deduplicated -> invalid -> valid -> invalid
+      await loadOnce()
+      await loadOnce()
+      expect(ctx.warnings.map((i) => i.pluginCode)).toEqual(['plate-missing'])
+
+      mkdirSync(join(root, 'src', 'plates'), { recursive: true })
+      writePlateModule(plateFile(), { ...emptyStored, v: PLATE_VERSION + 1 })
+      await loadOnce()
+      expect(ctx.warnings.map((i) => i.pluginCode)).toEqual(['plate-missing', 'plate-invalid'])
+
+      writePlateModule(plateFile(), emptyStored)
+      await loadOnce()
+      writePlateModule(plateFile(), { ...emptyStored, v: PLATE_VERSION + 1 })
+      await loadOnce()
+      expect(ctx.warnings.map((i) => i.pluginCode)).toEqual([
+        'plate-missing',
+        'plate-invalid',
+        'plate-invalid',
+      ])
+
+      // Recovery via watcher without a `load()` in between still clears the cached warning.
+      rmSync(plateFile(), { force: true })
+      await loadOnce()
+      expect(ctx.warnings.map((i) => i.pluginCode)).toEqual([
+        'plate-missing',
+        'plate-invalid',
+        'plate-invalid',
+        'plate-missing',
+      ])
+      writePlateModule(plateFile(), emptyStored)
+      watchers.get('add')?.(plateFile())
+      // Wait for the watcher's async `importPlateSource` recovery check.
+      await new Promise((r) => setTimeout(r, 30))
+      rmSync(plateFile(), { force: true })
+      await loadOnce()
+      expect(ctx.warnings.map((i) => i.pluginCode)).toEqual([
+        'plate-missing',
+        'plate-invalid',
+        'plate-invalid',
+        'plate-missing',
+        'plate-missing',
+      ])
+    })
+
     it('ignores non-xray ids', async () => {
       expect(await loadPlate('../escape')).toBeDefined()
       const [data] = xrayVitePlugin()
@@ -323,53 +392,45 @@ describe('xrayVitePlugin', () => {
 })
 
 describe('xray:dev', () => {
-  it('injects the client bootstrap before the app when capture or the hud is on', () => {
+  it('boots the headless client by default and disables injection and aliasing when dev is off', () => {
     type Transform = () => Array<{ attrs: Record<string, string>; injectTo: string }> | undefined
-    const inject = (opts: Parameters<typeof xrayVitePlugin>[0]) =>
+    const inject = (opts?: Parameters<typeof xrayVitePlugin>[0]) =>
       callable<Transform>(xrayVitePlugin(opts)[1]?.transformIndexHtml)()
+    const devConfig = (opts?: Parameters<typeof xrayVitePlugin>[0]) =>
+      callable<() => unknown>(xrayVitePlugin(opts)[1]?.config)()
 
-    // capture on → injected
-    const captureTags = inject({ capture: true })
-    expect(captureTags?.[0]?.attrs.src).toBe('/@id/virtual:xray/client')
-    expect(captureTags?.[0]?.injectTo).toBe('head-prepend')
+    const defaultTags = inject()
+    expect(defaultTags?.[0]?.attrs.src).toBe('/@id/virtual:xray/client')
+    expect(defaultTags?.[0]?.injectTo).toBe('head-prepend')
+    expect(devConfig()).toBeDefined()
 
-    // hud on (capture off, the new default) → still injected, so the HUD's
-    // Capture toggle can flip capture on at runtime
-    expect(inject({ hud: true })?.[0]?.attrs.src).toBe('/@id/virtual:xray/client')
+    expect(inject({ dev: { hud: true } })?.[0]?.attrs.src).toBe('/@id/virtual:xray/client')
+    expect(inject({ dev: { capture: true } })?.[0]?.attrs.src).toBe('/@id/virtual:xray/client')
+    expect(inject({ dev: { fixtures: { replay: 'prefer' } } })?.[0]?.attrs.src).toBe(
+      '/@id/virtual:xray/client',
+    )
+    expect(inject({ dev: { fixtures: { record: 'first-ready' } } })?.[0]?.attrs.src).toBe(
+      '/@id/virtual:xray/client',
+    )
 
-    // both off (the default) → no client
-    expect(inject({})).toBeUndefined()
-    expect(inject({ capture: false })).toBeUndefined()
+    expect(inject({ dev: 'off' })).toBeUndefined()
+    expect(devConfig({ dev: 'off' })).toBeUndefined()
+
+    const invalidFixture: Parameters<typeof xrayVitePlugin>[0] = {
+      // @ts-expect-error record and replay are mutually exclusive
+      dev: { fixtures: { record: 'first-ready', replay: 'missing-only' } },
+    }
+    const invalidDevOff: Parameters<typeof xrayVitePlugin>[0] = {
+      dev: 'off',
+      // @ts-expect-error hud lives inside dev options, never alongside dev: 'off'
+      hud: true,
+    }
+    expect(invalidFixture).toBeDefined()
+    expect(invalidDevOff).toBeDefined()
   })
 
-  it('boots the client for a replay-only or auto-record fixture config', () => {
-    type Transform = () => Array<{ attrs: Record<string, string>; injectTo: string }> | undefined
-    const inject = (opts: Parameters<typeof xrayVitePlugin>[0]) =>
-      callable<Transform>(xrayVitePlugin(opts)[1]?.transformIndexHtml)()
-
-    // Replay needs the runtime client to substitute recorded data — boot even with
-    // capture and the HUD off.
-    expect(inject({ fixtures: { replay: 'prefer' } })?.[0]?.attrs.src).toBe(
-      '/@id/virtual:xray/client',
-    )
-    expect(inject({ fixtures: { replay: 'missing-only' } })?.[0]?.attrs.src).toBe(
-      '/@id/virtual:xray/client',
-    )
-    // Auto-record writes as Skeletons go ready — also needs the booted client.
-    expect(inject({ fixtures: { record: 'always' } })?.[0]?.attrs.src).toBe(
-      '/@id/virtual:xray/client',
-    )
-    expect(inject({ fixtures: { record: 'first-ready' } })?.[0]?.attrs.src).toBe(
-      '/@id/virtual:xray/client',
-    )
-
-    // Manual record + replay off needs nothing the HUD button does not already
-    // imply (the button implies `hud`), so it does NOT independently boot.
-    expect(inject({ fixtures: { record: 'manual', replay: false } })).toBeUndefined()
-  })
-
-  it('serves a bootstrap module wiring delay, sink, and the opt-in hud', () => {
-    const [, dev] = xrayVitePlugin({ delay: 350, hud: true })
+  it('serves a bootstrap module wiring capture tuning, fixtures, sink, and opt-in hud', () => {
+    const [, dev] = xrayVitePlugin({ dev: { hud: true, capture: { delay: 350 } } })
     const resolveId = callable<(id: string) => string | undefined>(dev?.resolveId)
     const load = callable<(id: string) => string | undefined>(dev?.load)
     const resolved = defined(resolveId('virtual:xray/client'), 'resolved client id')
@@ -378,39 +439,47 @@ describe('xray:dev', () => {
     expect(code).toContain("from '@hueest/xray/internal/client'")
     expect(code).toContain('delay: 350')
     expect(code).toContain('crop: { height: undefined, width: undefined }')
-    const [, cropped] = xrayVitePlugin({ crop: { height: Infinity, width: '150vw' } })
+    const [, cropped] = xrayVitePlugin({
+      dev: { capture: { crop: { height: Infinity, width: '150vw' } } },
+    })
     expect(callable<(id: string) => string | undefined>(cropped?.load)(resolved)).toContain(
       'crop: { height: Infinity, width: "150vw" }',
     )
     // capture defaults off; the bootstrap wires that initial state to the client
     expect(code).toContain('capture: false')
     expect(code).toContain("fetch('/__xray'")
-    // The sink RETURNS the fetch promise and rejects on a non-2xx so capture-all
-    // can await a server-confirmed write (capture-all-backpressure plan).
     expect(code).toContain("return fetch('/__xray'")
     expect(code).toContain('if (!response.ok) throw new Error')
     expect(code).toContain("from '@hueest/xray/internal/hud'")
     expect(code).toContain("import.meta.hot.on('xray:plate'")
     expect(code).toContain('updatePlate')
-    // Fixtures (ADR 0015): record defaults to 'manual', replay defaults off, the
-    // recordFixtureSink POSTs to /__xray/fixture, and the boot seeds fixtures.
+    // Fixtures (ADR 0015): record defaults to 'manual', replay defaults off.
     expect(code).toContain('record: "manual"')
     expect(code).toContain('replay: false')
     expect(code).toContain("fetch('/__xray/fixture'")
-    // ADR 0033: recorded fixtures load through the module graph, not a wire seed.
     expect(code).toContain("import('virtual:xray/fixtures')")
 
-    // Non-default fixture modes flow through as boot state.
-    const withFixtures = callable<(id: string) => string | undefined>(
-      xrayVitePlugin({ fixtures: { record: 'first-ready', replay: 'missing-only' } })[1]?.load,
+    const withRecord = callable<(id: string) => string | undefined>(
+      xrayVitePlugin({ dev: { fixtures: { record: 'first-ready' } } })[1]?.load,
     )(resolved)
-    expect(withFixtures).toContain('record: "first-ready"')
-    expect(withFixtures).toContain('replay: "missing-only"')
+    expect(withRecord).toContain('record: "first-ready"')
+    expect(withRecord).toContain('replay: false')
+
+    const withReplay = callable<(id: string) => string | undefined>(
+      xrayVitePlugin({ dev: { fixtures: { replay: 'missing-only' } } })[1]?.load,
+    )(resolved)
+    expect(withReplay).toContain('record: "manual"')
+    expect(withReplay).toContain('replay: "missing-only"')
 
     const onCapture = callable<(id: string) => string | undefined>(
-      xrayVitePlugin({ capture: true })[1]?.load,
+      xrayVitePlugin({ dev: { capture: true } })[1]?.load,
     )(resolved)
     expect(onCapture).toContain('capture: true')
+
+    const onCaptureObj = callable<(id: string) => string | undefined>(
+      xrayVitePlugin({ dev: { capture: { auto: true } } })[1]?.load,
+    )(resolved)
+    expect(onCaptureObj).toContain('capture: true')
 
     const [, noHud] = xrayVitePlugin()
     const noHudCode = callable<(id: string) => string | undefined>(noHud?.load)(resolved)

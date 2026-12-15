@@ -15,7 +15,7 @@ Visit [xray-js.dev](https://xray-js.dev) for docs, guides, and the API reference
 import { xrayVitePlugin } from '@hueest/xray'
 
 export default defineConfig({
-  plugins: [xrayVitePlugin({ hud: true })],
+  plugins: [xrayVitePlugin({ dev: { hud: true } })],
 })
 ```
 
@@ -31,7 +31,7 @@ import plate from 'virtual:xray/plates/my-banner'
 
 To inspect skeletons without waiting on loading states, turn on **Light Box** in the HUD (or open the page with `?xray-lightbox`). Every mounted `<Skeleton>` renders its skeleton until you turn Light Box off.
 
-Capture starts off. Turn on **Capture** in the HUD (or pass `capture: true` to `xrayVitePlugin`) to write Plates as you browse. Captured files land in `src/plates/`. Commit them with your code. Resize the window to capture additional Views: each width band is stored in the same Plate and toggled by `@media display:none` (JavaScript-driven structure differences become separate Projections).
+Capture starts off. Turn on **Capture** in the HUD (or pass `dev: { capture: true }` to `xrayVitePlugin`) to write Plates as you browse. Captured files land in `src/plates/`. Commit them with your code. Resize the window to capture additional Views: each width band is stored in the same Plate and toggled by `@media display:none` (JavaScript-driven structure differences become separate Projections).
 
 The dev server generates `src/plates/xray-env.gen.d.ts` to type `virtual:xray/plates/*` imports. Commit this file; no `tsconfig.json` changes are required. The dev server requires Node 22.18 or later (or 23.6+ on the Node 23 line).
 

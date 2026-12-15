@@ -1,3 +1,4 @@
+import { referencedTokens } from './css.ts'
 import type { CaptureDiagnostic } from './diagnostics.ts'
 import { type LeafKind, type PlateNode, type PlateRule, SPEC_FALLBACK, SPEC_LEAF } from './plate.ts'
 
@@ -291,24 +292,68 @@ export function emit(bundle: IRBundle): { tree: PlateNode; rules: PlateRule[] } 
   const seen = new Set<PlateRule>()
   // Strip folded node ids from shared rules so another node's copy does not restyle the folded bar.
   const folded = new Set(nodes.filter((node) => node.folded).map((node) => node.id))
-  const lifted = (rule: PlateRule): PlateRule =>
-    rule.ids.some((id) => folded.has(id))
-      ? { ...rule, ids: rule.ids.filter((id) => !folded.has(id)) }
-      : rule
+  const leafIds = new Set(
+    nodes.filter((node) => isLeafKind(effectiveKind(node))).map((node) => node.id),
+  )
+  // Never emit `ids: []` when filtering a non-root rule: empty `ids` targets the synthetic root.
+  const stripFolded = (rule: PlateRule): PlateRule | null => {
+    if (rule.ids.length === 0 || !rule.ids.some((id) => folded.has(id))) return rule
+    const ids = rule.ids.filter((id) => !folded.has(id))
+    return ids.length > 0 ? { ...rule, ids } : null
+  }
+  const authorRules: PlateRule[] = []
+  const carriedRules: PlateRule[] = []
+  const leafDisplayTokens = new Set<string>()
   for (const node of nodes) {
     const decls = effectiveDecls(node)
-    for (const rule of decls.author ?? []) {
-      if (!seen.has(rule)) {
-        seen.add(rule)
-        rules.push(lifted(rule))
+    for (const raw of decls.author ?? []) {
+      if (seen.has(raw)) continue
+      seen.add(raw)
+      const rule = stripFolded(raw)
+      if (!rule) continue
+      authorRules.push(rule)
+      if (rule.ids.some((id) => leafIds.has(id))) {
+        for (const decl of rule.decls) {
+          if (!DISPLAY_VAR.test(decl)) continue
+          for (const tok of referencedTokens(decl)) leafDisplayTokens.add(tok)
+        }
       }
     }
-    for (const rule of decls.carried ?? []) {
-      if (!seen.has(rule)) {
-        seen.add(rule)
-        rules.push(lifted(rule))
-      }
+    for (const raw of decls.carried ?? []) {
+      if (seen.has(raw)) continue
+      seen.add(raw)
+      const rule = stripFolded(raw)
+      if (!rule) continue
+      carriedRules.push(rule)
     }
+  }
+
+  // Shadow leaf `display: var(...)` token chains onto `--xr-d-*` at their original nodes so CSS
+  // inheritance precedence and multi-hop chains stay intact without affecting non-leaf elements.
+  const shadowTokens = findInlineDisplayTokenChain(leafDisplayTokens, carriedRules)
+
+  for (const rule of authorRules) {
+    const leafPart = rule.ids.filter((id) => leafIds.has(id))
+    const normalized =
+      leafPart.length > 0 ? normalizeLeafDisplayDecls(rule.decls, shadowTokens) : null
+    if (!normalized) {
+      rules.push(rule)
+      continue
+    }
+    const otherPart = rule.ids.filter((id) => !leafIds.has(id))
+    if (otherPart.length > 0) rules.push({ ...rule, ids: otherPart })
+    rules.push({ ...rule, ids: leafPart, decls: normalized })
+  }
+  for (const rule of carriedRules) {
+    rules.push(rule)
+    if (shadowTokens.size === 0) continue
+    const shadowDecls: string[] = []
+    for (const decl of rule.decls) {
+      const name = tokenDeclName(decl)
+      if (!name || !shadowTokens.has(name)) continue
+      shadowDecls.push(rewriteShadowTokenDef(name, decl, shadowTokens))
+    }
+    if (shadowDecls.length > 0) rules.push({ ...rule, decls: shadowDecls })
   }
   // Prune `@container` bands whose target bones were all dropped so no dead CSS ships.
   const survivingIds = new Set(nodes.map((node) => node.id))
@@ -317,6 +362,104 @@ export function emit(bundle: IRBundle): { tree: PlateNode; rules: PlateRule[] } 
     rules.push(rule)
   }
   return { tree, rules }
+}
+
+const DISPLAY_INLINE = /^display:\s*inline(\s*!important)?$/i
+const DISPLAY_VAR = /^display:\s*([\s\S]*var\([\s\S]*)$/i
+const VAR_FALLBACK_INLINE = /(,\s*)inline(\s*\))/gi
+const HAS_VAR_FALLBACK_INLINE = /,\s*inline\s*\)/i
+const TOKEN_DEF_INLINE = /^(--[\w-]+):\s*inline(\s*!important)?$/i
+
+function shadowTokenName(token: string): string {
+  return `--xr-d-${token.slice(2)}`
+}
+
+function rewriteTokenRefs(value: string, shadowTokens: ReadonlySet<string>): string {
+  if (shadowTokens.size === 0 || !value.includes('var(')) return value
+  return value.replace(/var\(\s*(--[\w-]+)/g, (whole, name: string) =>
+    shadowTokens.has(name) ? whole.replace(name, shadowTokenName(name)) : whole,
+  )
+}
+
+function normalizeLeafDisplayDecls(
+  decls: readonly string[],
+  shadowTokens: ReadonlySet<string>,
+): string[] | null {
+  let changed = false
+  const out = decls.map((decl) => {
+    const inline = DISPLAY_INLINE.exec(decl)
+    if (inline) {
+      changed = true
+      return `display: inline-block${inline[1] ?? ''}`
+    }
+    if (DISPLAY_VAR.test(decl)) {
+      const next = rewriteTokenRefs(
+        decl.replace(VAR_FALLBACK_INLINE, '$1inline-block$2'),
+        shadowTokens,
+      )
+      if (next !== decl) {
+        changed = true
+        return next
+      }
+    }
+    return decl
+  })
+  return changed ? out : null
+}
+
+function rewriteShadowTokenDef(
+  name: string,
+  decl: string,
+  shadowTokens: ReadonlySet<string>,
+): string {
+  const shadow = shadowTokenName(name)
+  const inline = TOKEN_DEF_INLINE.exec(decl)
+  if (inline) return `${shadow}: inline-block${inline[2] ?? ''}`
+  const colon = decl.indexOf(':')
+  const rawValue = decl.slice(colon + 1).trim()
+  const value = rewriteTokenRefs(
+    rawValue.replace(VAR_FALLBACK_INLINE, '$1inline-block$2'),
+    shadowTokens,
+  )
+  return `${shadow}: ${value}`
+}
+
+function findInlineDisplayTokenChain(
+  roots: ReadonlySet<string>,
+  carriedRules: readonly PlateRule[],
+): Set<string> {
+  if (roots.size === 0) return new Set()
+  const reachable = new Set(roots)
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const rule of carriedRules) {
+      for (const decl of rule.decls) {
+        const name = tokenDeclName(decl)
+        if (!name || !reachable.has(name)) continue
+        for (const dep of referencedTokens(decl)) {
+          if (!reachable.has(dep)) {
+            reachable.add(dep)
+            grew = true
+          }
+        }
+      }
+    }
+  }
+  const hasInline = carriedRules.some((rule) =>
+    rule.decls.some((decl) => {
+      const name = tokenDeclName(decl)
+      if (!name || !reachable.has(name)) return false
+      return TOKEN_DEF_INLINE.test(decl) || HAS_VAR_FALLBACK_INLINE.test(decl)
+    }),
+  )
+  return hasInline ? reachable : new Set()
+}
+
+function tokenDeclName(decl: string): string | null {
+  if (!decl.startsWith('--')) return null
+  const colon = decl.indexOf(':')
+  return colon > 0 ? decl.slice(0, colon).trim() : null
 }
 
 function collectNodes(node: IRNode, out: IRNode[]): void {
