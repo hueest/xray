@@ -1,7 +1,16 @@
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { escapeStyleText } from './css-escape.ts'
 // Avoid importing `BASE_CSS` here so it stays out of consumer bundles (ADR 0026).
-import { type Chunk, type Plate, ROOT_ATTR, ROOT_CLASS, classBase } from './plate.ts'
+import {
+  BOUNDARY_ATTR,
+  type Chunk,
+  PIECE,
+  type Plate,
+  ROOT_ATTR,
+  ROOT_CLASS,
+  classBase,
+  pendingSelector,
+} from './plate.ts'
 import type { CaptureViewOptions } from './measure.ts'
 
 /** Collect direct Stitch names referenced by a Plate's lowered `chunks` (ADR 0020). */
@@ -13,19 +22,16 @@ export function collectStitchNames(chunks: Chunk[] | null): string[] {
       if (typeof chunk === 'string') continue
       if ('t' in chunk) continue
       if ('r' in chunk) names.push(chunk.r)
-      else walk(chunk.k)
+      else if ('k' in chunk) walk(chunk.k)
     }
   }
   walk(chunks)
   return names
 }
 
-/**
- * Return host wrapper props for an automatic `<Skeleton>` with Stitches so Reveal progress survives
- * Suspense and streamed swaps (ADR 0020), or `undefined` for manual roots and leaf Plates.
- */
-export function stitchHost(plate: Plate, manual: boolean) {
-  if (manual || !plate.refs) return undefined
+// Boundary wrapper props so Reveal progress survives Suspense and streamed swaps (ADR 0020).
+function stitchHost(plate: Plate) {
+  if (!plate.refs) return { style: DISPLAY_CONTENTS }
   const names = new Set<string>()
   function visit(current: Plate) {
     for (const [name, child] of Object.entries(current.refs ?? {})) {
@@ -35,21 +41,30 @@ export function stitchHost(plate: Plate, manual: boolean) {
     }
   }
   visit(plate)
-  if (!names.size) return undefined
+  if (!names.size) return { style: DISPLAY_CONTENTS }
   // Removing an inactive property from transition-property resets it without a reverse fade.
-  const transitionProperty = [...names]
+  const channels = [...names]
     .map((name) => `var(--${classBase(name)}reveal-on, --xr-off)`)
     .join(',')
   return {
     'data-xr-host': [...names].join(' '),
     style: {
       display: 'contents',
-      transitionProperty,
+      transitionProperty: `var(--xr-own, --xr-off),${channels}`,
       transitionDuration: 'var(--xr-skeleton-transition-duration, 150ms)',
       transitionTimingFunction: 'linear',
       transitionDelay: 'var(--xr-skeleton-delay, 250ms)',
     },
   }
+}
+
+/** Render the persistent automatic boundary wrapper around `view` (ADR 0040). */
+export function boundary(plate: Plate, ref: RefObject<HTMLDivElement | null>, view: ReactNode) {
+  return (
+    <div {...stitchHost(plate)} data-xr-boundary={plate.name} className={plate.rootCls} ref={ref}>
+      {view}
+    </div>
+  )
 }
 
 /**
@@ -173,24 +188,32 @@ function revealHost(el: Element, name: string) {
   return el.closest<StitchHost>(`${host}:not(${host} *)`)
 }
 
-function plateRef(name: string, ref?: RefObject<HTMLDivElement | null>) {
-  let host: StitchHost | null
-  return (el: HTMLDivElement | null) => {
-    if (ref) ref.current = el
-    if (el) {
-      host = revealHost(el, name)
-      if (!host) return
-      const clocks = (host[starts] ??= new Map())
-      if (!clocks.has(name)) clocks.set(name, Date.now())
-    } else if (host) {
-      // React detaches the Stitch before attaching its replacement in the same commit.
-      const owner = host
-      queueMicrotask(() => {
-        if (!owner.querySelector(`[${ROOT_ATTR}="${CSS.escape(name)}"]`))
-          owner[starts]?.delete(name)
-      })
+function showsPlate(el: Element) {
+  return el.hasAttribute(ROOT_ATTR) || el.querySelector(`:scope > ${PIECE}`) !== null
+}
+
+/**
+ * Record this Plate's Reveal start on its Stitch host (ADR 0020). Runs inside the fallback because
+ * Suspense can mount it without rerendering the persistent boundary (ADR 0040).
+ */
+export function usePlateClock(plate: Plate, rootRef?: RefObject<HTMLDivElement | null>) {
+  const local = useRef<HTMLDivElement>(null)
+  const ref = rootRef ?? local
+  const name = plate.name
+  const captured = plate.chunks !== null
+  useEffect(() => {
+    const el = ref.current
+    if (!captured || !el) return undefined
+    const host = revealHost(el, name)
+    if (!host || !showsPlate(el)) return undefined
+    const clocks = (host[starts] ??= new Map())
+    if (!clocks.has(name)) clocks.set(name, Date.now())
+    return () => {
+      // Passive cleanup sees the replacement committed in the same swap.
+      if (!host.querySelector(pendingSelector(CSS.escape(name)))) clocks.delete(name)
     }
-  }
+  }, [captured, name, ref])
+  return ref
 }
 
 /**
@@ -223,12 +246,12 @@ export function useSkeletonTiming(loading: boolean, ref: RefObject<Element | nul
     startRef.current = null
     const el = ref.current
     // Skip holding if no skeleton root was shown (e.g. empty Plate fallback or initial ready mount).
-    if (el === null || localStart === null) {
+    if (el === null || localStart === null || (el.hasAttribute(BOUNDARY_ATTR) && !showsPlate(el))) {
       clear()
       setHolding(false)
       return clear
     }
-    const name = el.getAttribute(ROOT_ATTR) ?? ''
+    const name = el.getAttribute(BOUNDARY_ATTR) ?? ''
     const host = name ? revealHost(el, name) : null
     const start = host?.[starts]?.get(name) ?? localStart
     const style = getComputedStyle(host ?? el)
@@ -281,49 +304,62 @@ export function renderPlate(
   resolveStitch: (name: string) => ReactNode,
   rootRef?: RefObject<HTMLDivElement | null>,
   css?: string,
+  mode: 'auto' | 'manual' | 'stitch' = 'manual',
 ): ReactNode {
   if (!plate.chunks) return null
+  const chunks = plate.chunks
+  const content = (
+    <>
+      {css === undefined ? null : <style>{escapeStyleText(css)}</style>}
+      {renderChunks(chunks, resolveStitch, mode === 'auto')}
+    </>
+  )
+  if (mode === 'auto') return content
   const className = plate.rootCls ? `${ROOT_CLASS} ${plate.rootCls}` : ROOT_CLASS
   const rootAttrs = {
     [ROOT_ATTR]: plate.name,
+    [BOUNDARY_ATTR]: plate.name,
+    'data-xr-stitch': mode === 'stitch' ? '' : undefined,
     className,
     'aria-hidden': true,
-    ref: plateRef(plate.name, rootRef),
+    ref: rootRef,
   }
-  const chunks = plate.chunks
-  // Fast path: stitch-free Plates inject a single HTML blob directly on the root.
-  if (chunks.length === 1 && typeof chunks[0] === 'string') {
-    if (css === undefined)
-      return <div {...rootAttrs} dangerouslySetInnerHTML={{ __html: chunks[0] }} />
-    // Neutralize raw-text `<style>` terminators before interpolating untrusted `css`.
-    const html = `<style>${escapeStyleText(css)}</style>${chunks[0]}`
-    return <div {...rootAttrs} dangerouslySetInnerHTML={{ __html: html }} />
-  }
-  return (
-    <div {...rootAttrs}>
-      {css === undefined ? null : <style>{css}</style>}
-      {renderChunks(chunks, resolveStitch)}
-    </div>
-  )
+  return <div {...rootAttrs}>{content}</div>
 }
 
-function renderChunks(chunks: Chunk[], resolveStitch: (name: string) => ReactNode): ReactNode[] {
+function renderChunks(
+  chunks: Chunk[],
+  resolveStitch: (name: string) => ReactNode,
+  direct = false,
+): ReactNode[] {
   return chunks.map((chunk, i) => {
-    if (typeof chunk === 'string') {
-      return <div key={i} style={DISPLAY_CONTENTS} dangerouslySetInnerHTML={{ __html: chunk }} />
-    }
-    if ('t' in chunk) {
+    if (typeof chunk === 'string' || 't' in chunk) {
+      const html = typeof chunk === 'string' ? chunk : chunk.t.repeat(chunk.n)
       return (
         <div
           key={i}
+          aria-hidden={direct || undefined}
+          data-xr-piece={direct ? '' : undefined}
           style={DISPLAY_CONTENTS}
-          dangerouslySetInnerHTML={{ __html: chunk.t.repeat(chunk.n) }}
+          dangerouslySetInnerHTML={{ __html: html }}
         />
       )
     }
     if ('r' in chunk) return <Fragment key={i}>{resolveStitch(chunk.r)}</Fragment>
+    if ('h' in chunk) {
+      const props = {
+        className: chunk.c,
+        'aria-hidden': direct || undefined,
+        dangerouslySetInnerHTML: { __html: chunk.h },
+      }
+      return chunk.n === undefined ? (
+        <div key={i} {...props} />
+      ) : (
+        Array.from({ length: chunk.n }, (_, j) => <div key={j} {...props} />)
+      )
+    }
     return (
-      <div key={i} className={chunk.c}>
+      <div key={i} className={chunk.c} aria-hidden={direct || undefined}>
         {renderChunks(chunk.k, resolveStitch)}
       </div>
     )

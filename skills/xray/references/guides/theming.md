@@ -3,7 +3,7 @@ title: Theming
 description: Style skeleton bones and display timing with inheritable CSS custom properties.
 ---
 
-xray themes skeletons through inheritable CSS custom properties, with no theme props or JavaScript config. Set tokens on `:root`, a layout section, a Plate root, or a single leaf, and they cascade into every skeleton inside.
+xray themes skeletons through inheritable CSS custom properties. Set tokens on `:root`, a layout section, a Skeleton boundary, or a single leaf.
 
 Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-frame-color` styles container Frames (the visible borders a card or row keeps while loading), and `--xr-skeleton-*` controls whole-skeleton [display timing](./display-timing.md).
 
@@ -31,19 +31,19 @@ Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-fr
   --xr-bone-border-radius: 6px;
 }
 
-/* Per-Plate: scope by Plate name on the root */
-[data-xr-root='news-feed'] {
+/* Per-Plate */
+[data-xr-boundary='news-feed'] {
   --xr-bone-color: #e9b8c4;
 }
-[data-xr-root='content-cards'] {
+[data-xr-boundary='content-cards'] {
   --xr-bone-color: #b8d8c0;
 }
 
 /* Per-Leaf kind: style text bones separately from media bones */
-[data-xr-root] .xr-leaf-text-line {
+[data-xr-boundary] .xr-leaf-text-line {
   --xr-bone-color: #c9b8e8;
 }
-[data-xr-root] .xr-leaf-media {
+[data-xr-boundary] .xr-leaf-media {
   --xr-bone-color: #b8d4d8;
 }
 
@@ -53,13 +53,23 @@ Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-fr
 }
 
 /* Sheen mode: unison highlight gradient built from Bone tokens */
-[data-xr-root] {
+[data-xr-boundary] {
   --xr-bone-fill: linear-gradient(
     100deg,
     var(--xr-bone-color) 35%,
     var(--xr-bone-highlight-color) 50%,
     var(--xr-bone-color) 65%
   );
+}
+```
+
+`data-xr-boundary` identifies a Plate by name. By default, `<Skeleton>` keeps it around ready content too; `root="manual"` fallbacks and static HTML put it on the generated root.
+
+To match a boundary only while it shows its own skeleton, check its direct children:
+
+```css
+[data-xr-boundary='news-feed']:has(> :is(.xr-node, [data-xr-stitch])) {
+  --xr-bone-animation: none;
 }
 ```
 
@@ -73,12 +83,12 @@ To theme a single instance from JSX without adding a layout box, wrap `<Skeleton
 </div>
 ```
 
-Custom properties resolve to the nearest ancestor that defines them, so rules on `[data-xr-root="..."]` or a leaf take precedence over an outer wrapper. The `CSSProperties` cast satisfies React's types for custom `--*` keys.
+Custom properties resolve to the nearest ancestor that defines them, so rules on `[data-xr-boundary="..."]` or a leaf take precedence over an outer wrapper. The `CSSProperties` cast satisfies React's types for custom `--*` keys.
 
 ## Behavior notes
 
 - **Light and dark mode:** `light-dark()` tracks your app's `color-scheme` rather than raw OS preference. Class-based themes can override `--xr-bone-color` directly.
-- **Leaf kinds:** `.xr-leaf-text-line`, `.xr-leaf-text-block`, `.xr-leaf-media`, `.xr-leaf-box`, and `.xr-leaf-hidden` let you target each Bone kind independently. A text block paints one bar per line with a CSS `mask`; set `[data-xr-root] .xr-leaf-text-block { mask: none }` to paint it solid.
+- **Leaf kinds:** `.xr-leaf-text-line`, `.xr-leaf-text-block`, `.xr-leaf-media`, `.xr-leaf-box`, and `.xr-leaf-hidden` let you target each Bone kind independently. A text block paints one bar per line with a CSS `mask`; set `[data-xr-boundary] .xr-leaf-text-block { mask: none }` to paint it solid.
 - **Text bars:** Bars scale with the captured text's font size, so headings render thicker than captions. `--xr-bone-text-height` accepts any CSS length and changes only bar thickness while each line keeps its original box height, so layout stays stable.
 - **Forced colors:** In forced-colors mode, Bones and Frames paint in the system `GrayText` color regardless of custom property values.
 - **Animation modes:** Built-in styles support solid (`none`), pulse (`xr-pulse`), and sheen (`--xr-bone-fill` gradient). A traveling wave shimmer and per-bone stagger are non-goals because Bones share one animation timeline under a `display: contents` root.

@@ -954,7 +954,7 @@ export function installXrayClient(options: ClientOptions): () => void {
       const el = entry.el?.()
       if (el?.isConnected) return el
     }
-    return document.querySelector(`[data-xr-root="${name}"]`) ?? undefined
+    return document.querySelector(`[data-xr-boundary="${name}"]`) ?? undefined
   })
 
   const internal: CaptureHook = {

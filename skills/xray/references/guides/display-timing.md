@@ -29,7 +29,7 @@ All three tokens are inheritable CSS custom properties, configured like any othe
 }
 
 /* Per-Plate override scoped by Plate name */
-[data-xr-root='news-feed'] {
+[data-xr-boundary='news-feed'] {
   --xr-skeleton-delay: 0ms;
 }
 ```
@@ -40,7 +40,7 @@ Set `--xr-skeleton-min-duration: 0ms` to disable the minimum hold and swap synch
 
 When a child takes over a Stitch, it can [continue the parent's Reveal](./nested-skeletons.md#continuous-reveal) without restarting the delay or fade. A controlled child also counts time spent as a Stitch toward its minimum hold. With the defaults, if the Stitch mounts at 0ms and the child takes over at 100ms, content ready at 300ms appears at 550ms. Content ready at 900ms appears immediately.
 
-Set timing tokens on `:root` or an ancestor wrapping the parent `<Skeleton>` so they apply across the swap. A fresh load gets its own delay and hold. For streamed HTML, CSS handles the delay and fade before hydration. React counts the hold from the first client mount.
+Set timing tokens on the parent's automatic boundary or a shared ancestor so they apply across the swap. A fresh load gets its own delay and hold. For streamed HTML, CSS handles the delay and fade before hydration. React counts the hold from the first client mount.
 
 ## Reduced motion
 

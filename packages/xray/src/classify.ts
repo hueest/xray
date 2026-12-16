@@ -3,7 +3,8 @@ import {
   type PlateNode,
   type PlateRule,
   type RenderNode,
-  ROOT_ATTR,
+  ACTIVE,
+  BOUNDARY_ATTR,
   SPEC_CONTEXT,
   SPEC_FALLBACK,
   SPEC_GATE,
@@ -86,8 +87,8 @@ export function classify(
     if (!item || !u) throw new Error(`missing class body for ${name}`)
     const { media, container, decls } = item
     const sels: string[] = []
-    if (u.root) sels.push(`[${ROOT_ATTR}].${name}`)
-    if (u.desc) sels.push(`[${ROOT_ATTR}] .${name}`)
+    if (u.root) sels.push(`[${BOUNDARY_ATTR}].${name}${ACTIVE}`)
+    if (u.desc) sels.push(`[${BOUNDARY_ATTR}] .${name}`)
     let text = `${sels.join(', ')} { ${decls} }`
     for (const condition of media.toReversed()) text = `@media ${condition} { ${text} }`
     for (const condition of container.toReversed()) text = `@container ${condition} { ${text} }`

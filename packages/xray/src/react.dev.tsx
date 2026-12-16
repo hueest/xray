@@ -13,12 +13,13 @@ import {
   collectStitchNames,
   type FixtureOutOfDate,
   isRenderProp,
-  stitchHost,
+  boundary,
   renderPlate,
   resolveContent,
   type SkeletonProps,
   type SkeletonRenderProp,
   SuspendWhileLoading,
+  usePlateClock,
   useSkeletonTiming,
 } from './react.core.tsx'
 
@@ -111,8 +112,6 @@ function useLivePlate(plate: Plate): Plate {
 export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>) {
   const { plate, css, loading = false, suspense = false, fallback, capture, children, data } = props
   const manual = props.root === 'manual'
-  const hostRef = useRef<HTMLDivElement>(null)
-  const host = stitchHost(plate, manual)
   const lightBoxOn = useLightBox(plate.name)
   const livePlate = useLivePlate(plate)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -129,21 +128,18 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
     if (!renderProp) return undefined
     return globalThis.__XRAY__?.internal.fixtures?.registerSite?.(plate.name)
   }, [renderProp, plate.name])
-  const skeleton = <PlateView plate={livePlate} css={css} fallback={fallback} rootRef={rootRef} />
-  if (lightBoxOn) return skeleton
+  const skeleton = (
+    <PlateView plate={livePlate} css={css} fallback={fallback} rootRef={rootRef} manual={manual} />
+  )
   const content = (
-    <Content<T>
-      plate={plate}
-      capture={capture}
-      manual={manual}
-      hostRef={host ? hostRef : undefined}
-      data={data}
-    >
+    <Content<T> plate={plate} capture={capture} manual={manual} hostRef={rootRef} data={data}>
       {children}
     </Content>
   )
   // Keep one Suspense fallback across both `loading` and lazy-chunk suspension to avoid remounts (ADR 0002).
-  const view = suspense ? (
+  const view = lightBoxOn ? (
+    skeleton
+  ) : suspense ? (
     <Suspense fallback={skeleton}>
       <SuspendWhileLoading loading={showSkeleton} />
       {content}
@@ -153,18 +149,12 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
   ) : (
     content
   )
-  if (!host) return view
-  const boundary = { [BOUNDARY_ATTR]: plate.name }
-  return (
-    <div {...host} {...boundary} ref={hostRef}>
-      {view}
-    </div>
-  )
+  return manual ? view : boundary(livePlate, rootRef, view)
 }
 
 interface ContentProps<T> {
   plate: Plate
-  hostRef?: RefObject<HTMLDivElement | null>
+  hostRef: RefObject<HTMLDivElement | null>
   capture?: SkeletonProps<T>['capture']
   manual: boolean
   data?: T
@@ -215,10 +205,8 @@ function useCapture(name: string, mode: 'auto' | 'manual', options: SkeletonProp
 // `root="auto"` marks the Stitch boundary with a `display:contents` wrapper (ADR 0006).
 function CaptureBoundary<T>({ plate, hostRef, children, data, capture: options }: ContentProps<T>) {
   const capture = useCapture(plate.name, 'auto', options)
-  const ref = useRef<HTMLDivElement>(null)
   // Suspense cleans up layout effects when it hides content, even if the host stays mounted.
   useLayoutEffect(() => {
-    if (!hostRef) return ref.current ? capture(ref.current) : undefined
     // The parent host's ref attaches after its children's layout effects.
     let active = true
     let dispose: (() => void) | undefined
@@ -231,14 +219,7 @@ function CaptureBoundary<T>({ plate, hostRef, children, data, capture: options }
     }
   }, [capture, hostRef])
   const effective = useFixtureData<T>(plate.name, data, isRenderProp<T>(children))
-  const content = resolveContent<T>(children, effective)
-  if (hostRef) return content
-  const attrs = { [BOUNDARY_ATTR]: plate.name, style: { display: 'contents' } as const }
-  return (
-    <div {...attrs} ref={ref}>
-      {content}
-    </div>
-  )
+  return resolveContent<T>(children, effective)
 }
 
 // `root="manual"` lets the consumer's own element carry `data-xr-boundary` via callback ref (ADR 0014).
@@ -276,15 +257,17 @@ function PlateView({
   plate,
   css,
   fallback,
-  nested = false,
+  manual,
   rootRef,
 }: {
   plate: Plate
   css?: string
   fallback?: ReactNode
-  nested?: boolean
+  manual?: boolean
   rootRef?: RefObject<HTMLDivElement | null>
 }) {
+  const ref = usePlateClock(plate, rootRef)
+  const nested = !rootRef
   // Report visible direct Stitches to the HUD across loading, Suspense, and Light Box.
   useEffect(() => {
     if (nested) return undefined
@@ -296,7 +279,13 @@ function PlateView({
     for (const [name, child] of Object.entries(plate.refs)) store.seed(name, child)
   }, [plate.refs])
   if (!plate.chunks) return <>{fallback ?? null}</>
-  return renderPlate(plate, (name) => <RefNode name={name} staticRefs={plate.refs} />, rootRef, css)
+  return renderPlate(
+    plate,
+    (name) => <RefNode name={name} staticRefs={plate.refs} />,
+    ref,
+    css,
+    nested ? 'stitch' : manual ? 'manual' : 'auto',
+  )
 }
 
 // Subscribe Stitches to the live store so child captures Hot-swap inside mounted parents.
@@ -313,5 +302,5 @@ function RefNode({ name, staticRefs }: { name: string; staticRefs?: Record<strin
     () => fallback,
   )
   if (!child) return null
-  return <PlateView plate={child} nested />
+  return <PlateView plate={child} />
 }

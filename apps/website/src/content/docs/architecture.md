@@ -74,11 +74,13 @@ flowchart TD
     gates --> reveal
 ```
 
-Importing `virtual:xray/plates/<name>` triggers the **Bake**: the plugin reads `src/plates/<name>.ts`, lowers its tree into pre-serialized HTML `Chunk[]` runs with mount points for Stitches, and emits two side-effect CSS imports (`virtual:xray/base.css` and the Plate's scoped CSS). Framework adapters inject HTML strings instead of walking trees or injecting `<style>` tags, and Vite's CSS pipeline extracts, caches, and deduplicates the base stylesheet automatically.
+Importing `virtual:xray/plates/<name>` triggers the **Bake**. The plugin reads `src/plates/<name>.ts` and turns each top-level branch into a Chunk. Static children travel as HTML strings, while Stitches and Template counts stay structured so the adapter can mount or repeat them. Vite extracts the Plate's scoped CSS and deduplicates the shared `virtual:xray/base.css` import.
 
 At runtime, `<Skeleton>` displays the skeleton while `loading` or suspended. Browser `@media` Gates pick the matching View without JavaScript width measurement. CSS controls the grace delay and fade. The React adapter enforces a minimum hold for explicit `loading`.
 
-An automatic parent with Stitches keeps a `display: contents` host outside its Suspense boundary. CSS tracks Reveal progress by Stitch name on the host, so [Continuations](/guides/nested-skeletons/#continuous-reveal) keep their delay and fade even across streamed replacements before hydration. React records each Stitch's first client mount on the same host so a controlled child inherits the remaining [minimum hold](/guides/display-timing/). Leaf Plates and manual roots skip the host.
+Every automatic `<Skeleton>`, with or without Stitches, keeps one `display: contents` `<div data-xr-boundary="<name>">` outside its Suspense boundary. Direct generated `.xr-node` branches carry `aria-hidden="true"`, and generated Stitches carry `data-xr-stitch`. Manual roots have no persistent wrapper; manual fallbacks and static HTML carry `data-xr-boundary` alongside `data-xr-root` on `.xr-root`.
+
+For Plates with Stitches, `data-xr-host` lists descendant Plate names on that same automatic boundary. CSS tracks Reveal progress by Stitch name there, so [Continuations](/guides/nested-skeletons/#continuous-reveal) keep their delay and fade across streamed replacements before hydration. React starts the hold clock when the generated fallback mounts, even if a child suspends independently, and a controlled replacement inherits the remaining [minimum hold](/guides/display-timing/).
 
 When using `@hueest/xray/core` outside the Vite plugin, CSS passes explicitly: `captureElement` returns `{ plate, css }`, which renders via `renderPlateHtml(plate, composeCss(css))` or `<Skeleton css={composeCss(css)}>`.
 

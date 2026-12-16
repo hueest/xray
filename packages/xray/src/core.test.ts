@@ -20,6 +20,7 @@ describe('renderPlateHtml', () => {
   it('renders a stitch-free plate to a <style> + markup string with the given css', () => {
     const html = renderPlateHtml(plate, composeCss(plateCss))
     expect(html).toContain('data-xr-root="my-banner"')
+    expect(html).toContain('data-xr-boundary="my-banner"')
     expect(html).toContain('aria-hidden="true"')
     expect(html).not.toContain('aria-busy')
     expect(html).toContain('display: flex')
@@ -70,10 +71,14 @@ describe('renderPlateHtml', () => {
       tree: { kids: [{ count: 3, cls: 'cell', kids: [{ leaf: 'text-line', cls: 'b' }] }] },
       css: '',
     })
-    const html = renderPlateHtml(feed, composeCss(''))
-    expect(html).toContain('data-xr-root="feed"')
-    // One template cell in the plate, rendered as N cells in the markup.
-    expect((html.match(/xr-feed-cell/g) ?? []).length).toBe(3)
+    expect(feed.chunks).toEqual([
+      { c: 'xr-node xr-feed-cell', h: expect.stringContaining('xr-feed-b'), n: 3 },
+    ])
+    const host = document.createElement('div')
+    host.innerHTML = renderPlateHtml(feed, composeCss(''))
+    expect(
+      host.querySelectorAll('[data-xr-root="feed"] > .xr-feed-cell > .xr-feed-b'),
+    ).toHaveLength(3)
   })
 
   it('renders a stitch-free wrapper around a templated run', () => {

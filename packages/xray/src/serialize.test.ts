@@ -50,6 +50,7 @@ function countNodes(tree: Plate['chunks']): number {
   let count = 0
   for (const chunk of tree ?? []) {
     if (typeof chunk === 'string') count += (chunk.match(/<div/g) ?? []).length
+    else if ('h' in chunk) count += 1 + (chunk.h.match(/<div/g) ?? []).length
     else if ('k' in chunk) count += 1 + countNodes(chunk.k)
     else count += 1
   }
@@ -81,9 +82,9 @@ function islandHoldingStitch(chunks: readonly Chunk[]): { c: string; k: Chunk[] 
 
 /** True if class `c` carries a `display: none !important` rule under `@media`, in `css`. */
 function gatedOffRange(c: string, css: string): boolean {
-  // The gate class is emitted inside a `@media (...) { [data-xr-root] .c { display: none !important } }`.
+  // The gate class is emitted inside a `@media (...) { [data-xr-boundary] .c { display: none !important } }`.
   return new RegExp(
-    `@media [^{]+\\{ \\[data-xr-root\\] \\.${c}[^}]*\\{ display: none !important \\}`,
+    `@media [^{]+\\{ \\[data-xr-boundary\\] \\.${c}[^}]*\\{ display: none !important \\}`,
   ).test(css)
 }
 
@@ -211,35 +212,28 @@ describe('serializePlateIR: the IR projection (Serialize, step 5)', () => {
   })
 
   // ── No-stitch non-regression ──────────────────────────────────────────────────
-  // A stitch-free island has no render-time dynamic node, so `toChunks` flattens it
-  // (and its whole subtree) into ONE HTML `string` — the island is just a classed
-  // <div> in the markup. Both Views are still gated off-range; the ACTIVE View is
-  // never hidden (its gate only fires under an @media it does not match in-range).
   it('gates each View off-range without hiding the active View (no stitches)', () => {
     const narrow: PlateNode = { id: 0, kids: [{ id: 1, kids: [{ id: 2, leaf: 'text-line' }] }] }
     const wide: PlateNode = { id: 0, kids: [{ id: 3, kids: [{ id: 4, leaf: 'media' }] }] }
     const stored = serializePlateIR(plateOfTrees(narrow, wide, 768))
     const out = serializePlate(stored)
 
-    // Stitch-free: the whole plate flattens to a single HTML string holding TWO
-    // island <div>s side by side (one per View) — no `{ c, k }` wrapper, no `{ r }`.
-    expect(out.chunks).toHaveLength(1)
-    const html = out.chunks?.[0]
-    expect(typeof html).toBe('string')
-    if (typeof html !== 'string') throw new Error('expected one flat HTML string')
-    expect((html.match(/class="xr-node /g) ?? []).length).toBeGreaterThanOrEqual(2)
+    expect(out.chunks).toEqual([
+      { c: expect.any(String), h: expect.stringContaining('xr-leaf-text-line') },
+      { c: expect.any(String), h: expect.stringContaining('xr-leaf-media') },
+    ])
 
     // Both islands carry the layout-neutral `display: contents` (one shared class,
     // classify dedupes it) — so an ACTIVE island generates no box. (Css lives on
     // the stored artifact — the lowered Plate is tree-only.)
-    expect(stored.css).toMatch(/\[data-xr-root\] \.[\w-]+ \{ display: contents \}/)
+    expect(stored.css).toMatch(/\[data-xr-boundary\] \.[\w-]+ \{ display: contents \}/)
 
     // Both islands are gated in their OFF range: narrow hides at >=768, wide below.
     expect(stored.css).toMatch(
-      /@media \(min-width: 768px\) \{ \[data-xr-root\] \.[\w-]+ \{ display: none !important \}/,
+      /@media \(min-width: 768px\) \{ \[data-xr-boundary\] \.[\w-]+ \{ display: none !important \}/,
     )
     expect(stored.css).toMatch(
-      /@media \(max-width: 767\.98px\) \{ \[data-xr-root\] \.[\w-]+ \{ display: none !important \}/,
+      /@media \(max-width: 767\.98px\) \{ \[data-xr-boundary\] \.[\w-]+ \{ display: none !important \}/,
     )
 
     // No `display: none` ever applies WITHOUT a @media guard — the active View, in

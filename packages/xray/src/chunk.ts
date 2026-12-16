@@ -29,9 +29,12 @@ function hasDynamic(node: RenderNode): boolean {
   )
 }
 
+function innerHtml(node: RenderNode, base: string): string {
+  return node.kids ? node.kids.map((kid) => toHtml(kid, base)).join('') : ''
+}
+
 function toHtml(node: RenderNode, base: string): string {
-  const kids = node.kids ? node.kids.map((kid) => toHtml(kid, base)).join('') : ''
-  return `<div class="${nodeClass(node, base)}">${kids}</div>`
+  return `<div class="${nodeClass(node, base)}">${innerHtml(node, base)}</div>`
 }
 
 /**
@@ -74,7 +77,14 @@ export function serializePlate(merged: GatedPlate, name: string = merged.name): 
   if (!tree) return { v, name, chunks: null }
   // Match CSS class selectors, which use the Plate's captured name.
   const base = classBase(merged.name)
-  const chunks = toChunks(tree.kids ?? [], base)
+  // Adapters mount each generated node directly under the boundary.
+  const chunks = (tree.kids ?? []).map((node): Chunk => {
+    if (node.ref !== undefined) return { r: node.ref }
+    const c = nodeClass(node, base)
+    if (node.kids?.some(hasDynamic)) return { c, k: toChunks(node.kids, base) }
+    const h = innerHtml(node, base)
+    return node.count === undefined ? { c, h } : { c, h, n: node.count }
+  })
   return tree.cls
     ? { v, name, chunks, rootCls: contentClasses(tree.cls, base) }
     : { v, name, chunks }

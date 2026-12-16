@@ -58,6 +58,6 @@ While `product` loads, its skeleton reserves space for `reviews-list`. If `produ
 
 Keep the same parent `<Skeleton>` mounted across the swap with `loading` or `suspense` on that parent. If reviews are still pending when the product arrives, the child skeleton continues as a **Continuation**: it keeps its remaining grace delay, continues fading in, or stays visible. This works even when React streams the product before hydration.
 
-An automatic parent with Stitches wraps both the skeleton and ready content in a `display: contents` `<div>`. It adds no layout box, though it affects direct-child selectors and HTML nesting. Use [a manual root](./capture-customization.md) if that wrapper breaks your markup. A manual parent or an external Suspense boundary that unmounts the parent resets Reveal timing across the swap.
+By default, a parent `<Skeleton>` tracks Reveal timing on its persistent boundary. Using a [manual root](./capture-customization.md#manual-root) or an external Suspense boundary that unmounts the parent resets Reveal timing across the swap.
 
-Copies of the same Stitch under one parent share timing: a second `reviews-list` skeleton that mounts while the first is visible appears immediately. Separate parent hosts keep independent timing.
+Copies of the same Stitch under one parent share timing: a second `reviews-list` skeleton that mounts while the first is visible appears immediately. Separate parent boundaries keep independent timing.

@@ -147,7 +147,9 @@ xrayVitePlugin({ dev: { capture: { collect: { maxBreadth: 1024 } } } })
 
 ## Manual root
 
-By default, `<Skeleton>` wraps its children in a `display: contents` element and captures the children. Passing `root="manual"` omits that wrapper and uses your own element as the Plate root, preserving its box, padding, and border. Use `root="manual"` where an extra element breaks markup (such as a `<tr>` or `<li>`), or when the root element's padding belongs in the skeleton.
+By default, `<Skeleton>` keeps one `display: contents` `<div>` around both the skeleton and ready content and captures its children. This element adds no layout box, though it affects HTML nesting and direct-child selectors.
+
+Use `root="manual"` to omit that wrapper and capture your own element as the Plate root, including its box, padding, and border. This is useful for elements such as `<tr>` or `<li>`.
 
 ```tsx
 <Skeleton plate={plate} loading={loading} root="manual" data={order}>

@@ -9,14 +9,16 @@ export const PLATE_VERSION = 2
 /** Virtual-module prefix for importing Plates (`virtual:xray/plates/<name>`). */
 export const VIRTUAL_PREFIX = 'virtual:xray/plates/'
 
-/** Marks the rendered Skeleton root with its plate name. */
+/** Marks a standalone generated root (manual fallback, static Stitch or HTML renderer). */
 export const ROOT_ATTR = 'data-xr-root'
 
-/**
- * Marks a dev capture boundary so parent captures record a Stitch instead of walking inside (ADR
- * 0006).
- */
+/** Identifies the Plate for Capture, theming and Reveal. */
 export const BOUNDARY_ATTR = 'data-xr-boundary'
+/** Selector matching direct generated Skeleton branches under an automatic boundary. */
+export const PIECE = ':is(.xr-node,[data-xr-stitch],[data-xr-piece])'
+const SIGNAL = `[${ROOT_ATTR}],:has(> ${PIECE})`
+/** Selector matching a boundary while it displays its own Skeleton. */
+export const ACTIVE = `:where(${SIGNAL})`
 
 /**
  * Bone paint kinds (ADR 0021). `hidden` is explicit-only (Hint or Walker) and holds layout space
@@ -47,9 +49,15 @@ export interface Plate<F = unknown> {
 
 /**
  * Framework-neutral render unit: pre-serialized HTML (`string`), Stitch (`{ r }`), Stitch-bearing
- * wrapper (`{ c, k }`), or Template repeat (`{ t, n }`) (ADR 0008, ADR 0022).
+ * wrapper (`{ c, k }`), nested Template repeat (`{ t, n }`), or direct branch with static inner
+ * HTML and optional repeat count (`{ c, h, n? }`) (ADR 0008, ADR 0022).
  */
-export type Chunk = string | { r: string } | { c: string; k: Chunk[] } | { t: string; n: number }
+export type Chunk =
+  | string
+  | { r: string }
+  | { c: string; k: Chunk[] }
+  | { t: string; n: number }
+  | { c: string; h: string; n?: number }
 
 /**
  * Serialized Plate before chunk lowering: post-Classify `RenderNode` tree plus scoped CSS. Never
@@ -152,12 +160,19 @@ export function classBase(plateName: string): string {
   return `xr-${plateName.replace(/\//g, '--')}-`
 }
 
-/** Renderer-owned class applied to every Skeleton root. */
+/** Renderer-owned class applied to standalone generated roots. */
 export const ROOT_CLASS = 'xr-root'
 /** Renderer-owned class applied to every structural Skeleton container node. */
 export const NODE_CLASS = 'xr-node'
 /** Renderer-owned class applied to every painted Skeleton Bone leaf. */
 export const LEAF_CLASS = 'xr-leaf'
+
+/** Selector matching any active or Stitch-rendered Skeleton for `name`. */
+export function pendingSelector(name: string) {
+  const root = `[${BOUNDARY_ATTR}="${name}"]`
+  // Firefox can retain a removed branch's channel when the child selector uses :is().
+  return `[${ROOT_ATTR}="${name}"],${root} > .xr-node,${root} > [data-xr-stitch],${root} > [data-xr-piece]`
+}
 
 /**
  * Per-Stitch Reveal CSS owned by the outermost `[data-xr-host]` listing `name` so intermediate
@@ -167,16 +182,19 @@ export function stitchCss(name: string): string {
   const channel = `--${classBase(name)}reveal`
   const host = `[data-xr-host~="${name}"]`
   const owner = `${host}:not(${host} *)`
-  const root = `[${ROOT_ATTR}="${name}"]`
+  const root = `[${BOUNDARY_ATTR}="${name}"]`
+  const pending = `${owner}:has(${pendingSelector(name)})`
   return `@property ${channel} { syntax: "<number>"; inherits: true; initial-value: 1 }
 @supports selector(:has(*)) {
   ${host} { ${channel}-on: --xr-off }
   ${owner} { ${channel}: 0 }
-  ${owner}:has(${root}) { ${channel}: 1; ${channel}-on: ${channel} }
-  @starting-style { ${owner}:has(${root}) { ${channel}: 0 } }
-  ${host} .${ROOT_CLASS}${root} { --xr-reveal: var(${channel}); transition: none }
+  ${pending} { ${channel}: 1; ${channel}-on: ${channel} }
+  @starting-style { ${pending} { ${channel}: 0 } }
+  ${host} ${root}:is(${SIGNAL}) { --xr-reveal: var(${channel}); --xr-own: --xr-off }
 }`
 }
+
+const generated = `.${ROOT_CLASS}, [${BOUNDARY_ATTR}]${ACTIVE}`
 
 /**
  * Renderer-owned base styles emitted once before plate rules so captured classes win by source
@@ -188,7 +206,7 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 /* Separate reveal channel (ADR 0016) avoids colliding with the pulse animation; initial-value 1
    keeps skeletons visible in browsers without @starting-style. */
 @property --xr-reveal { syntax: "<number>"; inherits: true; initial-value: 1 }
-.${ROOT_CLASS} {
+${generated} {
   --xr-bone-highlight-color: #f4f4f5;
   --xr-frame-base: #e4e4e7;
   display: contents;
@@ -249,35 +267,37 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 }
 /* Progressive reveal delay-hide (ADR 0016): guarded so unsupported browsers keep --xr-reveal at 1. */
 @supports (selector(:has(*))) {
-  .${ROOT_CLASS}[${ROOT_ATTR}]:not(:where(.${ROOT_CLASS} *)) {
+  [${BOUNDARY_ATTR}] { --xr-reveal: 0; --xr-own: --xr-off }
+  [${BOUNDARY_ATTR}]:is(${SIGNAL}) {
     --xr-reveal: 1;
-    transition: --xr-reveal var(--xr-skeleton-transition-duration, 150ms) linear var(--xr-skeleton-delay, 250ms);
+    --xr-own: --xr-reveal;
+    transition: var(--xr-own) var(--xr-skeleton-transition-duration, 150ms) linear var(--xr-skeleton-delay, 250ms);
   }
-  @starting-style { .${ROOT_CLASS}[${ROOT_ATTR}]:not(:where(.${ROOT_CLASS} *)) { --xr-reveal: 0 } }
+  @starting-style { [${BOUNDARY_ATTR}]:is(${SIGNAL}) { --xr-reveal: 0 } }
 }
 /* Reduced motion drops pulse and fade while keeping the grace delay and min-duration hold. */
 @media (prefers-reduced-motion: reduce) {
-  .${ROOT_CLASS}, [data-xr-host] { animation: none; --xr-skeleton-transition-duration: 0s }
+  ${generated}, [data-xr-host] { animation: none; --xr-skeleton-transition-duration: 0s }
 }
 /* Guard light-dark() so older engines do not drop declarations and CSS transformers do not rewrite it into broken var() toggles (ADR 0011). */
 @supports (color: light-dark(#000, #fff)) {
-  .${ROOT_CLASS} {
+  ${generated} {
     --xr-bone-highlight-color: light-dark(#f4f4f5, #52525b);
     --xr-frame-base: light-dark(#e4e4e7, #3f3f46);
   }
   .${LEAF_CLASS} { background: var(--xr-bone-fill, var(--xr-bone-color, light-dark(#e4e4e7, #3f3f46))) }
   @media (prefers-contrast: more) {
-    .${ROOT_CLASS} { --xr-frame-base: light-dark(#d4d4d8, #52525b) }
+    ${generated} { --xr-frame-base: light-dark(#d4d4d8, #52525b) }
     .${LEAF_CLASS} { background: var(--xr-bone-fill, var(--xr-bone-color, light-dark(#d4d4d8, #52525b))) }
   }
 }
 /* Opt out of forced-colors background stripping and transparent-border painting so Bones and Frames stay visible in GrayText. */
 @media (forced-colors: active) {
-  .${ROOT_CLASS} { forced-color-adjust: none; --xr-bone-color: GrayText; --xr-frame-color: GrayText }
+  ${generated} { forced-color-adjust: none; --xr-bone-color: GrayText; --xr-frame-color: GrayText }
 }
 /* Derive sheen highlight from --xr-bone-color when relative color syntax is supported. */
 @supports (color: oklch(from red l c h)) {
-  .${ROOT_CLASS} { --xr-bone-highlight-color: oklch(from var(--xr-bone-color, #e4e4e7) calc(l + 0.08) c h) }
+  ${generated} { --xr-bone-highlight-color: oklch(from var(--xr-bone-color, #e4e4e7) calc(l + 0.08) c h) }
 }`
 
 /**

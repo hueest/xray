@@ -28,7 +28,7 @@ describe('classify', () => {
     expect(n1[0]).toBe(n2[0])
     // …emitted once as a descendant rule
     const flex = defined(n1[0], 'flex class')
-    expect(css).toContain(`[data-xr-root] .${classBase('x')}${flex} { display: flex }`)
+    expect(css).toContain(`[data-xr-boundary] .${classBase('x')}${flex} { display: flex }`)
     expect(css.match(/display: flex/g)).toHaveLength(1)
   })
 
@@ -49,9 +49,10 @@ describe('classify', () => {
     ]
     const { tree: out, css } = classify(rules, tree, 'x')
     const rootCls = defined(out.cls, 'root class')
-    expect(css).toContain(`[data-xr-root].${classBase('x')}${rootCls} { --gap: 1rem }`)
+    expect(css).toContain(`[data-xr-boundary].${classBase('x')}${rootCls}:where(`)
+    expect(css).toContain('--gap: 1rem')
     const leafCls = defined(out.kids?.[1]?.cls, 'leaf class')
-    expect(css).toContain(`[data-xr-root] .${classBase('x')}${leafCls} { width: 50px }`)
+    expect(css).toContain(`[data-xr-boundary] .${classBase('x')}${leafCls} { width: 50px }`)
   })
 
   it('emits classes in cascade order (losers first, winners last)', () => {
@@ -97,7 +98,7 @@ describe('classify', () => {
     const { tree: out, css } = classify(rules, tree, 'x')
     const cls = defined(out.kids?.[0]?.cls, 'media class')
     expect(css).toBe(
-      `@media (min-width: 768px) { [data-xr-root] .${classBase('x')}${cls} { display: none !important } }`,
+      `@media (min-width: 768px) { [data-xr-boundary] .${classBase('x')}${cls} { display: none !important } }`,
     )
   })
 
@@ -114,7 +115,7 @@ describe('classify', () => {
     const { tree: out, css } = classify(rules, tree, 'x')
     const cls = defined(out.kids?.[0]?.cls, 'container class')
     expect(css).toBe(
-      `@container (min-width: 28rem) { [data-xr-root] .${classBase('x')}${cls} { grid-template-columns: 1fr 1fr } }`,
+      `@container (min-width: 28rem) { [data-xr-boundary] .${classBase('x')}${cls} { grid-template-columns: 1fr 1fr } }`,
     )
   })
 
@@ -132,7 +133,7 @@ describe('classify', () => {
     const { tree: out, css } = classify(rules, tree, 'x')
     const cls = defined(out.kids?.[0]?.cls, 'media/container class')
     expect(css).toBe(
-      `@container (min-width: 28rem) { @media (min-width: 768px) { [data-xr-root] .${classBase('x')}${cls} { display: grid } } }`,
+      `@container (min-width: 28rem) { @media (min-width: 768px) { [data-xr-boundary] .${classBase('x')}${cls} { display: grid } } }`,
     )
   })
 
@@ -162,8 +163,8 @@ describe('classify', () => {
     const rules: PlateRule[] = [{ ids: [1], decls: ['height: auto'], spec: 1, order: 0 }]
     const a = classify(rules, tree, 'news-feed')
     const b = classify(rules, tree, 'content-cards')
-    expect(a.css).toBe('[data-xr-root] .xr-news-feed-0 { height: auto }')
-    expect(b.css).toBe('[data-xr-root] .xr-content-cards-0 { height: auto }')
+    expect(a.css).toBe('[data-xr-boundary] .xr-news-feed-0 { height: auto }')
+    expect(b.css).toBe('[data-xr-boundary] .xr-content-cards-0 { height: auto }')
     // The stored tree holds the bare token; Chunk lowering puts the base back.
     expect(a.tree.kids?.[0]?.cls).toBe('0')
     expect(b.tree.kids?.[0]?.cls).toBe('0')
@@ -180,8 +181,8 @@ describe('classify', () => {
     ]
     const { tree: out, css } = classify(rules, tree, 'x')
     expect(out.kids?.[0]?.cls).toBe('0 1 2')
-    expect(css).toContain('[data-xr-root] .xr-x-0 { display: flex }')
-    expect(css).toContain('[data-xr-root] .xr-x-2 { width: 50px }')
+    expect(css).toContain('[data-xr-boundary] .xr-x-0 { display: flex }')
+    expect(css).toContain('[data-xr-boundary] .xr-x-2 { width: 50px }')
   })
 
   it('encodes nested names with -- so the prefix stays injective vs literal underscores', () => {

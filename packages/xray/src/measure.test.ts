@@ -214,7 +214,7 @@ describe('capture', () => {
       const host = mount('<div class="banner"><span>x</span></div>')
       const plate = capture([child(host)], { name: 'my-plate' })
       // rendered as a content-addressed class scoped under the root, paint stripped
-      expect(plate.css).toMatch(/\[data-xr-root\] \.xr-[\w-]+ \{ display: flex; gap: 8px \}/)
+      expect(plate.css).toMatch(/\[data-xr-boundary\] \.xr-[\w-]+ \{ display: flex; gap: 8px \}/)
       expect(plate.css).not.toContain('color')
       expect(plate.css).not.toContain('.banner')
       expect(plate.css).not.toContain('grid')

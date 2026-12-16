@@ -60,7 +60,7 @@ describe('carried custom properties', () => {
     )
     const plate = capture([mount('<div class="card"><span>a</span></div>')], { name: 'x' })
     // The base definition on the root, and the @media override on the root.
-    expect(plate.css).toMatch(/\[data-xr-root\][\w.-]* \{ --gap: 8px \}/)
+    expect(plate.css).toMatch(/\[data-xr-boundary\][^{]* \{ --gap: 8px \}/)
     expect(plate.css).toContain('@media (min-width: 700px) {')
     expect(plate.css).toMatch(/--gap: 16px/)
     // The consuming layout rule keeps the LIVE reference — not frozen to a px.
@@ -215,9 +215,9 @@ describe('carried custom properties', () => {
     const plate = capture([mount('<div class="card"></div>')], { name: 'r' })
     expect(plate.css).toContain('padding: var(--pad)')
     // The base root definition, plus the captured-element override under @media.
-    expect(plate.css).toMatch(/\[data-xr-root\][\w.-]* \{ --pad: 4px \}/)
+    expect(plate.css).toMatch(/\[data-xr-boundary\][^{]* \{ --pad: 4px \}/)
     expect(plate.css).toMatch(
-      /@media \(min-width: 700px\) \{ \[data-xr-root\] \.[\w-]+ \{ --pad: 20px \}/,
+      /@media \(min-width: 700px\) \{ \[data-xr-boundary\] \.[\w-]+ \{ --pad: 20px \}/,
     )
   })
 

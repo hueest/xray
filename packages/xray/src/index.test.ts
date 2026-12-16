@@ -239,13 +239,11 @@ describe('xrayVitePlugin', () => {
       writePlateModule(join(root, 'plates', 'my-banner.ts'), stored)
       const { plate, css } = defined(await loadPlate('my-banner', 'plates'), 'plate')
       expect(plate.name).toBe('my-banner')
-      // the single leaf node serializes to one stitch-free HTML chunk, leaf-tagged,
-      // carrying the stored content class. The tree-only default export carries NO
-      // css field; the css string rides the `export const css` named export (and
-      // reaches the page through the sibling `.css` virtual module).
-      const html = defined(plate.chunks?.[0], 'first chunk')
-      if (typeof html !== 'string') throw new Error('expected string chunk')
-      expect(html).toBe(`<div class="xr-node xr-leaf xr-leaf-text-line xr-my-banner-1"></div>`)
+      // The tree-only default export carries no css field; the css string rides
+      // the `export const css` named export and the sibling `.css` virtual module.
+      expect(plate.chunks).toEqual([
+        { c: 'xr-node xr-leaf xr-leaf-text-line xr-my-banner-1', h: '' },
+      ])
       expect('css' in plate).toBe(false)
       expect(css).toBe('[data-xr-root] .xr-my-banner-1 { display: flex }')
     })
@@ -1638,7 +1636,7 @@ describe('serializePlate', () => {
       v: PLATE_VERSION,
       name: 'product/card',
       chunks: [
-        '<div class="xr-node xr-leaf xr-leaf-text-line xr-product--card-1 xr-product--card-2"></div>',
+        { c: 'xr-node xr-leaf xr-leaf-text-line xr-product--card-1 xr-product--card-2', h: '' },
         { c: 'xr-node xr-product--card-1', k: [{ r: 'news-feed' }] },
       ],
       rootCls: 'xr-product--card-0',
@@ -1658,7 +1656,7 @@ describe('serializePlate', () => {
     expect(serializePlate(merged, 'other-name')).toEqual({
       v: PLATE_VERSION,
       name: 'other-name',
-      chunks: ['<div class="xr-node xr-leaf xr-leaf-text-line xr-my-banner-1"></div>'],
+      chunks: [{ c: 'xr-node xr-leaf xr-leaf-text-line xr-my-banner-1', h: '' }],
       rootCls: 'xr-my-banner-0',
     })
   })

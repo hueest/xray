@@ -318,7 +318,9 @@ describe('renderPlate: the explicit css parameter', () => {
     }
     render(renderPlate(plate, () => null))
     expect(container.querySelector('style')).toBeNull()
-    const rootEl = container.querySelector('[data-xr-root="my-banner"]')
+    const rootEl = container.firstElementChild
+    expect(rootEl?.matches('.xr-root[data-xr-root="my-banner"]')).toBe(true)
+    expect(rootEl?.getAttribute('data-xr-boundary')).toBe('my-banner')
     expect(rootEl?.getAttribute('aria-hidden')).toBe('true')
     expect(rootEl?.hasAttribute('aria-busy')).toBe(false)
     // The chunk content itself still renders.
@@ -333,6 +335,8 @@ describe('renderPlate: the explicit css parameter', () => {
     }
     render(renderPlate(plate, () => null))
     expect(container.querySelector('style')).toBeNull()
+    expect(container.firstElementChild?.getAttribute('data-xr-boundary')).toBe('dashboard')
+    expect(container.firstElementChild?.matches('.xr-root[data-xr-root="dashboard"]')).toBe(true)
   })
 
   it('injects exactly the passed css on a stitch-free plate (vanilla-core path)', () => {
@@ -360,8 +364,6 @@ describe('renderPlate: the explicit css parameter', () => {
   })
 
   it('neutralizes a </style> break-out in the css on the raw-string path', () => {
-    // The stitch-free path interpolates css into a raw dangerouslySetInnerHTML
-    // string; a `</style>` in consumer-passed css must not escape into markup.
     const plate: Plate = {
       v: PLATE_VERSION,
       name: 'evil',

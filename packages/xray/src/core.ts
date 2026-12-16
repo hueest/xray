@@ -16,7 +16,7 @@ import { captureView, distilPlate, type CaptureOptions } from './measure.ts'
 import { serializePlateIR } from './serialize.ts'
 import { serializePlate } from './chunk.ts'
 import { escapeStyleText } from './css-escape.ts'
-import { type Chunk, type Plate, ROOT_ATTR, ROOT_CLASS } from './plate.ts'
+import { BOUNDARY_ATTR, type Chunk, type Plate, ROOT_ATTR, ROOT_CLASS } from './plate.ts'
 
 /**
  * Capture a live DOM subtree into a lowered `Plate` and its independent scoped `css` string (ADR
@@ -43,7 +43,7 @@ export function renderPlateHtml(plate: Plate, css: string): string {
   if (!chunks) return ''
   const className = plate.rootCls ? `${ROOT_CLASS} ${plate.rootCls}` : ROOT_CLASS
   // Untrusted css may come from hand-edited plates; neutralize </style> and comment terminators.
-  return `<div ${ROOT_ATTR}="${plate.name}" class="${className}" aria-hidden="true"><style>${escapeStyleText(css)}</style>${chunksToHtml(chunks)}</div>`
+  return `<div ${BOUNDARY_ATTR}="${plate.name}" ${ROOT_ATTR}="${plate.name}" class="${className}" aria-hidden="true"><style>${escapeStyleText(css)}</style>${chunksToHtml(chunks)}</div>`
 }
 
 function chunksToHtml(chunks: readonly Chunk[]): string {
@@ -51,6 +51,7 @@ function chunksToHtml(chunks: readonly Chunk[]): string {
   for (const chunk of chunks) {
     if (typeof chunk === 'string') html += chunk
     else if ('t' in chunk) html += chunk.t.repeat(chunk.n)
+    else if ('h' in chunk) html += `<div class="${chunk.c}">${chunk.h}</div>`.repeat(chunk.n ?? 1)
     else if ('r' in chunk)
       throw new Error(
         'xray: renderPlateHtml renders stitch-free plates only — use a framework adapter for stitched plates',

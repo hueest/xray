@@ -41,7 +41,7 @@ const plate: Plate = serializePlate({
   v: PLATE_VERSION,
   name: 'my-banner',
   tree: { kids: [{ cls: 'flex', kids: [{ leaf: 'text-line' }] }] },
-  css: '[data-xr-root] .xr-my-banner-flex { display: flex }',
+  css: '[data-xr-boundary] .xr-my-banner-flex { display: flex }',
 })
 
 const bare: Plate = serializePlate({ v: PLATE_VERSION, name: 'my-banner', tree: null, css: '' })
@@ -181,9 +181,10 @@ describe.each([
       </Skeleton>,
     )
     expect(container.querySelector('#content')).toBeNull()
-    const skeletonRoot = container.querySelector('[data-xr-root="my-banner"]')
+    const skeletonRoot = container.querySelector('[data-xr-boundary="my-banner"]')
     expect(skeletonRoot).not.toBeNull()
-    expect(skeletonRoot?.getAttribute('aria-hidden')).toBe('true')
+    expect(skeletonRoot?.hasAttribute('aria-hidden')).toBe(false)
+    expect(skeletonRoot?.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
     expect(skeletonRoot?.querySelector('.xr-leaf')).not.toBeNull()
     // the leaf carries its kind modifier so text/media/box can be themed apart
     expect(skeletonRoot?.querySelector('.xr-leaf-text-line')).not.toBeNull()
@@ -192,26 +193,71 @@ describe.each([
     expect(skeletonRoot?.querySelector('style')).toBeNull()
   })
 
+  it('keeps a leaf boundary across swaps and hides only the loading Bones', () => {
+    const cards = serializePlate({
+      v: PLATE_VERSION,
+      name: 'cards',
+      tree: { kids: [{ leaf: 'media' }, { leaf: 'text-line' }] },
+      css: '',
+    })
+    const view = (loading: boolean) => (
+      <Skeleton plate={cards} loading={loading}>
+        <button>Open</button>
+      </Skeleton>
+    )
+    render(view(false))
+    const boundary = container.firstElementChild
+    assert(boundary instanceof HTMLDivElement)
+    expect(boundary.getAttribute('data-xr-boundary')).toBe('cards')
+    expect(boundary.style.display).toBe('contents')
+    expect(boundary.firstElementChild?.localName).toBe('button')
+
+    render(view(true))
+    expect(container.firstElementChild).toBe(boundary)
+    expect(container.querySelector('[data-xr-root], [data-xr-host]')).toBeNull()
+    expect(boundary.hasAttribute('aria-hidden')).toBe(false)
+    expect(boundary.children).toHaveLength(2)
+    for (const bone of boundary.children) {
+      expect(bone.matches('.xr-node.xr-leaf[aria-hidden="true"]')).toBe(true)
+    }
+
+    render(view(false))
+    expect(container.firstElementChild).toBe(boundary)
+    expect(boundary.firstElementChild?.localName).toBe('button')
+    expect(container.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it('hides a raw HTML chunk inside a display:contents piece', () => {
+    const raw: Plate = { v: PLATE_VERSION, name: 'raw', chunks: ['<div class="xr-node"></div>'] }
+    render(<Skeleton plate={raw} loading />)
+    const piece = container.querySelector<HTMLElement>(
+      '[data-xr-boundary="raw"] > div[data-xr-piece]',
+    )
+    expect(piece?.style.display).toBe('contents')
+    expect(piece?.getAttribute('aria-hidden')).toBe('true')
+    expect(piece?.querySelector('.xr-node')).not.toBeNull()
+  })
+
   it('injects the explicit css prop for a runtime-captured plate (vanilla-core path)', () => {
     // A `core.ts` `captureElement` consumer composes the css themselves
     // (`composeCss(css)`) and hands it to the adapter — the ONE inline-styling
     // path under the two-artifact contract (ADR 0026).
     render(
-      <Skeleton plate={plate} css={composeCss('[data-xr-root] .xr-flex { display: flex }')} loading>
+      <Skeleton
+        plate={plate}
+        css={composeCss('[data-xr-boundary] .xr-flex { display: flex }')}
+        loading
+      >
         <p id="content">real</p>
       </Skeleton>,
     )
-    const skeletonRoot = container.querySelector('[data-xr-root="my-banner"]')
+    const skeletonRoot = container.querySelector('[data-xr-boundary="my-banner"]')
     const styleText = skeletonRoot?.querySelector('style')?.textContent ?? ''
     expect(styleText).toContain('display: flex')
     expect(styleText).toContain('@keyframes xr-pulse')
   })
 
   it('neutralizes a </style> raw-text break-out in a corrupt css prop', () => {
-    // The css prop is consumer input, untrusted at render time. The
-    // single-string chunk path interpolates it into a <style> STRING via
-    // dangerouslySetInnerHTML, so a `</style>` in the css must not close the
-    // element and inject live markup. css-escape.ts breaks the terminator up.
     const evil: Plate = serializePlate({
       v: PLATE_VERSION,
       name: 'evil',
@@ -227,7 +273,7 @@ describe.each([
         <p>real</p>
       </Skeleton>,
     )
-    const skeletonRoot = container.querySelector('[data-xr-root="evil"]')
+    const skeletonRoot = container.querySelector('[data-xr-boundary="evil"]')
     // The injected <img> must NOT have escaped into the DOM as a real element.
     expect(skeletonRoot?.querySelector('img')).toBeNull()
     expect(container.querySelector('img')).toBeNull()
@@ -242,7 +288,7 @@ describe.each([
         <p id="content">real</p>
       </Skeleton>,
     )
-    expect(container.querySelector('#spin')).not.toBeNull()
+    expect(container.querySelector('[data-xr-boundary="my-banner"] > #spin')).not.toBeNull()
     expect(container.querySelector('#content')).toBeNull()
     expect(container.querySelector('[data-xr-root]')).toBeNull()
   })
@@ -255,7 +301,7 @@ describe.each([
     )
     expect(container.querySelector('#content')).not.toBeNull()
     expect(container.querySelector('[data-xr-root]')).toBeNull()
-    expect(container.querySelector('[data-xr-boundary]') !== null).toBe(Skeleton === DevSkeleton)
+    expect(container.querySelector('[data-xr-boundary="my-banner"] > #content')).not.toBeNull()
   })
 
   it('acts as a suspense boundary when opted in', () => {
@@ -284,7 +330,9 @@ describe.each([
         </Skeleton>
       </Suspense>,
     )
-    expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+    const boundary = defined(container.firstElementChild, 'Suspense boundary')
+    expect(boundary.getAttribute('data-xr-boundary')).toBe('my-banner')
+    expect(boundary.firstElementChild?.matches('.xr-node[aria-hidden="true"]')).toBe(true)
     expect(container.querySelector('#content')).toBeNull()
 
     ready = true
@@ -292,8 +340,9 @@ describe.each([
     await act(async () => {
       await gate
     })
-    expect(container.querySelector('#content')).not.toBeNull()
-    expect(container.querySelector('[data-xr-root]')).toBeNull()
+    expect(container.firstElementChild).toBe(boundary)
+    expect(boundary.firstElementChild?.id).toBe('content')
+    expect(container.querySelector('.xr-node')).toBeNull()
   })
 
   it('shows the skeleton while loading even in suspense mode — loading gates mount (ADR 0002 amended)', () => {
@@ -307,7 +356,7 @@ describe.each([
     // with suspense opted in. (Before the amendment, suspense mode dropped `loading`
     // and mounted the children — the data-loading skeleton never showed for a
     // non-suspending data layer.)
-    expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+    expect(container.querySelector('[data-xr-boundary="my-banner"] > .xr-node')).not.toBeNull()
     expect(container.querySelector('#content')).toBeNull()
   })
 
@@ -338,7 +387,10 @@ describe.each([
         <LazyChild />
       </Skeleton>,
     )
-    expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+    const bone = defined(
+      container.querySelector('[data-xr-boundary="my-banner"] > .xr-node'),
+      'fallback Bone',
+    )
     expect(container.querySelector('#content')).toBeNull()
 
     // Chunk phase: data is ready (loading=false) but the child still suspends. The
@@ -349,7 +401,7 @@ describe.each([
         <LazyChild />
       </Skeleton>,
     )
-    expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+    expect(container.querySelector('.xr-node')).toBe(bone)
     expect(container.querySelector('#content')).toBeNull()
 
     // Child resolves → content, plate gone.
@@ -359,16 +411,21 @@ describe.each([
       await gate
     })
     expect(container.querySelector('#content')).not.toBeNull()
-    expect(container.querySelector('[data-xr-root]')).toBeNull()
+    expect(container.querySelector('.xr-node')).toBeNull()
   })
 
   it('mounts the referenced child plate at a stitch (static refs)', () => {
     render(<Skeleton plate={parent} loading />)
     // The parent's own leaf renders…
-    expect(container.querySelector('[data-xr-root="dashboard"] .xr-dashboard-own')).not.toBeNull()
+    expect(
+      container.querySelector('[data-xr-boundary="dashboard"] > .xr-dashboard-own'),
+    ).not.toBeNull()
     // …and the stitch mounts the child plate's own root + leaf.
-    const childRoot = container.querySelector('[data-xr-root="news-feed"]')
-    expect(childRoot).not.toBeNull()
+    const childRoot = container.querySelector(
+      '[data-xr-boundary="dashboard"] > .xr-root[data-xr-root="news-feed"][data-xr-stitch]',
+    )
+    expect(childRoot?.getAttribute('data-xr-boundary')).toBe('news-feed')
+    expect(childRoot?.getAttribute('aria-hidden')).toBe('true')
     expect(childRoot?.querySelector('.xr-news-feed-child1')).not.toBeNull()
   })
 
@@ -398,12 +455,25 @@ describe.each([
       css: '',
     })
     render(<Skeleton plate={orphan} loading />)
-    expect(container.querySelector('[data-xr-root="dashboard"]')).not.toBeNull()
+    expect(container.querySelector('[data-xr-boundary="dashboard"]')).not.toBeNull()
     expect(container.querySelector('[data-xr-root="never-captured"]')).toBeNull()
   })
 })
 
 describe('Skeleton (dev) — capture', () => {
+  it('cancels queued capture if loading restarts before the microtask runs', async () => {
+    const captured = vi.fn(() => undefined)
+    globalThis.__XRAY__ = { internal: { captured } }
+    render(
+      <DevSkeleton plate={plate}>
+        <p>real</p>
+      </DevSkeleton>,
+    )
+    render(<DevSkeleton plate={plate} loading />)
+    await Promise.resolve()
+    expect(captured).not.toHaveBeenCalled()
+  })
+
   it('disposes capture while Suspense hides ready content and resumes on the same host', async () => {
     const dispose = vi.fn()
     const captured = vi.fn((_name: string, _el: Element) => dispose)
@@ -425,7 +495,7 @@ describe('Skeleton (dev) — capture', () => {
     expect(captured.mock.calls[0]?.[1]).toBe(host)
     ready = false
     await act(async () => root.render(view()))
-    expect(host?.querySelector('[data-xr-root="dashboard"]')).not.toBeNull()
+    expect(host?.querySelector('.xr-dashboard-own')).not.toBeNull()
     expect(dispose).toHaveBeenCalledOnce()
     await act(async () => {
       ready = true
@@ -433,10 +503,10 @@ describe('Skeleton (dev) — capture', () => {
       await pending.promise
     })
     expect(captured.mock.calls[1]?.[1]).toBe(host)
-    expect(host?.querySelector('[data-xr-root="dashboard"]')).toBeNull()
+    expect(host?.querySelector('.xr-dashboard-own')).toBeNull()
   })
 
-  it('notifies the capture hook when content becomes ready, and disposes on unmount', () => {
+  it('notifies the capture hook when content becomes ready, and disposes on unmount', async () => {
     const dispose = vi.fn()
     const captured = vi.fn<(name: string, el: Element, opts?: { delay?: number }) => () => void>(
       () => dispose,
@@ -466,10 +536,13 @@ describe('Skeleton (dev) — capture', () => {
       </DevSkeleton>
     )
     render(ready(MINIMAL))
+    expect(captured).not.toHaveBeenCalled()
     render(ready(MINIMAL))
+    await Promise.resolve()
     expect(captured).toHaveBeenCalledTimes(1)
     const [name, el, opts] = defined(captured.mock.calls[0], 'capture call')
     expect(name).toBe('my-banner')
+    expect(el).toBe(container.firstElementChild)
     expect(el.querySelector('p')).not.toBeNull()
     expect(opts).toMatchObject({
       ...MINIMAL,
@@ -481,12 +554,13 @@ describe('Skeleton (dev) — capture', () => {
 
     render(ready(DETAILED))
     expect(dispose).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
     expect(captured.mock.calls[1]?.[2]).toMatchObject(DETAILED)
     render(<div />)
     expect(dispose).toHaveBeenCalledTimes(2)
   })
 
-  it('does not capture in production (no Content wrapper, ignores the hook)', () => {
+  it('ignores the capture hook in production', async () => {
     const captured = vi.fn(() => undefined)
     globalThis.__XRAY__ = { internal: { captured } }
     render(
@@ -495,8 +569,9 @@ describe('Skeleton (dev) — capture', () => {
       </ProdSkeleton>,
     )
     expect(container.querySelector('#content')).not.toBeNull()
+    await Promise.resolve()
     expect(captured).not.toHaveBeenCalled()
-    expect(container.querySelector('[data-xr-boundary]')).toBeNull()
+    expect(container.querySelector('[data-xr-boundary="my-banner"] > #content')).not.toBeNull()
   })
 })
 
@@ -625,7 +700,7 @@ describe('Skeleton render-prop (dev, root="auto")', () => {
     expect(captured).toHaveBeenCalledOnce()
   })
 
-  it('renders the render-prop result inside the display:contents boundary wrapper', () => {
+  it('renders the render-prop result inside the display:contents boundary wrapper', async () => {
     const captured = vi.fn(() => undefined)
     globalThis.__XRAY__ = { internal: { captured } }
     render(
@@ -639,10 +714,11 @@ describe('Skeleton render-prop (dev, root="auto")', () => {
     expect(wrapper.style.display).toBe('contents')
     expect(wrapper.querySelector('#content')?.textContent).toBe('3')
     expect(container.querySelector('#content')?.getAttribute('data-xr-boundary')).toBeNull()
+    await Promise.resolve()
     expect(captured).toHaveBeenCalledTimes(1)
   })
 
-  it('does not capture in production for a render prop, and adds no boundary attr', () => {
+  it('keeps the production render prop inside the boundary without capturing', async () => {
     const captured = vi.fn(() => undefined)
     globalThis.__XRAY__ = { internal: { captured } }
     render(
@@ -651,8 +727,9 @@ describe('Skeleton render-prop (dev, root="auto")', () => {
       </ProdSkeleton>,
     )
     expect(container.querySelector('#content')?.textContent).toBe('1')
+    await Promise.resolve()
     expect(captured).not.toHaveBeenCalled()
-    expect(container.querySelector('[data-xr-boundary]')).toBeNull()
+    expect(container.querySelector('[data-xr-boundary="my-banner"] > #content')).not.toBeNull()
   })
 })
 
@@ -806,21 +883,22 @@ describe('light box (dev toggle)', () => {
         <p id="content">real</p>
       </DevSkeleton>,
     )
-    expect(container.querySelector('#content')).not.toBeNull()
+    const boundary = defined(container.firstElementChild, 'Light Box boundary')
+    expect(boundary.firstElementChild?.id).toBe('content')
 
     act(() => globalThis.__XRAY__?.internal.lightbox?.set(true))
+    expect(container.firstElementChild).toBe(boundary)
     expect(container.querySelector('#content')).toBeNull()
-    expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+    expect(container.querySelector('[data-xr-boundary="my-banner"] > .xr-node')).not.toBeNull()
 
     act(() => globalThis.__XRAY__?.internal.lightbox?.set(false))
+    expect(container.firstElementChild).toBe(boundary)
     expect(container.querySelector('#content')).not.toBeNull()
-    expect(container.querySelector('[data-xr-root]')).toBeNull()
+    expect(container.querySelector('.xr-node')).toBeNull()
   })
 
   it('keeps the presence registration through Light Box, and disposes it only on unmount', () => {
-    // Light Box unmounts the CAPTURE boundary by design; the presence registration
-    // must survive it, or the HUD's plate list drops the row along with the key
-    // that disengages the Light Box (the sites store keys off presence).
+    // Presence keeps the HUD row and Light Box shortcut active while capture is paused.
     const disposeMounted = vi.fn()
     const mounted = vi.fn<(name: string, el?: () => Element | null) => () => void>(
       () => disposeMounted,
@@ -854,10 +932,8 @@ describe('light box (dev toggle)', () => {
 
     act(() => globalThis.__XRAY__?.internal.lightbox?.set(true))
     expect(disposeMounted).not.toHaveBeenCalled()
-    // The el resolver hands the highlight the rendered skeleton root while no
-    // capture site exists.
     const resolve = mounted.mock.calls[0]?.[1]
-    expect(resolve?.()).toBe(container.querySelector('[data-xr-root="my-banner"]'))
+    expect(resolve?.()).toBe(container.querySelector('[data-xr-boundary="my-banner"]'))
 
     act(() => globalThis.__XRAY__?.internal.lightbox?.set(false))
     expect(disposeMounted).not.toHaveBeenCalled()
@@ -1073,7 +1149,7 @@ describe.each([
           <p id="content">real</p>
         </Skeleton>,
       )
-      expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+      expect(container.querySelector('[data-xr-boundary="my-banner"] > .xr-node')).not.toBeNull()
       expect(container.querySelector('#content')).toBeNull()
 
       // Content "arrives" at t=400ms — past the 250ms delay, so the skeleton is
@@ -1087,14 +1163,14 @@ describe.each([
           </Skeleton>,
         )
       })
-      expect(container.querySelector('[data-xr-root="my-banner"]')).not.toBeNull()
+      expect(container.querySelector('[data-xr-boundary="my-banner"] > .xr-node')).not.toBeNull()
       expect(container.querySelector('#content')).toBeNull()
 
       // Past the 850ms floor → swap to the real content.
       act(() => {
         vi.advanceTimersByTime(850)
       })
-      expect(container.querySelector('[data-xr-root="my-banner"]')).toBeNull()
+      expect(container.querySelector('[data-xr-boundary="my-banner"] > .xr-node')).toBeNull()
       expect(container.querySelector('#content')).not.toBeNull()
     })
   },
@@ -1104,7 +1180,7 @@ describe.each([
   ['production', ProdSkeleton],
   ['dev', DevSkeleton],
 ] as [string, ComponentType<SkeletonProps<unknown>>][])('Stitch host (%s)', (_label, Skeleton) => {
-  it('keeps the host across controlled swaps in Strict Mode and leaves leaf Plates unwrapped', () => {
+  it('keeps the host on the parent boundary across controlled swaps in Strict Mode', () => {
     const view = (loading: boolean) => (
       <StrictMode>
         <Skeleton plate={parent} loading={loading}>
@@ -1113,12 +1189,31 @@ describe.each([
       </StrictMode>
     )
     render(view(true))
-    const host = container.querySelector('[data-xr-host]')
-    expect(host).not.toBeNull()
+    const host = defined(container.firstElementChild, 'host')
+    expect(host.getAttribute('data-xr-boundary')).toBe('dashboard')
+    expect(host.getAttribute('data-xr-host')).toBe('news-feed')
+    expect(host.hasAttribute('data-xr-root')).toBe(false)
     render(view(false))
     expect(container.firstElementChild).toBe(host)
-    expect(host?.firstElementChild?.getAttribute('data-xr-root')).toBe('news-feed')
+    expect(host.firstElementChild?.getAttribute('data-xr-boundary')).toBe('news-feed')
+    expect(host.querySelector('[data-xr-host], [data-xr-root]')).toBeNull()
+    render(view(true))
+    expect(container.firstElementChild).toBe(host)
+    expect(host.querySelector('[data-xr-stitch]')).not.toBeNull()
   })
+
+  it('keeps the static Plate root while a manual Skeleton loads', () => {
+    render(
+      <Skeleton plate={plate} root="manual" loading>
+        {() => <section />}
+      </Skeleton>,
+    )
+    const el = defined(container.firstElementChild, 'manual root')
+    expect(el.matches('.xr-root[data-xr-root="my-banner"]')).toBe(true)
+    expect(el.getAttribute('data-xr-boundary')).toBe('my-banner')
+    expect(el.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('keeps manual roots wrapper-free', () => {
     render(
       <Skeleton plate={parent} root="manual">
