@@ -1,6 +1,18 @@
 ---
 // Framework-free hero demo: captures the server-rendered product card via @hueest/xray/core
 // and clips the resulting Skeleton against a draggable comparison seam.
+import engine from '../assets/machines/difference-engine.webp'
+import pascaline from '../assets/machines/pascaline.webp'
+import arithmometer from '../assets/machines/arithmometer.webp'
+import comptometer from '../assets/machines/comptometer.webp'
+import curta from '../assets/machines/curta.webp'
+
+const related = [
+  { name: 'Pascaline', image: pascaline, price: '$980' },
+  { name: 'Arithmometer', image: arithmometer, price: '$1,450' },
+  { name: 'Comptometer', image: comptometer, price: '$720' },
+  { name: 'Curta Type I', image: curta, price: '$2,100' },
+]
 ---
 
 <div
@@ -13,46 +25,45 @@
   <div class="compare-after">
     <article class="product">
       <div class="product-main">
-        <div class="product-gallery"></div>
+        <img
+          class="product-photo"
+          src={engine.src}
+          alt="Brass gear and mahogany crank on the Difference Engine"
+          width={engine.width}
+          height={engine.height}
+        />
         <div class="product-info">
           <span class="product-eyebrow">Analytical Engine Co.</span>
-          <div class="product-title">Difference Engine No. 2</div>
-          <div class="product-price">$1,200</div>
+          <div class="product-title">
+            <span>Difference</span> <span>Engine No. 2</span>
+          </div>
           <div class="product-rating">
-            ★★★★½ <span class="product-reviews">(128 reviews)</span>
+            <span aria-hidden="true">★★★★★</span>
+            <span class="product-reviews">4.9 (128 reviews)</span>
           </div>
           <p class="product-desc">
-            Hand-cranked, 8,000 parts, computes polynomial tables to 31 digits without a single bug.
+            A hand-cranked model of Babbage’s mechanical computer in brass and mahogany. No runtime
+            dependencies.
           </p>
-          <button class="product-buy" type="button" tabindex="-1">
-            Add to cart
-          </button>
+          <div class="product-order">
+            <span class="product-price">$1,200</span>
+            <button class="product-buy" type="button" disabled>
+              Add to cart
+            </button>
+          </div>
         </div>
       </div>
 
       <section class="product-similar">
-        <div class="product-similar__heading">You might also like</div>
-        <ul class="carousel">
-          <li class="product-card">
-            <div class="product-card__img"></div>
-            <span class="product-card__name">Pascaline</span>
-            <span class="product-card__price">$980</span>
-          </li>
-          <li class="product-card">
-            <div class="product-card__img"></div>
-            <span class="product-card__name">Arithmometer</span>
-            <span class="product-card__price">$1,450</span>
-          </li>
-          <li class="product-card">
-            <div class="product-card__img"></div>
-            <span class="product-card__name">Comptometer</span>
-            <span class="product-card__price">$720</span>
-          </li>
-          <li class="product-card">
-            <div class="product-card__img"></div>
-            <span class="product-card__name">Curta Type I</span>
-            <span class="product-card__price">$2,100</span>
-          </li>
+        <div class="product-similar__heading">More models</div>
+        <ul class="products">
+          {related.map(({ name, price, image }) => (
+            <li class="product-card">
+              <img src={image.src} alt="" width={image.width} height={image.height} />
+              <span class="product-card__name">{name}</span>
+              <span class="product-card__price">{price}</span>
+            </li>
+          ))}
         </ul>
       </section>
     </article>
@@ -70,15 +81,13 @@
 
   <button
     type="button"
-    class="compare-handle compare-handle--hint"
-    style="left: 50%"
+    class="compare-handle"
     role="slider"
     aria-label="Drag to compare the skeleton and the live component"
     aria-controls="xr-compare"
     aria-valuemin="0"
     aria-valuemax="100"
-    aria-valuenow="50"
-    aria-valuetext="50% skeleton, 50% live component"
+    aria-valuenow="0"
   >
     <span class="compare-grip" aria-hidden="true"></span>
   </button>
@@ -93,11 +102,13 @@
 
   function initCompare(frame: HTMLElement) {
     const source = frame.querySelector<HTMLElement>('.compare-after')
+    const photo = frame.querySelector<HTMLImageElement>('.product-photo')
     const handle = frame.querySelector<HTMLButtonElement>('.compare-handle')
     const before = frame.querySelector<HTMLElement>('.compare-before')
-    if (!source || !handle || !before) return
+    if (!source || !photo || !handle || !before) return
 
-    let pos = 50
+    // A third of the way across the photo keeps the crank visible in either layout.
+    let pos = ((photo.offsetLeft + photo.offsetWidth / 3) / frame.offsetWidth) * 100
     let dragging = false
 
     const setPos = (p: number) => {
@@ -130,8 +141,6 @@
     const ready = document.fonts?.ready ?? Promise.resolve()
     ready.then(() => {
       requestAnimationFrame(() => {
-        // Bias the initial seam on single-column viewports so it does not bisect centered text.
-        if (window.matchMedia('(max-width: 50rem)').matches) pos = 72
         capture()
         let lastWidth = Math.round(source.getBoundingClientRect().width)
         let timer = 0
@@ -150,7 +159,19 @@
       const rect = frame.getBoundingClientRect()
       setPos(((clientX - rect.left) / rect.width) * 100)
     }
-    const stopHint = () => handle.classList.remove('compare-handle--hint')
+    const hint = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio < 1) return
+        hint.disconnect()
+        handle.classList.add('compare-handle--hint')
+      },
+      { threshold: 1 },
+    )
+    hint.observe(handle.querySelector('.compare-grip')!)
+    const stopHint = () => {
+      hint.disconnect()
+      handle.classList.remove('compare-handle--hint')
+    }
 
     frame.addEventListener('pointerdown', (e) => {
       dragging = true
@@ -204,6 +225,7 @@
 
 <style>
   .compare {
+    --caption-height: 2.85rem;
     position: relative;
     width: min(100%, 50rem);
     margin: 0 auto;
@@ -211,7 +233,7 @@
     /* Clip the grip at 0%/100% inside the rounded frame while outer box-shadow stays visible. */
     overflow: hidden;
     box-shadow: var(--xrw-glow-box-out), var(--xrw-glow-box-in);
-    touch-action: none;
+    touch-action: pan-y pinch-zoom;
     user-select: none;
     cursor: ew-resize;
   }
@@ -222,32 +244,41 @@
   }
 
   .compare-before {
+    --xr-bone-fill: linear-gradient(125deg, #7592a9a8, #536b7d99 55%, #7d9bb3a6);
+    --xr-bone-pulse-opacity-min: 0.72;
+    --xr-bone-pulse-opacity-max: 0.94;
+    --xr-bone-animation-duration: 2s;
+    --xr-frame-color: var(--xrw-line);
     position: absolute;
     inset: 0;
     border-radius: inherit;
     overflow: hidden;
     background: var(--xrw-bg);
+    &[hidden] ~ * {
+      display: none;
+    }
+    & :global(.xr-leaf-media) {
+      box-shadow:
+        inset 0 0 0 1px #cae6ff55,
+        inset 0 0 18px #a0c5e33b;
+    }
   }
 
   .compare-tag {
     position: absolute;
-    top: 0.7rem;
-    z-index: 3;
-    padding: 0.18rem 0.55rem;
-    border-radius: var(--xrw-radius-full);
-    background: color-mix(in oklab, var(--xrw-bg), transparent 10%);
-    border: 1px solid var(--xrw-line);
+    top: 0.85rem;
+    z-index: 5;
     font-family: var(--xrw-font-mono);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     letter-spacing: 0.02em;
     color: var(--xrw-muted);
     pointer-events: none;
   }
   .compare-tag--before {
-    left: 0.7rem;
+    left: var(--xrw-space-md);
   }
   .compare-tag--after {
-    right: 0.7rem;
+    right: var(--xrw-space-md);
   }
 
   .compare-handle {
@@ -270,41 +301,35 @@
   }
   .compare-grip {
     position: absolute;
-    top: 50%;
+    top: calc(var(--caption-height) + clamp(4.5rem, 21vw, 9.5rem));
     left: 50%;
     transform: translate(-50%, -50%);
     display: grid;
     place-items: center;
-    width: 2.3rem;
-    height: 2.3rem;
-    border-radius: var(--xrw-radius-full);
-    background: var(--xrw-surface);
-    border: 1px solid var(--xrw-accent);
-    box-shadow: var(--xrw-glow-box-out);
-    &::before {
-      content: '↔';
-      color: var(--xrw-accent);
-      font-size: 1.05rem;
-      line-height: 1;
+    width: var(--xrw-touch-min);
+    height: var(--xrw-touch-min);
+    filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000c);
+    &::before,
+    &::after {
+      content: '';
+      grid-area: 1 / 1;
+      width: 5px;
+      height: 9px;
+      background: #e3f4ff;
+      clip-path: polygon(0 0, 100% 50%, 0 100%);
+      transform: translateX(7px);
     }
-    @media (pointer: coarse) {
-      width: var(--xrw-touch-min);
-      height: var(--xrw-touch-min);
+    &::before {
+      transform: translateX(-7px) rotate(180deg);
     }
   }
 
   .compare-handle--hint .compare-grip {
-    animation: compare-grip-hint 1.4s var(--xrw-ease) 3;
+    animation: compare-grip-hint 1.4s var(--xrw-ease);
   }
   @keyframes compare-grip-hint {
-    0%,
-    100% {
-      transform: translate(-50%, -50%) scale(1);
-      box-shadow: var(--xrw-glow-box-out);
-    }
     50% {
-      transform: translate(-50%, -50%) scale(1.12);
-      box-shadow: 0 0 18px -2px color-mix(in oklab, var(--xrw-accent), transparent 25%);
+      transform: translate(-50%, -50%) scale(1.35);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -318,85 +343,97 @@
     container-type: inline-size;
     display: flex;
     flex-direction: column;
-    gap: 1.4rem;
-    padding: 1.5rem 1.6rem;
+    gap: 1.5rem;
+    padding: var(--caption-height) var(--xrw-space-md) 1.25rem;
     background: var(--xrw-surface);
     border: 1px solid var(--xrw-line);
     border-radius: var(--xrw-radius-md);
+    pointer-events: none;
   }
 
   .product-main {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.4rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
   }
-  .product-gallery {
+  .product img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+    border-radius: var(--xrw-radius-sm);
+  }
+  .product-photo {
     aspect-ratio: 16 / 9;
-    border-radius: var(--xrw-radius-md);
-    border: 1px solid var(--xrw-line);
-    background:
-      radial-gradient(
-        130% 130% at 25% 15%,
-        color-mix(in oklab, var(--xrw-accent), transparent 78%),
-        transparent 55%
-      ),
-      var(--xrw-surface-2);
   }
   .product-info {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     align-items: flex-start;
-    gap: 0.55rem;
+    gap: 0.75rem;
     min-width: 0;
   }
   .product-eyebrow {
     font-family: var(--xrw-font-mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: 0.8rem;
     color: var(--xrw-muted);
   }
   .product-title {
-    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.2em;
     font-family: var(--xrw-font-display);
     font-weight: 700;
-    font-size: 1.4rem;
-    line-height: 1.1;
-    letter-spacing: -0.01em;
+    font-size: clamp(1.7rem, 5cqi, 2.35rem);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
     color: var(--xrw-ink);
   }
+  .product-order {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+  }
   .product-price {
-    font-weight: 700;
-    font-size: 1.2rem;
-    color: var(--xrw-accent);
+    font-weight: 600;
+    font-size: 1.35rem;
+    color: var(--xrw-ink);
   }
   .product-rating {
-    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.95rem;
     color: var(--xrw-bone);
     white-space: nowrap;
   }
   .product-reviews {
+    font-size: 0.8rem;
     color: var(--xrw-muted);
   }
   .product-desc {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     line-height: 1.5;
     color: var(--xrw-muted);
   }
   .product-buy {
-    margin-top: 0.35rem;
     border: 0;
     border-radius: var(--xrw-radius-sm);
     background: var(--xrw-accent);
     color: var(--xrw-bg);
     padding: 0.55rem 1.3rem;
     font: inherit;
+    font-size: 0.95rem;
     font-weight: 700;
   }
 
   .product-similar {
-    padding-top: 1.3rem;
+    padding-top: 1rem;
     border-top: 1px solid var(--xrw-line);
   }
   .product-similar__heading {
@@ -406,25 +443,22 @@
     font-size: 1.05rem;
     color: var(--xrw-bone);
   }
-  .carousel {
+  .products {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    gap: 0.9rem;
-    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
   }
   .product-card {
-    flex: 0 0 8.5rem;
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.2rem;
   }
-  .product-card__img {
-    aspect-ratio: 4 / 3;
-    border-radius: var(--xrw-radius-sm);
-    border: 1px solid var(--xrw-line);
-    background: var(--xrw-surface-2);
+  .product-card img {
+    aspect-ratio: 8 / 5;
+    margin-bottom: 0.35rem;
   }
   .product-card__name {
     font-size: 0.85rem;
@@ -436,12 +470,20 @@
     color: var(--xrw-muted);
   }
 
-  @container (min-width: 28rem) {
+  @container (min-width: 32rem) {
     .product-main {
-      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 2rem;
     }
-    .product-gallery {
-      aspect-ratio: 1 / 1;
+    .product .product-photo {
+      height: 100%;
+      aspect-ratio: 6 / 5;
+    }
+    .product-info {
+      padding-right: 1rem;
+    }
+    .products {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 </style>

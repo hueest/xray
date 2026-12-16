@@ -104,7 +104,7 @@ That moment of recognition is the point of xray. A developer sees a familiar com
 
 ### Art direction
 
-**The instrument is precise.** Give controls clear positions, short labels and a visible response. Line up the readouts so the eye can spot a change. Borrow the care that went into placing a switch within reach. Leave the brushed metal, fake screws, decorative gauges and distressed type behind.
+**The instrument is precise.** Give controls clear positions, short labels and a visible response. Line up the readouts so the eye can spot a change. Reserve metal for the [website Light Box](#website-light-box). Leave fake screws, decorative gauges and distressed type behind.
 
 **The subject is organic.** A bone bows a little. A wire bends around a mounting post. A long product name wraps before the price. Keep these irregularities. A precise frame makes the character of the thing inside it easier to see.
 
@@ -167,7 +167,7 @@ The two themes are a radiograph and its **negative**. Follow the system color pr
 ### Roles
 
 - **Radiograph Steel (`oklch(0.62 0.11 246)`):** Primary accent for links, primary actions, focus rings, display glow, and captured coverage states. Tuned as x-ray plate blue rather than web blue or cyan.
-- **Contrast Crimson (`oklch(0.62 0.17 25)`):** Secondary accent reserved for genuine danger, error states, the HUD record dot, and the rare macabre wink. Never decorative.
+- **Contrast Crimson (`oklch(0.62 0.17 25)`):** Secondary accent reserved for genuine danger, error states, the HUD record dot, the Light Box lamp and the rare macabre wink. Never decorative.
 - **Film Black (`oklch(0.09 0.02 256)`):** Page canvas representing unexposed film. Always cold; never warm grey or cream.
 - **Film Surface (`oklch(0.13 0.02 254)`):** Raised panels such as cards and navigation bars, one step above the page.
 - **Film Surface-2 (`oklch(0.17 0.02 252)`):** Highest raised surface for inline code and nested panels.
@@ -225,7 +225,8 @@ Keep the page texture quiet enough to read a code sample for several minutes. Us
 
 Use the [website lighting tokens](apps/website/src/styles/theme.css) for the interface:
 
-- **Type:** Keep `--xrw-glow-text` barely visible. Even under `--xrw-glow-head`, the openings in small letters should stay clear. Never use a glow to meet contrast requirements.
+- **Type:** Keep the grain visible through the ink and the edges sharp. Text casts no glow.
+- **Wordmark:** A faint pool of cool light is strongest behind the crossed bones. The top rim catches a narrow reflection that fades as the wordmark scrolls away. Soften both effects on the light negative.
 - **Frames:** Combine `--xrw-glow-box-out` and `--xrw-glow-box-in` for backlit edges. Use the outer glow alone on code frames so adjacent examples stay distinct.
 - **Controls:** A soft bone-white glow can invite interaction. Keyboard focus always has a crisp steel outline.
 
@@ -250,8 +251,8 @@ Use crisp deceleration (`cubic-bezier(0.22, 1, 0.36, 1)`) without bounce for tra
 - **State transitions (`160ms`):** Color, border, and glow updates on buttons, inputs, and navigation links.
 - **Edge strike (`200ms`, stepped):** Button hover lights the border to Radiograph Steel with a quick stepped backlight flicker (`xr-edge-strike`). No `translateY` hover lift. Borderless chrome buttons (search, copy, sidebar) show only the glow strike.
 - **Exposure (`420ms`):** A brief bloom for Blink or a Reveal from Skeleton to content.
-- **Comparison cue:** The hero comparison slider grip pulses once to invite dragging.
-- **Wordmark:** A stepped flicker suggests a light box warming up. Keep this effect local to the mark.
+- **Comparison cue:** The grip pulses once when it comes into view to invite dragging.
+- **Wordmark:** The lamp warms up in `700ms`, then flickers twice per `52s` cycle. The film behind the mark and the reflection on the rim follow the same steps.
 
 Under `prefers-reduced-motion: reduce`, show the lit wordmark and hover states immediately, skip the slider cue and open navigation panels instantly. Blink uses only its ring. Reveal content with a quiet crossfade or instant swap.
 
@@ -268,9 +269,10 @@ Use the [glossary](apps/website/src/content/docs/glossary.md) for product terms.
 ### Buttons
 
 - **Ghost (default):** Translucent Film Surface fill, hairline Film Line border, Bone label, `3px` corners, ~`2.5rem` minimum height. Standard choice for primary site actions (GitHub, install chip, `llms.txt`).
+- **Install command:** Reserve enough space for `COPIED` so the row stays still when `COPY` changes.
 - **Solid (exceptional):** Solid Radiograph Steel fill with Film Black text and `12px 24px` padding. Reserved for a single high-emphasis action or illustrative product UI inside demos.
 - **Deck controls (HUD):** Circular icon-only controls pairing the crimson-dot record button beside the steel Light Box play button.
-- **Hover and focus:** Every button lights its edge to Radiograph Steel via the stepped `xr-edge-strike` glow (excluding the comparison slider handle and decorative demo buttons). Focus uses a `2px` solid Radiograph Steel outline at `3px` offset and is never removed.
+- **Hover and focus:** Buttons light their edges to Radiograph Steel via the stepped `xr-edge-strike` glow. The comparison handle, Light Box switch and decorative demo buttons are exceptions. Give keyboard focus a crisp `2px` outline.
 
 ### Chips and Tags
 
@@ -286,12 +288,20 @@ Inset Film Black background, hairline Film Line border, `3px` corners, and `10px
 
 ### Navigation
 
-Flat Film Surface bar with hairline bottom Film Line and JetBrains Mono links. Default links use Bone Muted, brighten to Bone White on hover, and mark the active item with a steel underline glow rather than a filled pill. On mobile, collapse to a mono menu toggle with a sliding film drawer (instant under reduced motion).
+In the docs header, center the `88px` compact wordmark, search and GitHub icon on the Light Box switch axis. Leave room between GitHub and the curved housing. On phones, center the search and menu icons in adjacent `44px` targets. Mark the current page with a steel underline.
 
 ### Tabs
 
-No full-width divider under the tablist. Active tabs use Radiograph Steel text, heading glow, and a centered `1px` gradient hairline underline that fades at both ends (no box shadow). Never change font weight on active tabs so labels do not reflow horizontally.
+No full-width divider under the tablist. Active tabs use Radiograph Steel text and a centered `1px` gradient hairline underline that fades at both ends (no box shadow). Never change font weight on active tabs so labels do not reflow horizontally.
 
 ### Comparison stage
 
-The [comparison stage](apps/website/src/components/ComparisonDemo.astro) captures the server-rendered product card in the browser with `captureElement` and renders its Skeleton with `renderPlateHtml`. The seam clips the Skeleton over the live component. At rest, leave enough of each side visible to recognize the same feature on both sides. Keep the grip clear of the detail being compared.
+The [comparison stage](apps/website/src/components/ComparisonDemo.astro) captures the server-rendered product card in the browser with `captureElement` and renders its Skeleton with `renderPlateHtml`. A bright steel seam clips the Skeleton over the live component. Two small solid triangles mark the `44px` grip. At rest, the seam crosses the first third of the photograph so the brass crank stays visible.
+
+### Website Light Box
+
+The viewport is the light box. A satin aluminium rim curves inward at the top right to hold a [chrome toggle and ruby lamp](apps/website/src/components/LightBoxSwitch.astro). The rim is `6px` wide on phones and `8px` from `50rem` up. The metal catches the light from the film below and to the left. In dark mode, dim the rim and soften the reflections so only the lamp looks lit. Give the switch an accessible name and leave the face free of text.
+
+The lever points left when off and snaps right when on. Web Audio gives it a dry `32ms` click. The spring releases `9ms` before the lever hits the stop. The return click is lower in pitch. Each manual toggle gives one short tactile tap on supported devices.
+
+The lamp lights and the page dims as soon as the lever moves. The [Light Box](apps/website/src/components/LightBox.astro) reveals a live capture of each section in place with a brief flicker. Skip the dimming and flicker for reduced motion. The wordmark stays lit. Keep the page scrollable so readers can inspect the whole Skeleton. Switching it off or pressing Escape restores the content at the same scroll position.

@@ -1,0 +1,23 @@
+Photographs in the xray comparison demo
+
+The photographs are cropped, color adjusted and resized. Each version is
+available under the same terms as the original.
+
+Difference Engine No. 2
+“Symphony in mahogany, brass and polished steel” by Jitze Couperus
+https://commons.wikimedia.org/wiki/File:Babbage_Difference_Engine_(Crank_at_the_output_end_2).jpg
+CC BY 2.0: https://creativecommons.org/licenses/by/2.0/
+
+Pascaline, Arithmometer and Curta Type I
+Photographs by Rama
+https://commons.wikimedia.org/wiki/File:Pascaline-CnAM_823-1-IMG_6513.JPG
+https://commons.wikimedia.org/wiki/File:Colmar_arithmometer-CnAM_9175-IMG_6744.JPG
+https://commons.wikimedia.org/wiki/File:Curta_type_I-CnAM_40092-IMG_6721-black.jpg
+CC BY-SA 3.0 France: https://creativecommons.org/licenses/by-sa/3.0/fr/
+
+Comptometer
+“Comptometer Calculator and Cover, ca. 1887”
+Cooper Hewitt, Smithsonian Design Museum, gift of New York Life Insurance Company
+https://collection.cooperhewitt.org/objects/18650065/
+https://ids.si.edu/ids/download?id=CHSDM-199957_01.jpg
+CC0: https://creativecommons.org/publicdomain/zero/1.0/

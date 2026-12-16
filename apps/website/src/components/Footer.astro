@@ -2,6 +2,7 @@
 import EditLink from '@astrojs/starlight/components/EditLink.astro'
 import LastUpdated from '@astrojs/starlight/components/LastUpdated.astro'
 import Pagination from '@astrojs/starlight/components/Pagination.astro'
+import LightBox from './LightBox.astro'
 import { GITHUB } from '../lib/site.ts'
 
 const isHome = Astro.url.pathname === '/'
@@ -15,17 +16,22 @@ const isHome = Astro.url.pathname === '/'
         Hueest
       </a>
     </span>
+    <a href="/photographs.txt">Photo credits</a>
     <a href={GITHUB}>GitHub</a>
   </footer>
 ) : (
-  <footer class="starlight-footer sl-flex">
-    <div class="meta sl-flex">
-      <EditLink />
-      <LastUpdated />
-    </div>
-    <Pagination />
-  </footer>
+  Astro.locals.starlightRoute.entry.id !== '404' && (
+    <footer class="starlight-footer sl-flex">
+      <div class="meta sl-flex">
+        <EditLink />
+        <LastUpdated />
+      </div>
+      <Pagination />
+    </footer>
+  )
 )}
+
+<LightBox />
 
 <style>
   @layer starlight.core {
@@ -66,9 +72,7 @@ const isHome = Astro.url.pathname === '/'
       padding-block: var(--xrw-space-2xs);
       color: var(--sl-color-gray-2);
       text-decoration: none;
-      transition:
-        color var(--xrw-dur-state) var(--xrw-ease),
-        text-shadow var(--xrw-dur-state) var(--xrw-ease);
+      transition: color var(--xrw-dur-state) var(--xrw-ease);
 
       &:hover {
         color: var(--xrw-accent);
@@ -77,11 +81,10 @@ const isHome = Astro.url.pathname === '/'
 
     & .site-footer__hueest {
       color: var(--xrw-crimson);
-      text-shadow: 0 0 14px color-mix(in oklab, var(--xrw-crimson), transparent 68%);
 
       &:hover {
         color: var(--xrw-crimson);
-        text-shadow: 0 0 18px color-mix(in oklab, var(--xrw-crimson), transparent 50%);
+        text-decoration: underline;
       }
     }
 

@@ -1,0 +1,233 @@
+---
+import LightBoxSwitch from './LightBoxSwitch.astro'
+---
+
+<LightBoxSwitch />
+
+<script>
+  const control = document.querySelector<HTMLButtonElement>('.light-box')!
+  const tip = control.querySelector('.tip')!
+  const page = document.querySelector<HTMLElement>('.page')!
+  const housing = control.parentElement!
+  page.before(housing)
+  housing.hidden = false
+
+  let resize = 0
+  let exposure = 0
+
+  function clearFilm() {
+    clearTimeout(resize)
+    for (const film of page.querySelectorAll('.xrw-film')) film.remove()
+  }
+
+  function switchOff() {
+    exposure++
+    clearFilm()
+    page.inert = false
+    control.setAttribute('aria-checked', 'false')
+  }
+
+  async function expose() {
+    const current = ++exposure
+    // Capture occupies the main thread long enough to skip the lever's travel.
+    const [{ captureElement, composeCss, renderPlateHtml }] = await Promise.all([
+      import('@hueest/xray/core'),
+      document.fonts.ready,
+      Promise.allSettled(tip.getAnimations().map((animation) => animation.finished)),
+    ])
+    if (current !== exposure) return
+
+    // Keep each Plate in its own scroll context, including Starlight's fixed navigation.
+    clearFilm()
+    const sections = page.querySelectorAll(`
+      header > .header, .sidebar-content, .right-sidebar-panel .sl-container,
+      mobile-starlight-toc summary, .sl-container:has(> h1), footer,
+      .hero-lockup, .hero ~ .sl-markdown-content > :not(.feature-index, .sl-steps),
+      .hero ~ .sl-markdown-content > :is(.feature-index, .sl-steps) > li,
+      .sl-markdown-content:not(.hero ~ *)
+    `)
+    const visible: Element[] = []
+    const offscreen: Element[] = []
+    for (const section of sections) {
+      const rect = section.getBoundingClientRect()
+      if (!rect.height) continue
+      if (rect.bottom > 0 && rect.top < innerHeight) visible.push(section)
+      else offscreen.push(section)
+    }
+
+    function reveal(batch: Element[], offset: number) {
+      const layers = batch.map((section, i) => {
+        const index = offset + i
+        const { plate, css } = captureElement([section], {
+          name: `light-box-${index}`,
+          crop: { height: Infinity },
+          walker: {
+            element(ctx) {
+              if (ctx.el.matches('details:not([open]) > :not(summary)')) return ctx.ignore()
+              if (ctx.el.matches('.wordmark, .site-title')) return ctx.bone({ kind: 'hidden' })
+              if (ctx.el.matches('[data-open-modal]')) return ctx.bone({ kind: 'box' })
+              return ctx.keep()
+            },
+          },
+        })
+        const film = document.createElement('div')
+        film.className = 'xrw-film not-content'
+        film.innerHTML = renderPlateHtml(plate, index ? css : composeCss(css))
+        return { section, film }
+      })
+      for (const { section, film } of layers) {
+        // Starlight puts list spacing on each item's last child.
+        if (section.matches('li')) section.prepend(film)
+        else section.append(film)
+      }
+    }
+
+    reveal(visible, 0)
+    page.inert = true
+    if (!offscreen.length) return
+
+    const film = page.querySelector('.xrw-film, .compare-before')
+    if (film) await Promise.allSettled(film.getAnimations().map((animation) => animation.finished))
+    if (current === exposure) reveal(offscreen, visible.length)
+  }
+
+  function switchOn() {
+    control.setAttribute('aria-checked', 'true')
+    expose().catch((error) => {
+      switchOff()
+      console.error(error)
+    })
+  }
+
+  let audio: AudioContext | undefined
+
+  async function clickSound(on: boolean) {
+    if (!window.AudioContext) return
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') await audio.resume()
+    const rate = audio.sampleRate
+    const buffer = audio.createBuffer(1, Math.ceil(rate * 0.032), rate)
+    const samples = buffer.getChannelData(0)
+
+    // The spring breaks free before the lever hits the stop.
+    function strike(time: number, strength: number, pitch: number) {
+      const start = Math.round(time * rate)
+      for (let i = start; i < samples.length; i++) {
+        const t = (i - start) / rate
+        const phase = 2 * Math.PI * pitch * t
+        const snap = Math.random() * 2 - 1 + 0.55 * Math.sin(phase * 3740)
+        const ring = Math.sin(phase * 2360) + 0.6 * Math.sin(phase * 3190)
+        samples[i] +=
+          strength *
+          (snap * Math.exp(-740 * t) +
+            0.09 * ring * Math.exp(-520 * t) +
+            0.08 * Math.sin(phase * 485) * Math.exp(-305 * t))
+      }
+    }
+
+    strike(0, 0.038, 1.08)
+    strike(0.009, 0.17, on ? 1 : 0.82)
+    const source = audio.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = 0.98 + Math.random() * 0.04
+    source.connect(audio.destination)
+    source.start()
+  }
+
+  // WebKit gives native switches a tactile click even without the Vibration API.
+  let haptic: HTMLLabelElement | undefined
+  if (!navigator.vibrate && 'switch' in HTMLInputElement.prototype) {
+    haptic = document.createElement('label')
+    haptic.hidden = true
+    const input = document.createElement('input')
+    input.type = 'checkbox'
+    input.setAttribute('switch', '')
+    haptic.append(input)
+    housing.append(haptic)
+  }
+
+  control.addEventListener('click', () => {
+    const on = control.getAttribute('aria-checked') !== 'true'
+    if (navigator.vibrate) navigator.vibrate(10)
+    else haptic?.click()
+    clickSound(on).catch((error) => console.warn('Light Box sound unavailable', error))
+    if (on) switchOn()
+    else switchOff()
+  })
+  window.addEventListener('keydown', (event) => {
+    if (control.getAttribute('aria-checked') !== 'true') return
+    if (event.key === 'Escape' || ((event.metaKey || event.ctrlKey) && event.key === 'k')) {
+      switchOff()
+    }
+  })
+  window.addEventListener('resize', () => {
+    clearTimeout(resize)
+    if (page.inert) resize = window.setTimeout(switchOn, 150)
+  })
+</script>
+
+<style is:global>
+  @media screen {
+    .page :has(> .xrw-film) {
+      position: relative;
+      visibility: hidden;
+      & .xrw-logo {
+        visibility: visible;
+      }
+    }
+
+    .page[inert] .xrw-film {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      visibility: visible;
+      overflow: clip;
+      pointer-events: none;
+      --xr-skeleton-delay: 0s;
+      --xr-skeleton-transition-duration: 0s;
+      --xr-bone-animation: none;
+      --xr-bone-fill: linear-gradient(125deg, #b8d7e9aa, #83abc689 65%, #a5c9df99);
+      --xr-frame-color: var(--xrw-line);
+      & > .xr-root > .xr-node {
+        margin: 0;
+        & > :first-child:not(.xr-leaf) {
+          margin-top: 0;
+        }
+      }
+    }
+
+    .page[inert] {
+      & .compare-before {
+        clip-path: none !important;
+      }
+      & :is(.compare-tag, .compare-handle, .sl-menu-button) {
+        visibility: hidden;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .housing:has(.light-box[aria-checked='true']) + .page:not([inert]) {
+        opacity: 0.35;
+      }
+      .light-box[aria-checked='true'] .lamp,
+      .page[inert] :is(.xrw-film, .compare-before) {
+        animation: xrw-expose 150ms steps(1, end);
+      }
+    }
+  }
+  @keyframes xrw-expose {
+    0% {
+      opacity: 0.9;
+    }
+    36% {
+      opacity: 0.56;
+    }
+    72% {
+      opacity: 1;
+    }
+  }
+  @media print {
+    .xrw-film {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,326 @@
+<div class="housing" data-xr-keep hidden>
+  {Astro.url.pathname === '/' && <span class="xrw-reflection" aria-hidden="true"></span>}
+  <button
+    type="button"
+    class="light-box"
+    role="switch"
+    aria-label="Light Box"
+    aria-checked="false"
+    title="Toggle Light Box"
+  >
+    <svg viewBox="0 0 112 82" width="112" height="82" aria-hidden="true">
+      <defs>
+        <path id="shoulder" d="M0 6C26 6 18 60 51 60H86Q106 60 106 80V88H118V-4H0Z" />
+        <linearGradient id="satin" gradientUnits="userSpaceOnUse" x2="0" y1="6" y2="80">
+          <stop stop-color="#171b1e" stop-opacity="0" />
+          <stop offset=".16" stop-color="#171b1e" stop-opacity=".24" />
+          <stop offset=".69" stop-color="#ecf8ff" stop-opacity=".22" />
+          <stop offset=".73" stop-color="#fff" stop-opacity=".36" />
+          <stop offset="1" stop-color="#ecf8ff" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="chrome" x1=".7" x2=".35" y2="1">
+          <stop stop-color="#dde0df" />
+          <stop offset=".14" stop-color="#666a6a" />
+          <stop offset=".39" stop-color="#121313" />
+          <stop offset=".52" stop-color="#3b4146" />
+          <stop offset=".54" stop-color="#f8ffff" />
+          <stop offset=".8" stop-color="#abb6bf" />
+          <stop offset=".96" stop-color="#f5f8fa" />
+          <stop offset="1" stop-color="#787f82" />
+        </linearGradient>
+        <linearGradient id="shaft">
+          <stop stop-color="#19232c" />
+          <stop offset=".08" stop-color="#ecfaff" />
+          <stop offset=".22" stop-color="#8998a5" />
+          <stop offset=".31" stop-color="#30373d" />
+          <stop offset=".46" stop-color="#101214" />
+          <stop offset=".59" stop-color="#42464a" />
+          <stop offset=".69" stop-color="#fdffff" />
+          <stop offset=".77" stop-color="#fff" />
+          <stop offset=".89" stop-color="#888989" />
+          <stop offset="1" stop-color="#262829" />
+        </linearGradient>
+        <radialGradient id="cap" cx=".68" cy=".74" r=".76">
+          <stop stop-color="#fff" />
+          <stop offset=".28" stop-color="#c5d5e0" />
+          <stop offset=".53" stop-color="#8f9da6" />
+          <stop offset=".61" stop-color="#343639" />
+          <stop offset=".8" stop-color="#171819" />
+          <stop offset="1" stop-color="#b9bbbc" />
+        </radialGradient>
+        <radialGradient id="ruby" cx=".48" cy=".65" r=".62">
+          <stop stop-color="#ae2418" />
+          <stop offset=".68" stop-color="#680b07" />
+          <stop offset="1" stop-color="#260300" />
+        </radialGradient>
+        <radialGradient id="lit">
+          <stop stop-color="#fff5c3" />
+          <stop offset=".42" stop-color="#ff7960" />
+          <stop offset=".8" stop-color="#ff2e16" />
+          <stop offset="1" stop-color="#c91309" />
+        </radialGradient>
+      </defs>
+      <use href="#shoulder" fill="none" stroke="#101417" stroke-width="2" />
+      <use href="#shoulder" fill="var(--aluminium)" />
+      <use class="sheen" href="#shoulder" fill="url(#satin)" />
+      <g transform="translate(46 31)">
+        <circle class="metal" r="7" stroke="#131619" fill="url(#chrome)" />
+        <circle r="5.6" fill="#120706" />
+        <circle class="lamp" r="4.6" fill="url(#ruby)" />
+        <ellipse
+          class="metal"
+          cx="1.4"
+          cy="2.5"
+          rx="1.8"
+          ry=".9"
+          fill="#ffd7cc"
+          opacity=".8"
+          transform="rotate(-18)"
+        />
+      </g>
+      <circle class="focus-ring" cx="77" cy="32" r="26" fill="none" stroke-width="2" />
+      <g class="metal" transform="translate(77 32)">
+        <g class="mount" transform="rotate(10)" stroke-linejoin="round">
+          <circle r="16.5" fill="url(#chrome)" stroke="#242628" />
+          <circle r="14.8" fill="#202327" />
+          <path d="M-16 0L-8-14H8L16 0 8 14H-8Z" fill="url(#shaft)" stroke="#202225" />
+          <path d="M-16 0L-8 14-7 12.5-15-1.5Z" fill="#e1f3ff" />
+          <path d="M-8 14H8L9 12.5H-7Z" fill="#555e65" />
+          <path
+            d="M-15-1.5L-7-15.5H9L17-1.5 9 12.5H-7Z"
+            fill="url(#chrome)"
+            stroke="#27292b"
+            stroke-width=".6"
+          />
+          <path d="M-15-1.5L-7-15.5-6-13-12.5-1.5ZM9-15.5 17-1.5H14.5L8-13Z" fill="#c6c8c8" />
+          <path d="M-15-1.5L-7 12.5-6 10-12.5-1.5ZM9 12.5 17-1.5H14.5L8 10Z" fill="#20252a" />
+          <circle cx="1" cy="-1.5" r="11.5" fill="url(#shaft)" stroke="#101214" />
+          <circle cx="1.6" cy="-2.1" r="10.6" fill="url(#shaft)" stroke="#303439" />
+          <circle
+            cx="2.2"
+            cy="-2.7"
+            r="10"
+            fill="url(#chrome)"
+            stroke="#151819"
+            stroke-width=".65"
+          />
+          <circle cx="2.2" cy="-2.7" r="8" fill="#0d0e10" />
+        </g>
+        <g transform="translate(2.6 -2.2)">
+          <circle r="6.1" fill="url(#cap)" />
+          <ellipse rx="2" ry="3.5" fill="#14171a" />
+          <g class="lever">
+            <g class="stem">
+              <path
+                transform="rotate(90) skewX(-8)"
+                d="M-3 0Q0-2.8 3 0L5.1 16H-5.1Z"
+                fill="url(#shaft)"
+              />
+            </g>
+            <ellipse
+              class="tip"
+              cx="-14.5"
+              cy="-2.25"
+              rx="4.8"
+              ry="5.3"
+              fill="url(#cap)"
+              stroke="url(#chrome)"
+              stroke-width=".8"
+            />
+          </g>
+        </g>
+      </g>
+    </svg>
+  </button>
+</div>
+
+<style>
+  .housing {
+    --aluminium: #858d92;
+    --focus: #052d56;
+    --rim: 6px;
+    @media (width >= 50rem) {
+      --rim: 8px;
+    }
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    pointer-events: none;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+    }
+
+    &::before {
+      inset: var(--rim);
+      border-radius: 12px;
+      box-shadow:
+        0 0 0 18px var(--aluminium),
+        inset 0 0 0 1px #171d22,
+        inset 0 2px 6px #0009;
+    }
+
+    &::after {
+      inset: 0;
+      box-shadow:
+        inset 0 1px 0 #dce1e4,
+        inset 1px 0 0 #c0c6c9,
+        inset -1px -1px 0 #3c4146,
+        inset 0 -2px 1px #b4bcc0;
+    }
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .xrw-reflection {
+      position: absolute;
+      top: 1px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(70rem, 94vw);
+      height: calc(var(--rim) - 1px);
+      animation: fade-reflection linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 min(24rem, 60vw);
+      @media (prefers-color-scheme: light) {
+        opacity: 0.62;
+      }
+      @media (width < 46rem) {
+        width: 85vw;
+        left: 43%;
+      }
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(to right, transparent 4%, #e0f3ff6d 30%, #e3f2ff3e 58%, transparent 94%)
+            bottom / 100% 1px no-repeat,
+          radial-gradient(ellipse 25% 150% at 31% 103%, #d1ebff44, transparent),
+          radial-gradient(ellipse 47% 102% at 50% 105%, #b1daff46, transparent);
+      }
+    }
+
+    @keyframes fade-reflection {
+      to {
+        opacity: 0;
+      }
+    }
+  }
+
+  :global([data-theme='dark']) .housing {
+    --aluminium: #424b52;
+    --focus: #8cdcff;
+    &::after,
+    & .sheen {
+      opacity: 0.25;
+    }
+    & .metal {
+      filter: brightness(0.65);
+    }
+    & .light-box[aria-checked='false'] .lamp {
+      filter: brightness(0.7);
+    }
+  }
+
+  .light-box {
+    position: absolute;
+    top: calc(var(--rim) - 3px);
+    right: var(--rim);
+    width: 80px;
+    height: 54px;
+    border: 0;
+    padding: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+
+    & svg {
+      position: absolute;
+      right: -6px;
+      top: -3px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    &:focus-visible {
+      outline: none;
+      & .focus-ring {
+        stroke: var(--focus);
+        @media (forced-colors: active) {
+          stroke: Highlight;
+        }
+      }
+    }
+
+    &:hover .lever {
+      filter: brightness(1.2) drop-shadow(2px -1.5px 2px #000c);
+    }
+
+    &[aria-checked='true'] {
+      & .lamp {
+        fill: url(#lit);
+        filter: drop-shadow(0 0 3px #ff2c10) drop-shadow(0 0 8px #ff301d);
+      }
+      & .stem {
+        transform: scaleX(-1.09);
+      }
+      & .tip {
+        transform: translateX(32px);
+      }
+    }
+  }
+
+  .mount {
+    filter: drop-shadow(1px -1px 1px #000b);
+  }
+  .lever {
+    filter: drop-shadow(2px -1.5px 2px #000c);
+  }
+  .stem {
+    transform: scaleX(0.91);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .stem,
+    .tip {
+      transition: transform 100ms cubic-bezier(0.5, 0, 0.1, 1);
+    }
+  }
+  @media print {
+    .housing {
+      display: none;
+    }
+  }
+</style>
+
+<style is:global>
+  @media screen {
+    header.header {
+      padding-block: 0.875rem 0.625rem;
+      padding-inline-end: 124px;
+    }
+    @media (width < 50rem) {
+      header.header {
+        padding-block: 0.75rem 0.25rem;
+        padding-inline-end: 108px;
+      }
+      [data-has-sidebar] header.header {
+        padding-inline-end: calc(108px + var(--xrw-touch-min));
+      }
+      .sl-menu-button {
+        inset-inline-end: 108px;
+        top: calc((var(--sl-nav-height) - var(--xrw-touch-min)) / 2 + 0.25rem);
+      }
+      .sidebar-pane:popover-open {
+        inset-inline: 6px;
+        top: 62px;
+        bottom: 6px;
+        width: auto;
+        border-radius: 0 18px 12px 12px;
+      }
+    }
+  }
+</style>
