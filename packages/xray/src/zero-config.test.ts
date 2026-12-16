@@ -18,7 +18,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { describe, expect, it, vi } from 'vitest'
+import { createServer } from 'vite'
+import { assert, describe, expect, it, vi } from 'vitest'
 
 import { renderEnvFile } from './plate-source.ts'
 import { callable } from './test-helpers.ts'
@@ -26,6 +27,46 @@ import { handleFixturePost, xrayVitePlugin } from './index.ts'
 
 const packageDir = fileURLToPath(new URL('..', import.meta.url))
 const hasDist = existsSync(join(packageDir, 'dist', 'index.d.ts'))
+
+it('shares one browser bootstrap across HTML, declared entries, the preamble and the React adapter', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'xray-startup-'))
+  try {
+    mkdirSync(join(root, 'node_modules/@hueest'), { recursive: true })
+    symlinkSync(packageDir, join(root, 'node_modules/@hueest/xray'), 'dir')
+    writeFileSync(join(root, 'main.ts'), `import './early.ts'`)
+    writeFileSync(join(root, 'early.ts'), `matchMedia('(min-width: 700px)')`)
+    writeFileSync(join(root, 'custom.ts'), `import '@hueest/xray/client'`)
+    const server = await createServer({
+      root,
+      configFile: false,
+      plugins: xrayVitePlugin({ noTypes: true }),
+      server: { middlewareMode: true, hmr: false, watch: null, preTransformRequests: false },
+      optimizeDeps: { noDiscovery: true },
+      environments: { client: { build: { rolldownOptions: { input: { app: 'main.ts' } } } } },
+    })
+    try {
+      const { client, ssr } = server.environments
+      const html = await server.transformIndexHtml('/index.html', '<html><head></head></html>')
+      const boot = html.match(/src="([^"]*xray[^"]*)"/)?.[1]
+      assert(boot)
+      const entry = await client.transformRequest('/main.ts')
+      assert(entry)
+      expect(entry.code.indexOf(boot)).toBeGreaterThanOrEqual(0)
+      expect(entry.code.indexOf(boot)).toBeLessThan(entry.code.indexOf('early.ts'))
+      expect((await client.transformRequest('/early.ts'))?.code).not.toContain(boot)
+      expect((await client.transformRequest('/custom.ts'))?.code).toContain(boot)
+      const adapter = await client.pluginContainer.resolveId('@hueest/xray/react')
+      assert(adapter)
+      expect((await client.transformRequest(adapter.id))?.code).toContain(boot)
+      expect(await ssr.pluginContainer.load(adapter.id)).not.toContain('virtual:xray/client')
+      expect((await ssr.transformRequest('/main.ts'))?.code).not.toContain('virtual:xray/client')
+    } finally {
+      await server.close()
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 /** Run the dev-server start hooks against `root`, generating the env file. */
 function startDevServer(root: string): void {

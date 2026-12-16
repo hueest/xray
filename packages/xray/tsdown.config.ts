@@ -24,6 +24,7 @@ export default defineConfig([
       core: 'src/core.ts',
       react: 'src/react.tsx',
       'react.dev': 'src/react.dev.tsx',
+      preamble: 'src/preamble.ts',
       // Internal dev bootstrap, imported via `./internal/client`.
       client: 'src/client.ts',
     },

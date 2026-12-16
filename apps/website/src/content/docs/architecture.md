@@ -110,7 +110,11 @@ Per-Site options (`delay`, `captureWalker`, Collect limits, Crop lengths) pass a
 `xrayVitePlugin` registers two Vite plugins:
 
 - **`xray:data`** (always active): Resolves `virtual:xray/plates/*` and emits the Bake (tree chunks plus CSS imports) in dev and build. An imported Plate with no capture fails the build and warns in dev unless its module opts out with `export const plate = 'uncaptured'` ([ADR 0034](https://github.com/hueest/xray/blob/main/docs/adr/0034-plate-modules.md)).
-- **`xray:dev`** (`apply: 'serve'` only): Injects the dev client via `transformIndexHtml`, serves `POST /__xray`, and aliases `@hueest/xray/react` to `@hueest/xray/react/dev`. Production builds use the lean production adapter with zero dev code.
+- **`xray:dev`** (`apply: 'serve'` only): Starts the dev client, serves `POST /__xray`, and aliases `@hueest/xray/react` to `@hueest/xray/react/dev` unless `dev: 'off'`. Production builds use the lean production adapter with zero dev code.
+
+The plugin injects the client through `transformIndexHtml` and prepends a static import to browser JS/TS entries declared in Vite's top-level or client environment build input. The dev React adapter also imports the client statically in the browser. All paths share one installation. If the adapter loads late, an [explicit first import](/guides/getting-started/#server-rendered-apps) catches earlier `matchMedia` calls.
+
+In dev, React renders matching automatic capture boundaries on the server and in the browser, independent of client startup ([ADR 0036](https://github.com/hueest/xray/blob/main/docs/adr/0036-dev-client-startup.md)).
 
 Virtual modules deliberately skip `this.addWatchFile` so capture writes do not trigger reload loops. A dedicated plates-directory watcher handles manual edits and git checkouts instead. When a capture writes, both virtual modules invalidate, yet only the `.css` module reloads over HMR so the component tree does not remount and re-capture.
 
@@ -130,9 +134,10 @@ All skeleton visuals and display timings cascade from inheritable CSS custom pro
 
 ## Package exports
 
-| Export                   | Environment   | Purpose                                                                            |
-| ------------------------ | ------------- | ---------------------------------------------------------------------------------- |
-| `@hueest/xray`           | Node (Vite)   | Vite plugin (`xrayVitePlugin`) for virtual modules, Bake, dev endpoint, and HMR.   |
-| `@hueest/xray/react`     | Browser       | Production `<Skeleton>` adapter with Reveal timing, Suspense, and static Stitches. |
-| `@hueest/xray/react/dev` | Browser (dev) | Dev `<Skeleton>` adapter (aliased automatically in serve) for capture and HUD.     |
-| `@hueest/xray/core`      | Browser       | Framework-neutral `captureElement`, `composeCss`, and `renderPlateHtml` APIs.      |
+| Export                   | Environment        | Purpose                                                                            |
+| ------------------------ | ------------------ | ---------------------------------------------------------------------------------- |
+| `@hueest/xray`           | Node (Vite)        | Vite plugin (`xrayVitePlugin`) for virtual modules, Bake, dev endpoint, and HMR.   |
+| `@hueest/xray/client`    | Browser (dev)      | Starts the dev client before other browser entry imports.                          |
+| `@hueest/xray/react`     | Browser, SSR       | Production `<Skeleton>` adapter with Reveal timing, Suspense, and static Stitches. |
+| `@hueest/xray/react/dev` | Browser, SSR (dev) | Dev `<Skeleton>` adapter (aliased automatically in serve) for capture and HUD.     |
+| `@hueest/xray/core`      | Browser            | Framework-neutral `captureElement`, `composeCss`, and `renderPlateHtml` APIs.      |

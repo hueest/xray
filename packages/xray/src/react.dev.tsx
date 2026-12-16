@@ -25,7 +25,7 @@ import type { XrayCaptureWalker } from './measure.ts'
 
 export type { FixtureOutOfDate, SkeletonProps }
 
-// No-op store fallbacks so the dev adapter degrades to production when no dev client is installed.
+// Store fallbacks for SSR and before the browser client installs.
 const noSubscribe = () => () => {}
 const alwaysFalse = () => false
 
@@ -200,11 +200,6 @@ interface ContentProps<T> {
 }
 
 function Content<T>(props: ContentProps<T>) {
-  const { children, data } = props
-  // Without a dev client, skip boundary wrappers and render like production.
-  if (globalThis.__XRAY__ === undefined) {
-    return <>{resolveContent<T>(children, data)}</>
-  }
   if (props.manual) return <ManualBoundary {...props} />
   return <CaptureBoundary {...props} />
 }

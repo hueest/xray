@@ -114,9 +114,7 @@ describe('xrayVitePlugin', () => {
     const alias = config().resolve.alias[0]
     expect(alias).toBeDefined()
     // the consumer's production import is swapped for the dev adapter…
-    expect('@hueest/xray/react'.replace(alias!.find, alias!.replacement)).toBe(
-      '@hueest/xray/react/dev',
-    )
+    expect('@hueest/xray/react'.replace(alias!.find, alias!.replacement)).toBe('virtual:xray/react')
     // …but the dev module itself is left alone, so resolution doesn't loop.
     expect('@hueest/xray/react/dev'.replace(alias!.find, alias!.replacement)).toBe(
       '@hueest/xray/react/dev',
@@ -434,7 +432,7 @@ describe('xray:dev', () => {
     const resolveId = callable<(id: string) => string | undefined>(dev?.resolveId)
     const load = callable<(id: string) => string | undefined>(dev?.load)
     const resolved = defined(resolveId('virtual:xray/client'), 'resolved client id')
-    expect(resolved).toBe('\0virtual:xray/client')
+    expect(resolved).toBe('virtual:xray/client')
     const code = load(resolved)
     expect(code).toContain("from '@hueest/xray/internal/client'")
     expect(code).toContain('delay: 350')

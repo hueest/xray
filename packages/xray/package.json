@@ -43,6 +43,10 @@
       "types": "./dist/react.dev.d.ts",
       "import": "./dist/react.dev.js"
     },
+    "./client": {
+      "types": "./dist/preamble.d.ts",
+      "import": "./dist/preamble.js"
+    },
     "./internal/client": {
       "types": "./dist/client.d.ts",
       "import": "./dist/client.js"

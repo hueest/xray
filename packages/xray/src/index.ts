@@ -108,7 +108,7 @@ export interface XrayOptions {
 
 const RESOLVED_PREFIX = `\0${VIRTUAL_PREFIX}`
 const BOOT_ID = 'virtual:xray/client'
-const RESOLVED_BOOT_ID = `\0${BOOT_ID}`
+const ADAPTER_ID = 'virtual:xray/react'
 // Dev-only virtual module importing every recorded `fixture` export as live values (ADR 0033).
 const FIXTURES_ID = 'virtual:xray/fixtures'
 const RESOLVED_FIXTURES_ID = `\0${FIXTURES_ID}`
@@ -139,6 +139,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
   const replayMode = devOpts.fixtures?.replay ?? false
   const fixtureTypes = !options.noTypes
   let root = process.cwd()
+  const entries = new Set<string>()
 
   const dir = () => resolve(root, platesDir)
 
@@ -196,9 +197,32 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
       if (devOff) return undefined
       return {
         resolve: {
-          alias: [{ find: /^@hueest\/xray\/react$/, replacement: '@hueest/xray/react/dev' }],
+          alias: [
+            { find: /^@hueest\/xray\/react$/, replacement: ADAPTER_ID },
+            { find: /^@hueest\/xray\/client$/, replacement: BOOT_ID },
+          ],
         },
+        // The virtual adapter hides React from the initial dependency scan. Discovering it
+        // mid-hydration can load a second copy of React before Vite reloads the page.
+        optimizeDeps: { include: ['@hueest/xray/react/dev'], exclude: ['@hueest/xray/client'] },
       }
+    },
+    configResolved(config) {
+      entries.clear()
+      if (devOff) return
+      const client = config.environments.client
+      if (!client) return
+      const input =
+        client.build.rolldownOptions?.input ?? client.build.rollupOptions.input ?? client.input
+      if (!input) return
+      for (const file of typeof input === 'string' ? [input] : Object.values(input)) {
+        if (/\.[cm]?[jt]sx?$/.test(file))
+          entries.add(resolve(config.root, file).replaceAll('\\', '/'))
+      }
+    },
+    transform(code, id) {
+      if (this.environment.name !== 'client' || !entries.has(id)) return undefined
+      return `import '${BOOT_ID}';\n${code}`
     },
     transformIndexHtml: {
       order: 'pre',
@@ -215,13 +239,17 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
       },
     },
     resolveId(id) {
-      if (id === BOOT_ID) return RESOLVED_BOOT_ID
+      if (id === BOOT_ID || id === ADAPTER_ID) return id
       if (id === FIXTURES_ID) return RESOLVED_FIXTURES_ID
       return undefined
     },
-    load(id) {
+    load(id, context) {
+      if (id === ADAPTER_ID) {
+        return `${context?.ssr ? '' : `import '${BOOT_ID}';\n`}export * from '@hueest/xray/react/dev'`
+      }
       if (id === RESOLVED_FIXTURES_ID) return fixturesModule(resolve(root, platesDir), platesDir)
-      if (id !== RESOLVED_BOOT_ID) return undefined
+      if (id !== BOOT_ID) return undefined
+      if (devOff || context?.ssr) return 'export {}'
       return bootstrapCode(delay, settleCap, collect, crop, hud, capture, recordMode, replayMode)
     },
     configureServer(server) {
@@ -306,6 +334,7 @@ function bootstrapCode(
   return [
     `import { installXrayClient } from '@hueest/xray/internal/client'`,
     ...(hud ? [`import { installXrayHud } from '@hueest/xray/internal/hud'`] : []),
+    'if (typeof window !== "undefined" && !globalThis.__XRAY__) {',
     'installXrayClient({',
     `  delay: ${delay},`,
     `  settleCap: ${settleCap},`,
@@ -357,6 +386,7 @@ function bootstrapCode(
     '    if (data.spans.length === 0) coverage?.delete(data.name)',
     '    else coverage?.set(data.name, { breakpoints: data.breakpoints, spans: data.spans })',
     '  })',
+    '}',
     '}',
     '',
   ].join('\n')

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { type ComponentType, type ReactNode, StrictMode, Suspense, act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, assert, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 // The min-duration hold (ADR 0016) now sits in both adapters. The shared-surface
@@ -245,7 +246,7 @@ describe.each([
     expect(container.querySelector('[data-xr-root]')).toBeNull()
   })
 
-  it('renders children bare once ready (no dev client installed)', () => {
+  it('renders ready children without a browser client', () => {
     render(
       <Skeleton plate={plate} loading={false}>
         <p id="content">real</p>
@@ -253,8 +254,7 @@ describe.each([
     )
     expect(container.querySelector('#content')).not.toBeNull()
     expect(container.querySelector('[data-xr-root]')).toBeNull()
-    // No dev client → no capture wrapper at all.
-    expect(container.querySelector('[style]')).toBeNull()
+    expect(container.querySelector('[data-xr-boundary]') !== null).toBe(Skeleton === DevSkeleton)
   })
 
   it('acts as a suspense boundary when opted in', () => {
@@ -577,6 +577,26 @@ describe('Skeleton render-prop (dev, root="manual")', () => {
 })
 
 describe('Skeleton render-prop (dev, root="auto")', () => {
+  it('hydrates server content in place when only the browser has a capture client', async () => {
+    const ui = (
+      <DevSkeleton plate={plate} suspense>
+        <p>real</p>
+      </DevSkeleton>
+    )
+    act(() => root.unmount())
+    container.innerHTML = renderToString(ui)
+    const content = container.querySelector('p')
+    const captured = vi.fn(() => undefined)
+    globalThis.__XRAY__ = { internal: { captured } }
+    const onRecoverableError = vi.fn()
+    await act(async () => {
+      root = hydrateRoot(container, ui, { onRecoverableError })
+    })
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(container.querySelector('p')).toBe(content)
+    expect(captured).toHaveBeenCalledOnce()
+  })
+
   it('renders the render-prop result inside the display:contents boundary wrapper', () => {
     const captured = vi.fn(() => undefined)
     globalThis.__XRAY__ = { internal: { captured } }
