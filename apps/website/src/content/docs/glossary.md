@@ -182,7 +182,7 @@ _Avoid_: mock, restore, capture
 
 ### Reveal
 
-The skeleton-to-content swap and its timing, controlled by `--xr-skeleton-*` CSS custom properties. CSS handles the grace delay and fade-in. The React adapter enforces the minimum visible duration for controlled loading. Content appears immediately on swap. The [section below it](./guides/display-timing.md#height-changes) can move gradually as the height changes.
+The skeleton-to-content swap and its timing, controlled by `--xr-skeleton-*` CSS custom properties. CSS handles the grace delay and fade-in. The React adapter enforces the minimum visible duration for controlled loading. Content appears immediately on swap. The [section below it](/guides/display-timing/#height-changes) can move gradually as the height changes.
 _Avoid_: swap, unveil, transition (only the fade)
 
 ### Run
@@ -207,7 +207,7 @@ _Avoid_: debounce, wait, stabilize, idle
 
 ### Site
 
-A single mounted `<Skeleton>` boundary plus its Plate name. Capture coalesces per Site. The `capture` prop sets [per-Site options](./guides/capture-customization.md).
+A single mounted `<Skeleton>` boundary plus its Plate name. Capture coalesces per Site. The `capture` prop sets [per-Site options](/guides/capture-customization/).
 _Avoid_: instance, component, boundary
 
 ### Skeleton

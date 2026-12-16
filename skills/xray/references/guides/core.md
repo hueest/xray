@@ -23,8 +23,8 @@ You can pass the same pair to the React adapter:
 
 ## Differences from the Vite plugin
 
-- **Single View:** `captureElement` captures only the current viewport width. There is no Session and no [Sweep](./sweep.md).
+- **Single View:** `captureElement` captures only the current viewport width. There is no multi-width [Session](https://xray-js.dev/guides/responsive-views/).
 - **No Stitches in `renderPlateHtml`:** A Plate containing a nested `<Skeleton>` needs a framework adapter to mount child Plates, so `renderPlateHtml` throws if it encounters a Stitch.
 - **Oversized captures throw:** `captureElement` throws `CaptureTooLargeError` when a subtree exceeds the [Collect limits](./capture-customization.md#collect-limits), whereas the Vite plugin skips the capture and reports it.
 
-Pass `controls`, `ornaments`, `collect`, `crop`, and `walker` directly alongside `name`. Core captures immediately, so wait for content to settle before calling it. See [Capture customization](./capture-customization.md).
+Pass `controls`, `ornaments`, `collect`, `crop`, and `walker` directly alongside `name`. Core captures immediately, so wait for content to settle before calling it. See [Capture options](./capture-customization.md).

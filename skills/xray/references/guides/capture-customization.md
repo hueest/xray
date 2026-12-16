@@ -1,9 +1,9 @@
 ---
-title: Capture customization
+title: Capture options
 description: Choose a capture preset, override individual options, and customize specific elements with Hints or a Walker.
 ---
 
-Set project defaults in Vite's `dev.capture`. Override individual keys on `<Skeleton capture={...}>`. Capture again to update the stored Plate.
+Set project defaults in `xrayVitePlugin({ dev: { capture: ... } })`. Override individual keys on `<Skeleton capture={...}>`. Capture again to update the stored Plate.
 
 ## Presets
 
@@ -20,19 +20,23 @@ Set project defaults in Vite's `dev.capture`. Override individual keys on `<Skel
 - `frames`: `'none'` hides container borders while keeping their box sizes. `'outer'` keeps only the outermost Frame in each nested stack. `'all'` keeps every visible Frame.
 - `paragraphs`: `'solid'` paints multi-line text blocks as solid rectangles while keeping their responsive height reflow. `'lines'` masks them into per-line bars.
 
-```tsx
+```ts title="vite.config.ts"
+import { xrayVitePlugin } from '@hueest/xray'
 import { BALANCED } from '@hueest/xray/presets'
 
-// vite.config.ts
-xrayVitePlugin({ dev: { capture: BALANCED } })
+export default defineConfig({
+  plugins: [xrayVitePlugin({ dev: { capture: BALANCED } })],
+})
+```
 
+```tsx
 // Keep the project's grouped ratings but preserve control detail.
-;<Skeleton plate={plate} loading={loading} capture={{ controls: 'preserve' }}>
+<Skeleton plate={plate} loading={loading} capture={{ controls: 'preserve' }}>
   <Product />
 </Skeleton>
 ```
 
-The same prop accepts a [Walker](#the-walker), [Collect limits](#collect-limits), [Crop](#crop) bounds, and a Settle `delay` in milliseconds. This delay gives content time to settle before Capture. [Display timing](./display-timing.md) controls when the skeleton appears.
+The same prop accepts a [Walker](#the-walker), [Collect limits](#collect-limits), [Crop](#crop) bounds, and a settle `delay` in milliseconds (`200` by default) to wait after DOM changes before Capture. [Timing & motion](./display-timing.md) controls when the skeleton appears and how it transitions.
 
 ## Hints
 
@@ -43,17 +47,15 @@ Hints are declarative DOM attributes placed directly on your elements:
 - `data-xr-bone-kind="hidden"`: Space-preserving complement to `data-xr-ignore`. Holds the element's measured box without painting a Bone, preventing layout shift when decorative elements occupy real space.
 
 ```tsx
-{
-  /* Confetti is decorative and needs no reserved space */
-}
-;<CanvasConfetti data-xr-ignore />
+<>
+  {/* Confetti is decorative and needs no reserved space */}
+  <CanvasConfetti data-xr-ignore />
 
-{
-  /* Capture the chart's internal DOM as one media Bone */
-}
-;<div data-xr-bone-kind="media">
-  <RevenueChart data={data} />
-</div>
+  {/* Capture the chart's internal DOM as one media Bone */}
+  <div data-xr-bone-kind="media">
+    <RevenueChart data={data} />
+  </div>
+</>
 ```
 
 Both attributes are inert in production.
@@ -74,9 +76,13 @@ const walker = defineXrayCaptureWalker({
   },
 })
 
-;<Skeleton plate={plate} loading={loading} capture={{ ...MINIMAL, walker, delay: 300 }}>
-  <Dashboard />
-</Skeleton>
+export function DashboardPage({ loading }: { loading: boolean }) {
+  return (
+    <Skeleton plate={plate} loading={loading} capture={{ ...MINIMAL, walker, delay: 300 }}>
+      <Dashboard />
+    </Skeleton>
+  )
+}
 ```
 
 The `element(ctx)` hook returns one of three decisions:
@@ -100,32 +106,35 @@ Use a Walker for shared design-system policies and `data-xr-bone-kind` for one-o
 
 ## Crop
 
-A Plate keeps the Bones visible while the skeleton renders and drops the rest. Measured from the Plate's top-left corner, Bones more than `2400px` down or 1.5 View widths across are dropped. Dropped Bones reserve no layout space and cause no layout shift when real content expands the page.
+A Plate keeps the Bones visible while the skeleton renders and drops the rest. Measured from the Plate's top-left corner, Bones more than `2400px` down or 1.5 viewport widths across are dropped. Dropped Bones reserve no layout space and cause no layout shift when real content expands the page.
 
 Configure either axis with `crop`. Pass a number in pixels, any CSS length string, or `Infinity` to keep everything on that axis:
 
-```tsx
-// Project default in vite.config.ts
+```ts title="vite.config.ts"
 xrayVitePlugin({ dev: { capture: { crop: { height: 3000 } } } })
+```
 
+```tsx
 // Keep every row for a single Skeleton
-;<Skeleton plate={plate} loading={loading} capture={{ crop: { height: Infinity } }}>
+<Skeleton plate={plate} loading={loading} capture={{ crop: { height: Infinity } }}>
   <Report />
 </Skeleton>
+```
 
+```ts
 // Core API
 captureElement([el], { name: 'demo', crop: { height: Infinity } })
 ```
 
 Crop runs at capture time, so changes take effect on the next capture rather than on page reload.
 
-CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A viewport unit such as `'150vh'` follows the capture window height (`2400px` during a [Sweep](./sweep.md), or your browser window height during a manual capture). Use `px` or `rem` when you want identical Plates across machines.
+CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A value such as `'150vh'` depends on the viewport height. Use `px` or `rem` for consistent crop bounds across viewport sizes.
 
 Scrolling and clipping containers also crop their own content at 1.5 times their visible size regardless of `crop`. For example, a horizontal carousel keeps the visible cards plus half a container width more no matter what `crop.width` is set to. Fixed elements and stuck sticky elements stay visible when the page scrolls, so the Plate fold never drops them.
 
 ## Collect limits
 
-Captures that exceed size limits are refused before anything writes to disk. The HUD badges the Plate and the console warns that the `<Skeleton>` likely sits too high in the tree. In most cases, move the `<Skeleton>` lower in the tree or split it into [several small Skeletons](./placement.md#several-small-skeletons).
+Captures that exceed size limits are refused before anything writes to disk. The HUD badges the Plate and the console warns that the `<Skeleton>` likely sits too high in the tree. In most cases, move the `<Skeleton>` lower in the tree or split it into [several small Skeletons](https://xray-js.dev/guides/placement/#several-small-skeletons).
 
 Three limits govern capture size:
 
@@ -135,12 +144,12 @@ Three limits govern capture size:
 
 Raise these limits for components that are intentionally large:
 
-```tsx
-// Project default in vite.config.ts
+```ts title="vite.config.ts"
 xrayVitePlugin({ dev: { capture: { collect: { maxBreadth: 1024 } } } })
+```
 
-// Single Skeleton
-;<Skeleton plate={plate} loading={loading} capture={{ collect: { maxNodes: 8000 } }}>
+```tsx
+<Skeleton plate={plate} loading={loading} capture={{ collect: { maxNodes: 8000 } }}>
   <BigTable />
 </Skeleton>
 ```

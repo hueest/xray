@@ -131,8 +131,8 @@ Virtual modules deliberately skip `this.addWatchFile` so capture writes do not t
 - **Light Box:** Forces mounted `<Skeleton>` components to display their skeletons globally or per Plate. Persists per tab in `sessionStorage`, activates via `?xray-lightbox`, and scripts via `__XRAY__.lightbox(true)`.
 - **Session and Blink:** Recording accumulates captures in memory and writes on stop. Blink confirms each save that changed a Plate on disk.
 - **Sweep:** Drives viewport widths through the companion extension to capture all Views in one press.
-- **Agent calls:** `status()`, `capture()`, `stop()`, `sweep()`, and `lightbox()` on `__XRAY__` drive the same Session and Light Box from an eval and return plain JSON. Without the extension, `capture()` returns the remaining widths to visit so you resize the viewport between calls. Internal stores for the adapter and HUD live under `__XRAY__.internal` (see the [agent calls guide](/guides/agents/)).
-- **Agent skill:** `skills/xray` at the repo root holds `SKILL.md` with the guides and the glossary as its references, which the site also renders as pages. The package bundles the skill for its version, and the site serves the latest at `/.well-known/agent-skills/` for the `skills` CLI and lists it in `/llms.txt` (see [the agent skill](/guides/agents/#the-agent-skill)).
+- **Agent calls:** The [browser calls](/.well-known/agent-skills/xray/references/capture.md) on `window.__XRAY__` drive the same Session and Light Box as the HUD. Without the extension, `capture()` returns the remaining widths to visit so you can resize the viewport between calls. Internal stores for the adapter and HUD live under `__XRAY__.internal`.
+- **Agent skill:** The [bundled skill](/guides/agents/) covers the React and Vite workflow offline. The website renders the skill's shared technical references as guides alongside its own tutorials and glossary. The package ships the skill for its version. The site serves the latest skill at `/.well-known/agent-skills/` and lists its files in [llms.txt](/llms.txt).
 - **Fixtures:** Record render-input `data` alongside the Plate and Replay it for deterministic captures.
 
 ## Theming

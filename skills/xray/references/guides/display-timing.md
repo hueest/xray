@@ -1,5 +1,5 @@
 ---
-title: Display timing
+title: Timing & motion
 description: Control when a skeleton appears, how long it stays visible, and how it swaps to content.
 ---
 
@@ -41,7 +41,7 @@ Set `--xr-skeleton-min-duration: 0ms` to disable the minimum hold and swap synch
 
 When the content and its skeleton differ in height by more than 4px, xray moves the section below them into place over 200ms. React mounts the content immediately at its natural size. Growing content can briefly overlap the section below it. Moving focus into the region ends the animation.
 
-Keep the same automatic `<Skeleton>` mounted and use `loading` or `suspense` on it. The animation works with vertically stacked elements in ordinary block flow or a non-wrapping flex column. Grid items, flex rows, manual roots, and streamed replacements before hydration swap instantly.
+Keep the same automatic `<Skeleton>` mounted and use `loading` or `suspense` on it. The animation works with vertically stacked elements in ordinary block flow or a non-wrapping flex column. Grid items, flex rows, [manual roots](./capture-customization.md#manual-root), and streamed replacements before hydration swap instantly.
 
 Set `--xr-skeleton-resize-duration: 0ms` on `:root` to disable height animation everywhere, or on a single boundary:
 
@@ -57,7 +57,7 @@ Measuring height takes layout work even when the sizes match. Setting the durati
 
 When a child takes over a Stitch, it can [continue the parent's Reveal](./nested-skeletons.md#continuous-reveal) without restarting the delay or fade. A controlled child also counts time spent as a Stitch toward its minimum hold. With the defaults, if the Stitch mounts at 0ms and the child takes over at 100ms, content ready at 300ms appears at 550ms. Content ready at 900ms appears immediately.
 
-Set timing tokens on the parent's automatic boundary or a shared ancestor so they apply across the swap. A fresh load gets its own delay and hold. For streamed HTML, CSS handles the delay and fade before hydration. React counts the hold from the first client mount.
+Set timing tokens on the parent's automatic boundary or a shared ancestor so they apply across the swap. A child that mounts directly (rather than taking over a Stitch) gets its own delay and hold. For streamed HTML, CSS handles the delay and fade before hydration. React counts the hold from the first client mount.
 
 ## Reduced motion
 

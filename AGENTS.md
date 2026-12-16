@@ -18,14 +18,15 @@
 
 ## Where the docs live
 
-The root keeps `README.md`, `AGENTS.md`, `DESIGN.md`, and the `CLAUDE.md` symlink. Internal decision records live in `docs/adr/`. Public docs live as website pages under `apps/website/src/content/docs/`, except the guides and the glossary, which live in the agent skill under `skills/xray/references/`. The site renders them as pages, the package build copies the skill, and the site serves it at `/.well-known/agent-skills/` and in `/llms.txt`.
+The root keeps `README.md`, `AGENTS.md`, `DESIGN.md`, and the `CLAUDE.md` symlink. Internal decision records live in `docs/adr/`. The website is the public documentation. Keep tutorials and the glossary in `apps/website/src/content/docs/`. Technical guides needed offline live in `skills/xray/references/guides/` and render as website pages. Keep the standard integration self-contained in `skills/xray/SKILL.md` and agent-only references directly under `skills/xray/references/`. The package bundles the skill and the site serves it at `/.well-known/agent-skills/` and in `/llms.txt`.
 
 | Doc                     | Path                                            | Skill             |
 | ----------------------- | ----------------------------------------------- | ----------------- |
 | Design system           | `DESIGN.md`                                     | -                 |
 | Decision records (ADRs) | `docs/adr/NNNN-*.md`                            | `grill-with-docs` |
-| Domain glossary         | `skills/xray/references/glossary.md`            | `grill-with-docs` |
-| Guides                  | `skills/xray/references/guides/*.md`            | -                 |
+| Domain glossary         | `apps/website/src/content/docs/glossary.md`     | `grill-with-docs` |
+| Website guides          | `apps/website/src/content/docs/guides/*.md`     | -                 |
+| Shared guides           | `skills/xray/references/guides/*.md`            | -                 |
 | Architecture map        | `apps/website/src/content/docs/architecture.md` | -                 |
 | Roadmap                 | `apps/website/src/content/docs/roadmap.md`      | -                 |
 
@@ -33,7 +34,7 @@ ADRs, website content, and skill references use lowercase-kebab filenames. Websi
 
 ## Skill-flow overrides
 
-- **`grill-with-docs`:** The glossary lives at `skills/xray/references/glossary.md` (overriding the root default), and decision records live in `docs/adr/`. Sharpen domain terms in the glossary page.
+- **`grill-with-docs`:** The glossary lives at `apps/website/src/content/docs/glossary.md` (overriding the root default), and decision records live in `docs/adr/`. Sharpen domain terms in the glossary page.
 
 ## Design work and ADRs
 

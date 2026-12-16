@@ -1,26 +1,27 @@
 ---
 title: Theming
-description: Style skeleton bones and display timing with inheritable CSS custom properties.
+description: Style skeleton bones and timing & motion with inheritable CSS custom properties.
 ---
 
 xray themes skeletons through inheritable CSS custom properties. Set tokens on `:root`, a layout section, a Skeleton boundary, or a single leaf.
 
-Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-frame-color` styles container Frames (the visible borders a card or row keeps while loading), and `--xr-skeleton-*` controls whole-skeleton [display timing](./display-timing.md).
+Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-frame-color` styles container Frames (the visible borders a card or row keeps while loading), and `--xr-skeleton-*` controls whole-skeleton [timing & motion](./display-timing.md).
 
-| Token                                                         | Default                        | Role                                                                                                       |
-| ------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `--xr-bone-color`                                             | `light-dark(#e4e4e7, #3f3f46)` | Bone fill color.                                                                                           |
-| `--xr-bone-highlight-color`                                   | Derived from `--xr-bone-color` | Sheen highlight color.                                                                                     |
-| `--xr-bone-border-radius`                                     | `4px`                          | Default Bone radius (plus `--xr-bone-text-line-border-radius: 999px` and `--xr-bone-media-border-radius`). |
-| `--xr-bone-text-height`                                       | `0.75em`                       | Text bar thickness; `1em` equals the captured text's font size.                                            |
-| `--xr-bone-animation-duration`                                | `1.2s`                         | Animation cycle duration.                                                                                  |
-| `--xr-bone-pulse-opacity-min` / `--xr-bone-pulse-opacity-max` | `0.5` / `1`                    | Opacity range for pulse animation.                                                                         |
-| `--xr-bone-animation`                                         | `xr-pulse`                     | Animation mode: `xr-pulse`, `none` (solid), or a custom `@keyframes` name.                                 |
-| `--xr-bone-fill`                                              | `var(--xr-bone-color)`         | Custom Bone paint (for example, a sheen gradient).                                                         |
-| `--xr-frame-color`                                            | `var(--xr-bone-color)`         | Frame border color; set to `transparent` to hide all Frames.                                               |
-| `--xr-skeleton-delay`                                         | `250ms`                        | Grace delay before showing the skeleton.                                                                   |
-| `--xr-skeleton-min-duration`                                  | `300ms`                        | Minimum visible duration once shown.                                                                       |
-| `--xr-skeleton-transition-duration`                           | `150ms`                        | Fade-in duration once the delay ends.                                                                      |
+| Token                                                         | Default                        | Role                                                                                                                                              |
+| ------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--xr-bone-color`                                             | `light-dark(#e4e4e7, #3f3f46)` | Bone fill color.                                                                                                                                  |
+| `--xr-bone-highlight-color`                                   | Derived from `--xr-bone-color` | Sheen highlight color.                                                                                                                            |
+| `--xr-bone-border-radius`                                     | `4px`                          | Default Bone radius (plus `--xr-bone-text-line-border-radius: 999px`, `--xr-bone-text-block-border-radius`, and `--xr-bone-media-border-radius`). |
+| `--xr-bone-text-height`                                       | `0.75em`                       | Text bar thickness; `1em` equals the captured text's font size.                                                                                   |
+| `--xr-bone-animation-duration`                                | `1.2s`                         | Animation cycle duration.                                                                                                                         |
+| `--xr-bone-pulse-opacity-min` / `--xr-bone-pulse-opacity-max` | `0.5` / `1`                    | Opacity range for pulse animation.                                                                                                                |
+| `--xr-bone-animation`                                         | `xr-pulse`                     | Animation mode: `xr-pulse`, `none` (solid), or a custom `@keyframes` name.                                                                        |
+| `--xr-bone-fill`                                              | `var(--xr-bone-color)`         | Custom Bone paint (for example, a sheen gradient).                                                                                                |
+| `--xr-frame-color`                                            | `var(--xr-bone-color)`         | Frame border color; set to `transparent` to hide all Frames.                                                                                      |
+| `--xr-skeleton-delay`                                         | `250ms`                        | Grace delay before showing the skeleton.                                                                                                          |
+| `--xr-skeleton-min-duration`                                  | `300ms`                        | Minimum visible duration once shown.                                                                                                              |
+| `--xr-skeleton-transition-duration`                           | `150ms`                        | Fade-in duration once the delay ends.                                                                                                             |
+| `--xr-skeleton-resize-duration`                               | `200ms`                        | Time for the section below a swap to move into place.                                                                                             |
 
 ## Recipes
 
@@ -54,6 +55,7 @@ Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-fr
 
 /* Sheen mode: unison highlight gradient built from Bone tokens */
 [data-xr-boundary] {
+  --xr-bone-color: light-dark(#e4e4e7, #3f3f46);
   --xr-bone-fill: linear-gradient(
     100deg,
     var(--xr-bone-color) 35%,
@@ -63,12 +65,12 @@ Tokens belong to three families: `--xr-bone-*` styles individual Bones, `--xr-fr
 }
 ```
 
-`data-xr-boundary` identifies a Plate by name. By default, `<Skeleton>` keeps it around ready content too; `root="manual"` fallbacks and static HTML put it on the generated root.
+`data-xr-boundary` identifies a Plate by name. By default, `<Skeleton>` keeps it around ready content too; `root="manual"` fallbacks and [static HTML](./core.md) (`renderPlateHtml`) put it on the generated root.
 
 To match a boundary only while it shows its own skeleton, check its direct children:
 
 ```css
-[data-xr-boundary='news-feed']:has(> :is(.xr-node, [data-xr-stitch])) {
+[data-xr-boundary='news-feed']:has(> :is(.xr-node, [data-xr-stitch], [data-xr-piece])) {
   --xr-bone-animation: none;
 }
 ```

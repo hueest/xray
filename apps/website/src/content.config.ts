@@ -5,18 +5,20 @@ import { docsSchema } from '@astrojs/starlight/schema'
 const DOCS = 'apps/website/src/content/docs/'
 const SKILL = 'skills/xray/references/'
 
-// Share one copy of guides and glossary with the agent skill; use one glob because separate loaders drop each other's entries.
+// One glob prevents separate loaders from dropping entries; match only guides/ so agent-only references stay unindexed.
 export const collections = {
   docs: defineCollection({
     loader: glob({
       base: '../..',
-      pattern: [`${DOCS}**/[^_]*.{md,mdx}`, `${SKILL}**/*.md`],
-      generateId: ({ entry }) =>
-        entry
-          .replace(DOCS, '')
-          .replace(SKILL, '')
-          .replace(/\.mdx?$/, '')
-          .toLowerCase(),
+      pattern: [`${DOCS}**/[^_]*.{md,mdx}`, `${SKILL}guides/*.md`],
+      generateId: ({ entry, data }) =>
+        typeof data.slug === 'string'
+          ? data.slug
+          : entry
+              .replace(DOCS, '')
+              .replace(SKILL, '')
+              .replace(/\.mdx?$/, '')
+              .toLowerCase(),
     }),
     schema: docsSchema(),
   }),

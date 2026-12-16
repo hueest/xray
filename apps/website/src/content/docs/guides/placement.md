@@ -10,7 +10,7 @@ A `<Skeleton>` stands in for content that is loading. Everything inside it rende
 Headings, labels, navigation, tabs, and actions that do not depend on loading data belong outside `<Skeleton>`. Users can interact with them immediately while data loads, and the resulting Plate stays small.
 
 ```tsx
-<section aria-busy={loading}>
+<section>
   <h2>Recent orders</h2>
   <Tabs value={tab} onChange={setTab} />
   <Skeleton plate={plate} loading={loading}>
@@ -21,21 +21,19 @@ Headings, labels, navigation, tabs, and actions that do not depend on loading da
 
 ## Keep the shell mounted
 
-Place `<Skeleton>` inside a card rather than around it. A Plate keeps a card's border as a Frame, not its background fill or shadow. Keeping the card mounted lets it paint its own fill and shadow continuously while only its inner content swaps.
+Place `<Skeleton>` inside a card rather than around it. A Plate keeps a card's border (as a **Frame**), not its background fill or shadow. Keeping the card mounted lets it paint its own fill and shadow continuously while only its inner content swaps.
 
 ## Several small Skeletons
 
-Prefer one `<Skeleton>` per data source over a single one wrapping the entire page. Each region reveals its content as soon as its own data arrives instead of waiting for the slowest request. Smaller Plates are also easier to review in diffs and faster to re-capture. A `<Skeleton>` rendered inside another `<Skeleton>` becomes a [Stitch](./nested-skeletons.md).
+Prefer one `<Skeleton>` per data source over a single one wrapping the entire page. Each region reveals its content as soon as its own data arrives instead of waiting for the slowest request. Smaller Plates are also easier to review in diffs and faster to re-capture. A `<Skeleton>` rendered inside another `<Skeleton>` becomes a [Stitch](/guides/nested-skeletons/).
 
-A capture that exceeds the [Collect limits](./capture-customization.md#collect-limits) is refused, which usually means the `<Skeleton>` sits too high in the tree.
+A capture that exceeds the [Collect limits](/guides/capture-customization/#collect-limits) is refused, which usually means the `<Skeleton>` sits too high in the tree.
 
-## Mark the region busy
-
-The skeleton root sets `aria-hidden`, hiding it from assistive technology. Put `aria-busy` on the container element that stays mounted around `<Skeleton>`, as shown in the example above.
+See [Accessibility](/guides/accessibility/) for loading feedback across independent regions.
 
 ## Background refetches
 
-When data is already on screen and a query refetches (for example after changing a filter, sort, or page), keep `loading` `false` so the existing content stays mounted instead of swapping back to Bones. Use the persistent container around `<Skeleton>` to signal the refresh with `aria-busy={isFetching}` and subtle dimming, leaving focus and interactivity under your app's control.
+When a query refetches after a filter, sort, or page change, keep `loading` set to `false` if you want the existing content to stay mounted. Your app can signal the refresh without swapping back to Bones.
 
 ## Share a Plate across a loading gate
 
@@ -55,7 +53,7 @@ Wrap the real content in a `<Skeleton>` using that Plate, and render the same Pl
 
 Multiple `<Skeleton>` components can share a Plate. The one rendering real content performs the capture; if several are mounted with real content, the first in document order writes.
 
-Because these are separate instances, unmounting the gate's `<Skeleton>` and mounting the screen's resets the [display timing delay](./display-timing.md), causing the skeleton to disappear for up to 250ms before fading back in. Whenever the gate and screen can share a single mounted `<Skeleton>` by folding the gate check into `loading`, there is no visual gap.
+Because these are separate instances, unmounting the gate's `<Skeleton>` and mounting the screen's resets the [Reveal delay](/guides/display-timing/), causing the skeleton to disappear for up to 250ms before fading back in. Whenever the gate and screen can share a single mounted `<Skeleton>` by folding the gate check into `loading`, there is no visual gap.
 
 ## Import the Plate next to its component
 
@@ -77,4 +75,4 @@ Capture the Plate, or commit its module with a single opt-out line if it has to 
 export const plate = 'uncaptured'
 ```
 
-With that line in place, the build passes and `<Skeleton>` renders its `fallback` for that Plate. Inside another Skeleton's Plate, its Stitch stays empty. The first capture replaces the opt-out line.
+With that line in place, the build passes and `<Skeleton>` renders its optional `fallback` prop (or nothing if omitted) for that Plate. Inside another Skeleton's Plate, its Stitch stays empty. The first capture replaces the opt-out line.

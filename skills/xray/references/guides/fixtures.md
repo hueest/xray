@@ -17,7 +17,7 @@ export const fixture = {
 } as const
 ```
 
-Record writes or updates the `fixture` export while keeping the `plate` export intact. If the file does not load as a Plate, Record leaves it unchanged and logs a warning in the terminal; fix the file or capture the Plate again first. Values serialize as real TypeScript source (native `Date`, `Map`, and `Set` constructors), and Replay imports them to feed your render prop instead of live data. Readiness still triggers Capture; Replay changes only the input data. Hand-editing the file hot-reloads directly into an active Replay.
+Record writes or updates the `fixture` export while keeping the `plate` export intact. If the file does not load as a Plate, Record leaves it unchanged and logs a warning in the terminal; fix the file or capture the Plate again first. Values serialize as real TypeScript source (native `Date`, `Map`, and `Set` constructors), and Replay imports them to feed your render prop instead of live data. Capture still waits for the component to become ready (`loading={false}` or Suspense resolving); Replay changes only the input data. Hand-editing the file hot-reloads directly into an active Replay.
 
 ## Use the render-prop form
 
@@ -77,4 +77,4 @@ Keep two codegen details in mind:
 
 - **Dev-only:** Production builds never import `fixture` exports or ship Record/Replay code.
 - **Git-tracked and reviewable:** Commit Plate modules for reproducible captures, or hand-author a `fixture` export for awkward states. Because the module executes in dev, review changes in pull requests and scrub sensitive data from authenticated views before committing.
-- **One Fixture per Plate:** Input data does not depend on viewport width, so one recorded Fixture paired with a [Sweep](./sweep.md) captures every View without live backend state.
+- **One Fixture per Plate:** Replay the same recorded data at each viewport width to capture every View without a live backend.

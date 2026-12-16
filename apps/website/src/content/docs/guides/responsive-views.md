@@ -1,11 +1,11 @@
 ---
-title: Responsive & Views
+title: Responsive layouts
 description: Capture multiple viewport-width Views into a single Plate.
 ---
 
 A **View** is a viewport-width band captured into a Plate. While recording, xray captures each width you visit and stores it in the same Plate.
 
-CSS-driven responsiveness (Flexbox, Grid, `@media` rules) travels inside the Plate's copied CSS automatically. When JavaScript renders different DOM structure per width (for example, a `matchMedia` branch that swaps markup), xray stores a separate **Projection** per View, toggled at runtime with `@media` Gates (`display: none`) and zero JavaScript width measurement.
+CSS-driven responsiveness (Flexbox, Grid, `@media` rules) travels inside the Plate's copied CSS automatically. When JavaScript renders different DOM structure per width (for example, a `matchMedia` branch that swaps markup), xray stores a separate DOM tree (a **Projection**) per View, toggled at runtime with CSS `@media` rules (`display: none`) and zero JavaScript width measurement.
 
 ## A save replaces the Plate
 
@@ -26,13 +26,13 @@ Each save reports its outcome. The dev server logs one line per Plate, and the H
 
 1. Start your Vite dev server with xray enabled.
 2. Render your `<Skeleton plate={plate} loading={loading}>` component into its loaded state.
-3. Press **record** in the [HUD](./hud-light-box.md), or open the page with `?xray-capture`.
+3. Press **record** in the [HUD](/guides/hud-light-box/), or open the page with `?xray-capture`.
 4. Resize the browser through each width band and let the component render ready at each one.
 5. Press stop to end the Session and write the Plate, then commit `src/plates/<name>.ts`.
 
-With the [Sweep extension](./sweep.md) connected, pressing **record** runs a Sweep instead of steps 4 and 5: it visits every band and ends the Session automatically. Stopping a Sweep early writes only the widths reached so far. A page opened with `?xray-capture` is already recording, so it does not start a Sweep.
+With the [Sweep extension](/guides/sweep/) connected, pressing **record** runs a Sweep instead of manual resizing and stopping: it visits every band and ends the Session automatically, so you only need to commit the updated Plate afterward. Stopping a Sweep early writes only the widths reached so far. A page opened with `?xray-capture` is already recording, so it does not start a Sweep.
 
-If a component changes only through CSS, one structural capture covers multiple widths. If it swaps markup with JavaScript, xray records a Projection for each distinct View. To automate resizing across every width band, use the [Sweep](./sweep.md).
+If a component changes only through CSS, one structural capture covers multiple widths. If it swaps markup with JavaScript, xray records a Projection for each distinct View. To automate resizing across every width band, use the [Sweep](/guides/sweep/).
 
 ## Fill missing Views
 

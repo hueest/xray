@@ -1,29 +1,28 @@
 import type { APIRoute } from 'astro'
-import { getCollection } from 'astro:content'
-import { description, name } from '../lib/skill.ts'
+import { description, files, name } from '../lib/skill.ts'
 
 // Generate from the agent skill so llms.txt and the skills CLI serve the same files.
 export const GET: APIRoute = async ({ site }) => {
   const at = (path: string) => new URL(`/.well-known/agent-skills/${name}/${path}`, site).href
-  const references = await getCollection('docs', (entry) =>
-    entry.filePath?.startsWith(`../../skills/${name}/`),
-  )
-  const links = references
-    .map(({ filePath, data }) => ({
-      path: filePath?.replace(`../../skills/${name}/`, '') ?? '',
-      data,
-    }))
-    .toSorted((a, b) => a.path.localeCompare(b.path))
-    .map(({ path, data }) => `- [${data.title}](${at(path)}): ${data.description}`)
+  const links = files
+    .filter((file) => file.name.startsWith('references/'))
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map(({ name: path, data }) => {
+      const title = /^title: (.+)$/m.exec(data)?.[1] ?? path
+      const summary = /^description: (.+)$/m.exec(data)?.[1] ?? ''
+      return `- [${title}](${at(path)}): ${summary}`
+    })
   const body = [
     `# ${name}`,
     `> ${description}`,
     `Install it as an agent skill with \`pnpx skills add ${site?.host}\`, or read it here.`,
     `## Skill`,
     [
-      `- [SKILL.md](${at('SKILL.md')}): which guide to read for a task, the capture calls and the rules.`,
+      `- [SKILL.md](${at('SKILL.md')}): Set up React and Vite, capture Plates and verify the result.`,
       ...links,
     ].join('\n'),
+    `## Documentation`,
+    `- [Getting started](${new URL('/guides/getting-started/', site)})\n- [Glossary](${new URL('/glossary/', site)})`,
   ]
   return new Response(`${body.join('\n\n')}\n`, {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
