@@ -13,6 +13,25 @@ for (const { name, html, css, bones, widths = WIDTHS, checkY, gap } of ROWS) {
   test(name, async () => expectBones(await mount(html, css), bones, widths, { checkY }))
 }
 
+it.each([
+  ['dot', 8, 8, 'Arial'],
+  ['pill', 48, 24, 'system-ui'],
+] as const)('centers a text bar on the glyphs beside a %s', async (_, width, height, font) => {
+  const c = await mount(
+    '<div><i></i><span>Available</span></div>',
+    `i { display: inline-block; vertical-align: middle; width: ${width}px; height: ${height}px; background: green }`,
+  )
+  const box = c.real.parentElement!
+  box.style.fontFamily = font
+  const label = place(c.real.querySelector('span')!, c.real)
+  for (const thickness of ['0.75em', '0.5em']) {
+    box.style.setProperty('--xr-bone-text-height', thickness)
+    const bar = place(c.bones[1]!, c.skel)
+    expect(Math.abs(bar.y + bar.height / 2 - (label.y + label.height / 2))).toBeLessThanOrEqual(1)
+    expect(c.skel.getBoundingClientRect().height).toBe(c.real.getBoundingClientRect().height)
+  }
+})
+
 it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
   const names = ['Whitfield', 'Van der Berg', 'Lindqvist', 'Castellanos', 'Nakamura']
   const tab = (name: string) =>
@@ -44,7 +63,7 @@ it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
 })
 
 // Summed gzipped Plate size across ROWS in the largest engine; update on deliberate changes.
-const PLATE_BYTES = 19_785
+const PLATE_BYTES = 20_037
 
 it('keeps the Plates within a quarter of their recorded size', async () => {
   let bytes = 0

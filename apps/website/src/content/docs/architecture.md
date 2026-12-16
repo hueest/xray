@@ -90,6 +90,7 @@ When using `@hueest/xray/core` outside the Vite plugin, CSS passes explicitly: `
 - **Self-contained two-artifact Plates:** Each Plate pairs a tree with scoped CSS under plate-local identifiers, independent of the host app's stylesheet.
 - **Whole Views gated by `@media`:** Each width band keeps its own Projection rather than attempting to merge divergent DOM trees.
 - **Copied author CSS:** Copying matching rules instead of freezing computed styles lets skeletons reflow across viewports.
+- **Inline alignment:** `media` Bones keep the bottom baseline of replaced elements. `text-line` Bones beside other inline boxes use a zero-width space to follow the font's baseline.
 - **Every `<Skeleton>` is a Stitch:** Parent Plates reference child Plates by name, bounding capture size and enabling independent Hot-swaps.
 - **Content-addressed classes:** Turning styles into sequential class tokens keeps runtime adapters small.
 

@@ -237,6 +237,10 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
   display: grid;
   grid-template-columns: minmax(0, var(--xr-iw, 0px));
 }
+/* Match a replaced element's bottom baseline instead of an empty grid's top edge. */
+.${LEAF_CLASS}-media::before { height: 100% }
+/* Align shared text-line Bones to the font baseline with a zero-width space that adds no width. */
+.${LEAF_CLASS}-text-line::before { content: var(--xr-baseline, ""); line-height: var(--xr-h) }
 @keyframes xr-pulse {
   from { --xr-o: var(--xr-bone-pulse-opacity-max, 1) }
   to { --xr-o: var(--xr-bone-pulse-opacity-min, 0.5) }

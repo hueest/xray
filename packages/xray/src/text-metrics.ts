@@ -127,19 +127,23 @@ function runStyle(run: readonly Text[], styles: StyleCache): CSSStyleDeclaration
 }
 
 /**
- * Align a text bar (or its reflow wrapper) and record its box height in `--xr-b`.
+ * Align a `text-line` Bone (or its reflow wrapper) and record its box height in `--xr-b`.
  *
  * Solo bars align to the top and hold their line box so row height holds in normal flow and
  * flex/grid containers (`vertical-align: middle` centers on x-height rather than the glyph box).
- * Bars sharing a line stay centered and hold their glyph box. Base CSS converts `--xr-b` into block
- * margins so changing bar thickness never shifts layout, and storing `--xr-b` in `decls.size` lets
- * rows with sub-pixel differences still Template together.
+ * Shared bars hold their glyph box and follow the font baseline via `--xr-baseline`, while
+ * explicit-height wrappers fall back to `vertical-align: middle`. Base CSS converts `--xr-b` into
+ * block margins so bar thickness changes never shift layout, and keeping `--xr-b` in `decls.size`
+ * lets rows with sub-pixel differences still Template together.
  */
 export function alignTextBar(node: IRNode, sharesLine: boolean, lineBox: number): void {
-  node.decls.fallback.push(sharesLine ? 'vertical-align: middle' : 'vertical-align: top')
   const { ink } = node
   // Wrapped and vertical runs already carry an explicit `height` that holds their box.
-  if (!ink || node.decls.size?.some((decl) => decl.startsWith('height:'))) return
+  const explicit = !ink || node.decls.size?.some((decl) => decl.startsWith('height:'))
+  if (!sharesLine) node.decls.fallback.push('vertical-align: top')
+  else if (explicit) node.decls.fallback.push('vertical-align: middle')
+  else node.decls.fallback.push('--xr-baseline: "\\200b"')
+  if (explicit) return
   // Cap at line-height so tight headings (`line-height < 1`) do not grow the inline-block's line
   // box and drift following rows down.
   const glyphBox = Math.min(ink.lineRects[0]?.height ?? 0, ink.lineHeight)
@@ -380,9 +384,9 @@ function textLineCountRep(
     return null
   }
 
-  // Guard against font substitution or wrap divergence at the capture width.
+  // Keep single-line Runs as `text-line` Bones and guard against wrap divergence at capture.
   const predictedAtCapture = Math.max(1, layout(prepared, containerWidth, lh).lineCount)
-  if (predictedAtCapture !== renderedLineCount(range)) return null
+  if (predictedAtCapture === 1 || predictedAtCapture !== renderedLineCount(range)) return null
 
   const clamp = activeLineClamp(parent, state.styles)
   // Fall back if unclamped capture exceeds the band cap so the baseline is not shorter than captured.

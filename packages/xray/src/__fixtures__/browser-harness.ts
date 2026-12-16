@@ -101,7 +101,12 @@ export function expectBones(
       const text = ink(el, c.real)
       const box = content(el, c.real)
       expectNear(bone.x, text.x, `${at}, left`)
-      if (options?.checkY) expectNear(bone.y, box.y, `${at}, top`)
+      if (options?.checkY) {
+        // Block margins center the thin bar inside the captured line box.
+        const margin =
+          kinds[i] === 'text-line' ? Number.parseFloat(getComputedStyle(c.bones[i]!).marginTop) : 0
+        expectNear(bone.y - margin, box.y, `${at}, top`)
+      }
       expect(bone.width, `${at}, width`).toBeGreaterThanOrEqual(
         Math.min(captured[i]!, box.width) - PX,
       )

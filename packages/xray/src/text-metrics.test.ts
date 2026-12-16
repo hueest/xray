@@ -32,7 +32,7 @@ describe('alignTextBar', () => {
   it('holds the glyph box of a bar that shares its line, capped at its line height', () => {
     const node = bar(27)
     alignTextBar(node, true, 24)
-    expect(node.decls.fallback).toEqual(['display: inline-block', 'vertical-align: middle'])
+    expect(node.decls.fallback.some((decl) => decl.startsWith('--xr-baseline:'))).toBe(true)
     expect(node.decls.size).toEqual(['width: 100px', '--xr-b: 21px'])
   })
 

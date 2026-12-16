@@ -36,6 +36,15 @@ export const WIDTHS = [900, 640, 480, 320]
 const TIGHT = [...WIDTHS, 80, 40]
 
 export const ROWS: Row[] = [
+  {
+    name: 'icon-first inline-flex control baseline',
+    html: '<div class="line"><a class="control"><svg class="icon" width="20" height="20"></svg><span class="label">Save</span></a></div><div class="next"></div>',
+    css: `.line { font: 16px/28px Arial }
+      .control { display: inline-flex; height: 44px; align-items: center; gap: 16px; font: 14px/20px Arial }
+      .next { height: 12px; background: #ccc }`,
+    bones: ['media .icon', 'text-line .label', 'box .next'],
+    checkY: true,
+  },
   { name: 'block text', html: `<div class="t">${MED}</div>`, css: '', bones: ['text-line .t'] },
   {
     name: 'block text with inline margins',
