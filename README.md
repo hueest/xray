@@ -1,10 +1,16 @@
-# @hueest/xray
+<h1 align="center">
+  <a href="https://xray-js.dev"><img src="apps/website/src/assets/logo.svg" width="420" alt="@hueest/xray"></a>
+</h1>
 
-Auto-captured skeleton loading screens for [Vite](https://vite.dev). Capture the structure, ship the plate.
+<p align="center">Auto-captured skeleton loading screens for <a href="https://vite.dev">Vite</a>.</p>
 
-xray captures the **real rendered DOM** of your components as you browse your dev server, then renders faithful skeleton loading states from those captures. No hand-drawn placeholders, no separate headless browser, and no fixed-height hacks.
+```sh
+pnpm add @hueest/xray
+```
 
-Visit [xray-js.dev](https://xray-js.dev) for docs, guides, and the API reference.
+xray captures the **real rendered DOM** of your components as you browse your dev server. It uses those captures to render loading states that match your layout, down to where a title wraps.
+
+[Try the demo](https://xray-js.dev) or browse the [guides](https://xray-js.dev/guides/placement/) and [API reference](https://xray-js.dev/reference/api/xray/readme/).
 
 > Beta: APIs may change before 1.0. Read [Architecture](https://xray-js.dev/architecture/) for how xray works and the [Roadmap](https://xray-js.dev/roadmap/) for planned work.
 

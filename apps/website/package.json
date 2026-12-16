@@ -20,6 +20,7 @@
     "@astrojs/markdown-satteri": "0.4.10",
     "@astrojs/starlight": "0.43.2",
     "@hueest/xray": "workspace:*",
+    "@takumi-rs/core": "2.23.1",
     "astro": "7.4.14",
     "nanotar": "0.3.0",
     "sharp": "0.35.6",

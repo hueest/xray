@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="300" viewBox="0 0 680 300">
+  <style>
+    @media (prefers-color-scheme: light) {
+      svg { filter: invert(1) hue-rotate(180deg) }
+    }
+    #plate { filter: url(#film) }
+    .shaft { fill: url(#marrow); stroke: #d6efff; stroke-opacity: .51; stroke-width: 1.2; filter: blur(.4px) }
+    #plate > #bones { filter: url(#porous) }
+    #tibia { mix-blend-mode: screen }
+    #tibia .shaft { fill: url(#canal) }
+    .detail { fill: #e1f6ff; filter: blur(.55px) }
+    #femur .detail { opacity: .63 }
+    #letters { fill: #95b9d1; fill-opacity: .6 }
+    #plate > #letters { filter: blur(.5px) url(#density) url(#porous) }
+    @media (max-width: 180px) {
+      #plate, #plate > #bones, #plate > #letters, .shaft { filter: none }
+      .shaft, #tibia .shaft, #letters { fill: #dceef9; fill-opacity: 1 }
+      .detail, #crossing, #trail { display: none }
+    }
+  </style>
+  <defs>
+    <filter id="density" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".048 .029" numOctaves="3"/>
+      <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .56 0 0 0 .52"/>
+      <feComposite in="SourceGraphic" operator="in"/>
+    </filter>
+    <linearGradient id="marrow" x2="1" y2="1">
+      <stop stop-color="#7197ac" stop-opacity=".48"/>
+      <stop offset=".16" stop-color="#365577" stop-opacity=".26"/>
+      <stop offset=".46" stop-color="#83acc5" stop-opacity=".46"/>
+      <stop offset=".8" stop-color="#375879" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#86a8bd" stop-opacity=".5"/>
+    </linearGradient>
+    <linearGradient id="canal" x1="0" x2="1" y1="1" y2="0">
+      <stop stop-color="#658ca9" stop-opacity=".48"/>
+      <stop offset=".16" stop-color="#5a839c" stop-opacity=".42"/>
+      <stop offset=".55" stop-color="#cae6f4" stop-opacity=".68"/>
+      <stop offset=".84" stop-color="#6894af" stop-opacity=".41"/>
+      <stop offset="1" stop-color="#446783" stop-opacity=".28"/>
+    </linearGradient>
+    <radialGradient id="exposed">
+      <stop stop-color="#fff"/>
+      <stop offset=".35" stop-color="#f6fcff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#d6edff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="porous" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".26" numOctaves="3"/>
+      <feColorMatrix values="0 0 0 0 .8  0 0 0 0 .92  0 0 0 0 1  2.4 0 0 0 -1.1"/>
+      <feComposite in2="SourceGraphic" operator="atop"/>
+    </filter>
+    <filter id="drift" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3 10" result="blur"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".46" numOctaves="3"/>
+      <feColorMatrix values="0 0 0 0 .84  0 0 0 0 .94  0 0 0 0 1  0 .9 0 0 .03"/>
+      <feComposite in2="blur" operator="in"/>
+    </filter>
+    <filter id="film" y="-15%" height="130%" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 0 0 .69  0 0 0 0 .86  0 0 0 0 1  0 0 0 .67 0" result="light"/>
+      <feGaussianBlur stdDeviation="12" result="bloom"/>
+      <feGaussianBlur in="light" stdDeviation="2.6" result="rim"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="soft"/>
+      <feComposite in="SourceGraphic" in2="soft" operator="out"/>
+      <feColorMatrix values="0 0 0 0 .95  0 0 0 0 .99  0 0 0 0 1  0 0 0 1 0"/>
+      <feComposite in2="SourceGraphic" operator="atop"/>
+      <feColorMatrix values="1.09 0 0 0 0  0 1.09 0 0 0  0 0 1.09 0 0  0 0 0 1 0" result="exposure"/>
+      <feMerge>
+        <feMergeNode in="bloom"/>
+        <feMergeNode in="rim"/>
+      </feMerge>
+      <feBlend in2="exposure" mode="screen" result="print"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".46" numOctaves="3"/>
+      <feColorMatrix values="0 0 0 0 .04  0 0 0 0 .17  0 0 0 0 .28  .4 0 0 0 -.13"/>
+      <feComposite in2="print" operator="atop"/>
+    </filter>
+  </defs>
+  <g id="trail" transform="translate(-4 4) rotate(1)">
+    <g transform="rotate(27)" filter="url(#drift)">
+      <g transform="rotate(-27)">
+        <use href="#bones"/>
+        <use href="#letters"/>
+      </g>
+    </g>
+  </g>
+  <g id="plate">
+    <g id="bones">
+      <g id="femur">
+        <path class="shaft" d="M44 44 C49 29 69 29 76 43 C81 54 72 56 79 70
+          C93 94 113 119 136 143 C159 166 181 188 197 196
+          C210 202 217 208 213 220 C210 229 199 227 192 233
+          C185 239 181 249 169 245 C158 241 161 230 156 218
+          C148 198 127 175 110 154 C91 130 74 105 53 87
+          C45 80 36 85 28 75 C19 64 25 48 36 49 Q42 50 44 44Z"/>
+        <g class="detail">
+          <path opacity=".54" d="M73 56 C77 76 114 121 136 143 C159 166 181 188 197 196
+            C184 193 147 165 131 146 C107 121 84 95 73 56Z"/>
+          <path opacity=".72" d="M34 79 C59 80 91 130 110 154 C127 175 148 198 156 218
+            C153 198 132 174 114 151 C92 121 65 79 34 79Z"/>
+          <path d="M45 45 C50 26 74 31 76 47 C71 33 55 31 45 45
+            M28 56 Q19 77 48 81 C27 73 26 69 28 56
+            M52 83 Q62 73 76 94 Q65 72 52 83
+            M66 52 Q77 55 75 65 Q80 56 66 52
+            M76 70 Q93 104 119 133 Q87 94 76 70
+            M136 169 Q172 212 190 214 Q169 209 136 169
+            M157 214 Q171 222 167 237 Q172 228 162 215
+            M162 232 Q167 253 185 239 Q176 247 162 232
+            M168 236 Q186 215 208 216 Q188 211 168 236
+            M173 232 Q177 223 160 204 Q170 216 173 232
+            M184 192 Q204 205 204 217 Q209 205 184 192"/>
+        </g>
+      </g>
+      <g id="tibia">
+        <path class="shaft" d="M153 48 C157 43 169 54 180 52 C190 51 197 40 202 49
+          L209 59 C213 66 206 71 197 76 C175 89 154 123 135 148
+          C113 177 89 201 86 220 C84 232 89 240 77 239
+          C67 238 64 245 58 236 Q55 230 47 227 C37 223 36 211 46 206
+          C63 198 92 165 111 139 C140 100 154 78 151 62 Q150 53 153 48Z"/>
+        <g class="detail">
+          <path opacity=".62" d="M151 62 C154 78 140 100 111 139 C92 165 63 198 46 206
+            C65 202 96 167 116 143 C137 115 160 84 151 62Z"/>
+          <path opacity=".83" d="M197 76 C175 89 154 123 135 148 C113 177 89 201 86 220
+            C84 202 104 181 130 144 C153 111 173 82 197 76Z"/>
+          <path d="M152 50 Q168 55 180 53 Q166 60 152 50
+            M160 61 Q174 58 194 51 Q182 58 160 61
+            M196 57 Q206 55 209 66 Q206 60 196 57
+            M193 60 C172 68 168 90 154 103 Q172 73 193 60
+            M195 70 Q205 69 206 63 Q206 71 195 70
+            M180 75 Q150 103 110 169 Q160 92 180 75
+            M80 212 C80 185 99 180 117 151 Q76 196 80 212
+            M40 214 Q42 205 57 205 Q46 207 40 214
+            M62 196 Q51 211 71 216 Q46 211 62 196
+            M77 194 Q65 211 82 223 Q70 218 72 206
+            M57 232 Q64 239 77 237 Q65 242 57 232"/>
+        </g>
+      </g>
+      <g id="crossing" fill="url(#exposed)">
+        <ellipse transform="translate(121 143) rotate(-41)" rx="16" ry="33"/>
+        <ellipse transform="translate(122 143) rotate(37)" rx="16" ry="51"/>
+      </g>
+    </g>
+    <path id="letters" stroke="#d6efff" stroke-opacity=".73" stroke-width="1.2" fill-rule="evenodd"
+      d="M231 70 Q250 71 269 69 L273 70 L272 99
+         C283 74 301 65 329 68 Q327 92 329 109 L328 112
+         C290 109 274 126 274 157 Q274 188 276 214
+         Q252 213 235 215 L231 214 C233 173 234 110 231 70Z
+         M344 108 C352 80 378 65 414 66 C460 67 482 88 481 126 Q479 175 482 210
+         L481 215 Q461 213 439 214 L438 193
+         C428 210 409 219 387 218 C356 217 335 202 336 175 C337 147 355 135 391 129
+         L424 124 Q437 122 437 113 C437 102 428 96 412 96 Q391 96 385 116
+         L383 119 Q364 114 343 112Z
+         M437 147 Q424 151 404 153 Q379 156 380 173 C381 183 389 188 402 187
+         C424 186 439 173 437 147Z
+         M504 70 Q526 71 545 69 L548 70 Q546 107 547 141
+         C547 162 557 174 575 173 C595 172 605 159 606 136 Q607 104 604 73
+         L605 69 Q626 71 649 70 C647 118 650 158 649 192
+         C648 239 619 266 569 265 Q533 265 504 247
+         L519 215 Q545 230 570 229 Q606 228 605 195 L605 183
+         C594 200 578 209 555 209 C523 209 503 188 504 149 Q506 112 504 70Z"/>
+    <path class="detail" opacity=".19" d="M260 146 Q266 100 308 83 Q273 103 260 146Z
+      M617 118 Q618 165 581 187 Q624 168 617 118Z"/>
+  </g>
+</svg>

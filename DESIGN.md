@@ -96,40 +96,65 @@ components:
 
 # Design System: xray
 
-## Overview
+## The Reading Room
 
-**Creative North Star: "The Reading Room"**
+**xray should feel like a beautifully made vintage medical instrument translated into a modern web interface.** Picture a dark radiology reading room. A switch clicks, the lamp catches, and the fine structure of a hand appears on film. You can count the joints. The rest of the room falls away.
 
-A darkened radiology reading room. A film hangs on the negatoscope and glows from behind, with bones reading as luminous blue-white against near-black. xray captures the real skeleton of a UI and renders it faithfully, so the brand feels like reading a radiograph: clinical, exact, quietly luminous, and faintly unnerving. Playful, with a hint of doom.
+That moment of recognition is the point of xray. A developer sees a familiar component stripped down to its Skeleton and can still pick out the exact line where the title wraps.
 
-### Single Palette, Dual Theme
+### Art direction
 
-The two themes are a radiograph and its **negative**. The DOM is always painted as the dark film. Light mode inverts the entire root (`invert(1) hue-rotate(180deg)`), with raster media (`img`, `video`, `canvas`, `[data-xr-keep]`) re-inverted so photographs read normally. Dark is the canonical backlit film; light is that exact image flipped into cool, sterile near-white with dark structure printed on it. The site follows the system color preference with no theme toggle.
+**The instrument is precise.** Give controls clear positions, short labels and a visible response. Line up the readouts so the eye can spot a change. Borrow the care that went into placing a switch within reach. Leave the brushed metal, fake screws, decorative gauges and distressed type behind.
 
-### Audience and Role
+**The subject is organic.** A bone bows a little. A wire bends around a mounting post. A long product name wraps before the price. Keep these irregularities. A precise frame makes the character of the thing inside it easier to see.
 
-xray is built for frontend developers using Vite (starting with React, with additional framework adapters planned) who are tired of hand-maintaining skeleton placeholders that drift from their components. Visitors arrive mid-task from their own dev server. They skim, want proof that captures are real, and want the API immediately.
+**The room is quiet.** Give the brightest object enough space to draw the eye. Let the slightly unsettling quality come from seeing inside something familiar. A little dry humor belongs here. Gore, horror lettering and a smiling skeleton mascot don't.
 
-The website is **docs-led with a thin persuasive front door**. Its job is to teach the radiographic mental model (Plate, Capture, Stitch, View, Projection, Light Box) and take a developer from first impression to a working `<Skeleton>` with minimal friction.
+### Where to put the detail
 
-### Anti-References
+Frontend developers often arrive mid-task from a Vite dev server. Give them a short path from seeing xray work to using `<Skeleton>` in their own code.
 
-This system explicitly rejects four saturated categories:
+- **Homepage:** Lead with a working example. Let the visitor inspect a claim before asking them to read about it.
+- **HUD:** Keep the component under inspection in view. Put the current state beside the control that changes it.
+- **Documentation:** Let the atmosphere recede. Make the next step, the relevant code and the way back easy to find. A developer should be able to copy a working example without learning the whole vocabulary first.
 
-- **Generic dev-tool SaaS:** Clean dark gradients, glow-blob backgrounds, hero metric grids, and interchangeable dark-mode clones.
-- **Editorial-magazine:** Italic display serifs, ruled multi-column layouts, and lowercase track-spaced mono eyebrows above every section.
-- **Cutesy mascot-heavy:** Hand-drawn doodles, sketchy illustrations, or sticker energy. The doctor mark is a deadpan caricature, never a cuddly mascot.
-- **Enterprise-corporate:** Stock-photo teams, trust badges, and repeating grids of identical icon-heading-text feature cards.
+## Identity
 
-### Design Principles
+### Wordmark and symbol
 
-1. **Show the bones.** Prove capture fidelity live instead of describing it. Demos over adjectives.
-2. **Practice what you preach.** Dogfood xray's own skeletons on the site itself.
-3. **The metaphor is the map.** Use the radiographic vocabulary consistently so the language teaches the architecture.
-4. **Macabre with a wink, never gore.** Skeletal wit and clinical restraint create character without turning into a horror poster.
-5. **Respect the reader's time.** Keep prose concise, scannable, and copy-pasteable, with the path to a working `<Skeleton>` always one click away.
+Use the [display wordmark](apps/website/src/assets/logo.svg) where xray is the subject: the homepage, the GitHub README and the project's social preview. Keep the custom lowercase lettering and the two distinct bones. The rounded head on the left sits higher than the flatter joint on the right. Their shafts curve independently and cross a little off center. That uneven **x** is the part to recognize from across the room.
 
-### Accessibility Invariants
+At display size, the bone rising to the right is denser. Its uneven walls show up brighter than the hollow core. The ridges break up at the porous ends. The crossing is the brightest point. A grainy bloom drifts down and left with a slight clockwise turn around the top-left corner. The trail reaches furthest below the **y**.
+
+The lettering sits flat on the film. Bow the stems slightly and keep the ends uneven. Give the strokes weight through subtle changes in density. Two short ridges fade into the grain at the joins of the **r** and **y**. Keep the edges soft enough that the bones and letters look like one exposure.
+
+Use the [compact wordmark](assets/marks.ts) as a nameplate in the navbar, the HUD and the npm README. At `56px`, broader shafts balance the weight of the lettering. Flat tones keep the bones distinct, with the brightest point at the crossing. Both wordmarks invert with the website and follow the host theme in the READMEs.
+
+The favicon and extension icons use the compact wordmark's crossed bones alone. The favicon follows the browser theme. The extension uses steel blue on both light and dark toolbars. Keep the silhouette solid at `16px` and `32px`. At `48px` and larger, the crossing is light enough to suggest an exposure. Keep the space between the four ends open and the two heads distinct.
+
+### Social previews
+
+The homepage and repository share a dark exposure with the display wordmark centered above a single line of JetBrains Mono. Name the product and what it does in the image so it makes sense without a link description.
+
+On a documentation link, the page title is the subject. Set it in Bricolage Grotesque below the compact wordmark and section name. Include the entry point on API pages because several export the same names. Check the composition at `320px` wide.
+
+### Illustration
+
+Choose a familiar object with a reason to look inside it. On a keyboard, let the eye follow the rows of switches beneath the keycaps. Leave room around a single subject. Add a second view only if it reveals something else.
+
+Start with a silhouette that reads at the intended size. Draw the inner structure as carefully as the outline. Vary the thickness of a bone wall. Trace a cable all the way to its socket. Use translucent interiors, bright thin edges and a stronger exposure where dense parts overlap. Keep the outline sharp. Grain belongs in the film and bloom around the light source.
+
+The [wordmark](#wordmark-and-symbol) sets the level of detail. Aim for enough anatomical or mechanical truth to reward a second look, with enough simplification to read at a glance. A glowing outline of an opaque object misses the pleasure of a radiograph.
+
+## Demonstrations
+
+Use real xray captures for demonstrations, loading and empty states, and Light Box comparisons. Keep the live component and its Skeleton at the same scale and in the same position. Give the eye something specific to track across the Reveal: a photo corner, the last word of a two-line title, the price beside a button.
+
+Treat the live example as a small product in its own right. In a shop selling calculating machines, show the brass gears, name the model, write a plausible description and give the related machines their own photographs. Warmth can come from the subject while the instrument stays cool. Empty image boxes make both sides look like they're loading.
+
+Let the example do some of the explaining. To show responsive behavior, give the reader a way to narrow the component and watch its Skeleton wrap with it. If the interaction makes the point, cut the paragraph repeating it.
+
+## Accessibility
 
 - **WCAG 2.2 AA:** Body text maintains at least 4.5:1 contrast; large text maintains at least 3:1; full keyboard navigation works everywhere; coarse-pointer hit targets meet a 44px minimum.
 - **Reduced motion is mandatory:** Every animation (button strike, capture Blink, exposure reveal, nav slide, slider cue) provides a `prefers-reduced-motion: reduce` crossfade or instant fallback.
@@ -137,11 +162,11 @@ This system explicitly rejects four saturated categories:
 
 ## Colors
 
-A cool film-blue neutral ramp centered near hue 250 carries two real accents: a desaturated steel blue and a rare arterial crimson. All token values are canonical dark-mode OKLCH; light mode inherits them through page inversion, preserving contrast ratios.
+The two themes are a radiograph and its **negative**. Follow the system color preference without a site toggle. Author one dark palette in OKLCH. In light mode, `invert(1) hue-rotate(180deg)` on the root turns the backlit film into dark structure on cool near-white. Photographs and video keep their natural colors. Check contrast in both themes.
 
 ### Roles
 
-- **Radiograph Steel (`oklch(0.62 0.11 246)`):** Primary accent for links, primary actions, focus rings, display glow, and captured coverage states. Tuned as x-ray plate blue rather than web blue or cyan. Its lightness matches Contrast Crimson (`L 0.62`) so light-mode inversion (`L -> 1 - L`) preserves their relative balance.
+- **Radiograph Steel (`oklch(0.62 0.11 246)`):** Primary accent for links, primary actions, focus rings, display glow, and captured coverage states. Tuned as x-ray plate blue rather than web blue or cyan.
 - **Contrast Crimson (`oklch(0.62 0.17 25)`):** Secondary accent reserved for genuine danger, error states, the HUD record dot, and the rare macabre wink. Never decorative.
 - **Film Black (`oklch(0.09 0.02 256)`):** Page canvas representing unexposed film. Always cold; never warm grey or cream.
 - **Film Surface (`oklch(0.13 0.02 254)`):** Raised panels such as cards and navigation bars, one step above the page.
@@ -150,11 +175,7 @@ A cool film-blue neutral ramp centered near hue 250 carries two real accents: a 
 - **Bone Muted (`oklch(0.69 0.02 251)`):** Secondary text, captions, and mono labels. Verified above 4.5:1 against Film Black.
 - **Film Line (`oklch(0.28 0.02 253)`):** Hairline borders, dividers, and chart rules.
 
-### Color Rules
-
-- **The Three-Hue Rule:** Stick to one cool film-blue neutral, Radiograph Steel, and Contrast Crimson. Do not introduce a fourth hue; build hierarchy through luminance and glow.
-- **The Negative Rule:** Maintain one dark palette. Never author a separate hand-tuned light palette.
-- **The Bloodless Rule:** Keep Contrast Crimson on a vanishingly small fraction of any view. If crimson is the first color you notice, it has overstayed.
+Keep the interface to cool film-blue neutrals, steel and crimson. Build hierarchy with luminance before reaching for an accent. A single crimson dot should be easy to find when recording starts.
 
 ## Typography
 
@@ -166,49 +187,47 @@ Bricolage Grotesque brings uneven widths and blunt ink traps for large headings.
 
 ### Hierarchy
 
-- **Display:** Bricolage Grotesque 700 (`--xrw-display`, with section `h2` at `--xrw-text-3xl`, up to `2.6rem`) for hero catchphrases and top-level section titles. Never tracked out or italic. The navbar wordmark is the lone 800-weight use.
+- **Display:** Bricolage Grotesque 700 (`--xrw-display`, with section `h2` at `--xrw-text-3xl`, up to `2.6rem`) for hero catchphrases and top-level section titles. Never tracked out or italic.
 - **Headline:** Public Sans 700 (`clamp(1.5rem, 3vw, 2.25rem)`, line-height `1.15`) for subsection heads in docs and long pages.
 - **Title:** Public Sans 600 (`1.25rem`, line-height `1.3`) for card titles and callout headings.
 - **Body:** Public Sans 400 (`1.125rem` / `--xrw-text-md`, base line-height `1.5`) site-wide. Long-form prose increases line-height to `1.6` for readability on dark backgrounds. Code blocks step down to `1rem`. Keep reading measure between `65ch` and `75ch`.
 - **Label:** JetBrains Mono 500 (`0.8125rem`, letter-spacing `0.02em`) for machine-produced or code-adjacent values.
 
-### Typography Rules
+Reserve monospace for code, filenames, Plate names, Coverage states and keyboard shortcuts. Set instructions in sentence case. Avoid gradient text, italic display serifs and letter-spaced labels above section headings.
 
-- **The Blunt-Not-Tasteful Rule:** Use Bricolage Grotesque big and heavy for its bluntness, never tracked out or italicized over ruled columns.
-- **The Mono-Means-Machine Rule:** Reserve JetBrains Mono for code, filenames, plate names, coverage states, and keyboard shortcuts. Never set prose in monospace.
-- **The No-Shift Rule:** Self-host and preload all three families through the Astro Fonts API (`fontProviders.fontsource()`) with automatic metric-matched fallbacks (`size-adjust`, `ascent-override`) so web-font swaps produce zero layout shift (CLS 0). Do not import raw `@fontsource` stylesheets that reflow on swap.
+Self-host the fonts through the Astro Fonts API (`fontProviders.fontsource()`). Preload the display and body faces. Use metric-matched fallbacks (`size-adjust`, `ascent-override`) to keep the layout steady as fonts load.
 
 ## Layout
 
-Page rhythm uses a `rem` spacing scale (`2xs: 0.25rem`, `xs: 0.5rem`, `sm: 0.75rem`, `md: 1rem`, `lg: 1.5rem`) paired with two fluid vertical steps: `--xrw-block` (`clamp(1.75rem, 4vw, 2.75rem)`) for intra-section spacing and `--xrw-section` (`clamp(3rem, 7vw, 5rem)`) between sections.
+Group things a reader needs to see together. Keep a demo's controls close to the image and leave a wider gap before the next subject. Align repeated values so the reader can compare them down a column. Use a frame when it defines the area under inspection. Prose rarely needs one.
+
+Page rhythm uses a `rem` spacing scale (`2xs: 0.25rem`, `xs: 0.5rem`, `sm: 0.75rem`, `md: 1rem`, `lg: 1.5rem`) paired with two fluid vertical steps: `--xrw-block` (`clamp(1.75rem, 4vw, 2.75rem)`) within sections and `--xrw-section` (`clamp(3rem, 7vw, 5rem)`) between sections.
 
 - **Breakpoints:** `sm` at `640px`, `md` at `800px`, `lg` at `1280px`.
 - **Reading measure:** Cap long-form prose at `65ch` to `75ch`.
 - **Touch targets:** Enforce a `44px` minimum hit target (`--xrw-touch-min`) for interactive controls on coarse pointers.
-- **Surface framing:** Keep panels flat and aligned on clean grids without decorative staggered stacks or dense feature-card walls.
+- **Surface framing:** Keep panels flat and aligned on clean grids. Skip metric grids, trust badges and walls of identical feature cards.
 
-## Elevation & Depth
+## Lighting
 
-Surfaces sit flat by default, like film on a light panel. Depth comes from **light** (inward and outward steel or bone glow), never from offset grey drop shadows.
+Decide what emits light. Film glows from behind. An indicator lights up when recording starts. The label beside it stays sharp enough to read. Leave the space between them dark. If the eye goes to a panel border before the image it holds, dim the border.
 
-### The Film Filter
+Start with flat surfaces and get the hierarchy right with all glows off. Give the strongest light to the subject. Keep changes around controls brief and local. Avoid offset shadows, glass effects, repeating stripes and pools of color behind unrelated content.
 
-Two fixed, `pointer-events: none` body overlays provide subtle radiographic atmosphere on dedicated compositor layers without `mix-blend-mode`, `backdrop-filter`, or `background-attachment: fixed` (which force full-viewport repaints on scroll):
+### Film texture
+
+Keep the page texture quiet enough to read a code sample for several minutes. Use two fixed, `pointer-events: none` body overlays without `mix-blend-mode`, `backdrop-filter` or `background-attachment: fixed`:
 
 - **Grain:** Static `feTurbulence` white-alpha noise at ~`0.11` opacity (`--xrw-grain`) for subtle quantum mottle behind text.
 - **Vignette:** A single fixed radial gradient darkening the outer film edge.
 
-### Glow Vocabulary
+### Glow
 
-- **Text:** Faint cool halo (`--xrw-glow-text`) inherited across body text at full contrast.
-- **Display:** Medium bloom (`--xrw-glow-head`) on headings; wide bone-to-steel bloom (`--xrw-glow-hero`) reserved for the hero wordmark. Keep the small navbar wordmark at medium bloom so it does not blur into a rectangle.
-- **Box:** Combined outer (`backlight-ambient`: `0 0 14px -3px oklch(0.62 0.11 246 / 0.34)`) and inner (`backlight-inset`: `inset 0 0 18px -6px oklch(0.62 0.11 246 / 0.32)`) steel glows on cards and asides so boxes read as backlit film edges. Code frames take a single soft outer glow only so stacked code blocks do not haze.
-- **Focus ring:** Crisp steel halo (`backlight-focus`: `0 0 0 2px oklch(0.62 0.11 246)`) on focused controls.
-- **Exposure hover:** Soft bone-white bloom (`exposure-hover`: `0 0 32px -6px oklch(0.95 0.012 244 / 0.25)`) on interactive cards and tiles.
+Use the [website lighting tokens](apps/website/src/styles/theme.css) for the interface:
 
-### Elevation Rule
-
-- **The Backlight Rule:** Every elevation is a luminous glow toward steel or bone-white. Offset grey drop shadows and 1px-border ghost cards with soft grey shadows are prohibited.
+- **Type:** Keep `--xrw-glow-text` barely visible. Even under `--xrw-glow-head`, the openings in small letters should stay clear. Never use a glow to meet contrast requirements.
+- **Frames:** Combine `--xrw-glow-box-out` and `--xrw-glow-box-in` for backlit edges. Use the outer glow alone on code frames so adjacent examples stay distinct.
+- **Controls:** A soft bone-white glow can invite interaction. Keyboard focus always has a crisp steel outline.
 
 ## Shapes
 
@@ -220,25 +239,29 @@ Geometry stays crisp and clinical, using only two rectangular radii plus a pill 
 
 Containers use a single hairline `1px` Film Line border on all four sides. Avoid thick colored accent stripes (`border-left`) and pill-shaped buttons.
 
-## Motion & Micro-interaction
+## Interaction
 
-Motion reinforces the radiographic instrument metaphor with crisp exponential deceleration (`cubic-bezier(0.22, 1, 0.36, 1)`) and zero bounce:
+Give each control a physical logic. A switch holds its position. A comparison seam follows the pointer exactly and stops when the hand stops. A lamp can take a moment to catch. A button should respond immediately.
+
+Distinguish a lasting state from a brief event. The HUD recording indicator stays lit throughout a Session. Blink confirms a change to a Plate once. A reader who missed the animation should still be able to tell what state the instrument is in.
+
+Use crisp deceleration (`cubic-bezier(0.22, 1, 0.36, 1)`) without bounce for transitions. Keep direct manipulation free of easing.
 
 - **State transitions (`160ms`):** Color, border, and glow updates on buttons, inputs, and navigation links.
 - **Edge strike (`200ms`, stepped):** Button hover lights the border to Radiograph Steel with a quick stepped backlight flicker (`xr-edge-strike`). No `translateY` hover lift. Borderless chrome buttons (search, copy, sidebar) show only the glow strike.
-- **Exposure (`420ms`):** Capture Blink bloom and skeleton-to-content reveal transitions.
+- **Exposure (`420ms`):** A brief bloom for Blink or a Reveal from Skeleton to content.
 - **Comparison cue:** The hero comparison slider grip pulses once to invite dragging.
+- **Wordmark:** A stepped flicker suggests a light box warming up. Keep this effect local to the mark.
 
-Under `prefers-reduced-motion: reduce`, drop the hover flicker (apply the resting hover state immediately), replace exposure blooms with a quiet crossfade or instant swap, disable the slider cue pulse, and make mobile navigation panels appear instantly.
+Under `prefers-reduced-motion: reduce`, show the lit wordmark and hover states immediately, skip the slider cue and open navigation panels instantly. Blink uses only its ring. Reveal content with a quiet crossfade or instant swap.
 
-## Voice & Content Strategy
+## Voice
 
-The voice is confident, plain, and technically exact, with dry skeletal wit.
+Write like an engineer showing a colleague something worth seeing. Speak directly to the reader. Use short sentences and active verbs. Leave out superlatives and words like "just," "simply" and "obviously."
 
-- **Personality:** Playful and slightly macabre without crossing into gore or horror clichés. Charming, deadpan, and engineering-first.
-- **Radiographic vocabulary:** Use the canonical terms consistently across UI, docs, and code: **Plate** (stored capture), **Skeleton** (rendered placeholder), **Bone** (individual shape), **Capture**, **Stitch**, **View**, **Projection**, **Blink**, **Sweep**, **Fixture**, and **Light Box**. Never interchange the stored artifact and the rendered UI.
-- **Documentation tone:** Active voice, second person ("you"), short sentences, no marketing superlatives, no filler phrases, and no condescending adverbs ("just", "simply", "obviously").
-- **Machine labels:** Keep technical identifiers, plate names, coverage statuses, and shortcuts concise and in monospace.
+"The skeleton _is_ your component" works as a headline because the demonstration can prove it. In a guide, say what to do: "Resize the window to capture another View." In an error, name the problem and the next step. Save the dry anatomical jokes for headlines, captions and the occasional detail in a demo. Nobody wants a diagnosis pun while debugging a build.
+
+Use the [glossary](apps/website/src/content/docs/glossary.md) for product terms. A developer commits a Plate and renders a Skeleton. If the metaphor needs explaining, introduce the action first. Everyday controls can keep everyday names like Search and Copy.
 
 ## Components
 
@@ -255,7 +278,7 @@ Transparent pills (`999px` radius) with Bone Muted JetBrains Mono labels and hai
 
 ### Cards and Containers
 
-Film Surface background, `8px` corners, `24px` padding, and a `1px` Film Line border on all sides. Flat at rest (or subtle backlit inner/outer edge glow for framed panels), brightening with `exposure-hover` on interactive hover.
+Film Surface background, `8px` corners, `24px` padding, and a `1px` Film Line border on all sides. Keep cards flat at rest. Reserve a subtle backlit edge for framed panels and a soft bone-white glow on hover for interactive cards.
 
 ### Inputs and Fields
 
@@ -269,30 +292,6 @@ Flat Film Surface bar with hairline bottom Film Line and JetBrains Mono links. D
 
 No full-width divider under the tablist. Active tabs use Radiograph Steel text, heading glow, and a centered `1px` gradient hairline underline that fades at both ends (no box shadow). Never change font weight on active tabs so labels do not reflow horizontally.
 
-### Signature: Comparison Stage, Light Box, and Dogfooding
+### Comparison stage
 
-The hero stage runs a live before/after comparison slider. The server-rendered product card is captured in the browser via `@hueest/xray/core` (`captureElement` and `renderPlateHtml`), rendering Bone White skeleton shapes over the dark film clipped to a draggable seam with zero client framework overhead.
-
-**The Dogfood Rule:** Use real xray captures for site demonstrations, loading and empty states, and Light Box toggles rather than hand-drawn placeholder shapes.
-
-## Do's and Don'ts
-
-### Do
-
-- Follow the system color scheme with no toggle; treat light mode as the inverted dark film (the Negative Rule).
-- Restrict the palette to cool film-blue neutrals, Radiograph Steel, and rare Contrast Crimson (the Three-Hue and Bloodless Rules).
-- Convey depth with steel and bone glows plus the subtle film filter rather than shadows (the Backlight Rule).
-- Dogfood real xray captures on the site (the Dogfood Rule).
-- Pair every color-coded state with text, shape, or an icon (WCAG 2.2 AA).
-- Provide a `prefers-reduced-motion: reduce` fallback for every animation and transition.
-- Load all fonts through the Astro Fonts API with metric-matched fallbacks (the No-Shift Rule) and keep body prose between `65ch` and `75ch`.
-
-### Don't
-
-- Ship generic dev-tool SaaS tropes (dark gradients, hero-metric templates, glow-blob backgrounds).
-- Drift into editorial-magazine styling (italic display serifs, ruled multi-column layouts, track-spaced mono eyebrows).
-- Add cutesy mascots, hand-drawn doodles, or sticker-style illustrations.
-- Add enterprise-corporate clutter (stock-photo teams, trust badges, grids of identical feature cards).
-- Use offset grey drop shadows or 1px-border ghost cards with soft grey blur.
-- Round boxes past `8px`, add thick colored `border-left` stripes, apply gradient text, use glassmorphism, or draw repeating-stripe backgrounds.
-- Set body copy in monospace or all-caps (the Mono-Means-Machine Rule).
+The [comparison stage](apps/website/src/components/ComparisonDemo.astro) captures the server-rendered product card in the browser with `captureElement` and renders its Skeleton with `renderPlateHtml`. The seam clips the Skeleton over the live component. At rest, leave enough of each side visible to recognize the same feature on both sides. Keep the grip clear of the detail being compared.

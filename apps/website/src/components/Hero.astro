@@ -1,8 +1,7 @@
 ---
-import { Image } from 'astro:assets'
 import ComparisonDemo from './ComparisonDemo.astro'
 import { GITHUB, INSTALL, LLMS_TXT } from '../lib/site.ts'
-import logo from '../assets/logo.png'
+import logo from '../assets/logo.svg'
 
 const { data } = Astro.locals.starlightRoute.entry
 const { title = data.title, tagline } = data.hero || {}
@@ -10,17 +9,13 @@ const { title = data.title, tagline } = data.hero || {}
 
 <section class="hero">
   <div class="hero-lockup">
-    {/* High-quality WebP prevents screen blending from lifting dark edges into a visible box. */}
     <h1 id="_top" class="wordmark" data-page-title>
-      <Image
-        class="lightbox"
-        src={logo}
+      <img
+        class="xrw-logo"
+        src={logo.src}
         alt={title}
-        width={1344}
-        height={756}
-        format="webp"
-        quality={90}
-        loading="eager"
+        width={logo.width}
+        height={logo.height}
         fetchpriority="high"
       />
     </h1>
@@ -103,103 +98,10 @@ const { title = data.title, tagline } = data.hero || {}
   }
 
   .wordmark {
-    /* Definite width lets .lightbox's aspect-ratio reserve layout height before image load. */
+    --logo-delay: 0.6s;
     width: 100%;
     max-width: 42rem;
     margin: 0 auto;
-    /* Paint a local backdrop so screen blend composites cleanly inside isolated ancestors. */
-    background: var(--xrw-bg);
-  }
-  .lightbox {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1672 / 941;
-    mix-blend-mode: screen;
-    opacity: 1;
-    animation:
-      lightbox-on 0.7s 0.6s backwards,
-      lightbox-flicker 14s 1.5s infinite;
-    animation-timing-function: steps(1, jump-end);
-  }
-  /* Opt out of the light-mode raster re-invert so the root invert turns lit glyphs dark. */
-  :global(:root[data-theme='light']) .lightbox {
-    filter: none;
-  }
-  @keyframes lightbox-on {
-    0% {
-      opacity: 0.04;
-    }
-    22% {
-      opacity: 0.95;
-    }
-    26% {
-      opacity: 0.05;
-    }
-    48% {
-      opacity: 1;
-    }
-    52% {
-      opacity: 0.08;
-    }
-    70% {
-      opacity: 1;
-    }
-    75% {
-      opacity: 0.3;
-    }
-    80% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 1;
-    }
-  }
-  @keyframes lightbox-flicker {
-    0%,
-    29.8%,
-    31.4%,
-    67.8%,
-    68.9%,
-    100% {
-      opacity: 1;
-    }
-    30% {
-      opacity: 0.25;
-    }
-    30.2% {
-      opacity: 1;
-    }
-    30.5% {
-      opacity: 0.5;
-    }
-    30.7% {
-      opacity: 1;
-    }
-    31% {
-      opacity: 0.18;
-    }
-    31.2% {
-      opacity: 1;
-    }
-    68% {
-      opacity: 0.4;
-    }
-    68.2% {
-      opacity: 1;
-    }
-    68.5% {
-      opacity: 0.6;
-    }
-    68.7% {
-      opacity: 1;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .lightbox {
-      animation: none;
-      opacity: 1;
-    }
   }
 
   .catchphrase {

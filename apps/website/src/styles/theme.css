@@ -33,10 +33,6 @@
   --xrw-glow-head:
     0 0 3px color-mix(in oklab, var(--xrw-bone), transparent 50%),
     0 0 18px color-mix(in oklab, var(--xrw-accent), transparent 60%);
-  --xrw-glow-hero:
-    0 0 5px color-mix(in oklab, var(--xrw-bone), transparent 12%),
-    0 0 24px color-mix(in oklab, var(--xrw-accent), transparent 36%),
-    0 0 64px color-mix(in oklab, var(--xrw-accent), transparent 52%);
   --xrw-glow-box-out: 0 0 14px -3px color-mix(in oklab, var(--xrw-accent), transparent 66%);
   --xrw-glow-box-in: inset 0 0 18px -6px color-mix(in oklab, var(--xrw-accent), transparent 68%);
 
@@ -91,7 +87,7 @@
 :root[data-theme='light'] {
   filter: invert(1) hue-rotate(180deg);
 }
-:root[data-theme='light'] :is(img, video, [data-xr-keep]) {
+:root[data-theme='light'] :is(img:not(.xrw-logo), video, [data-xr-keep]) {
   filter: invert(1) hue-rotate(180deg);
 }
 
@@ -150,34 +146,21 @@ header.header {
 }
 
 .site-title {
-  isolation: isolate;
+  --logo-delay: 0.25s;
   line-height: 0;
-  max-width: min(7rem, 28vw);
-  overflow: clip;
-  background: var(--xrw-shell-chrome);
+  width: min(6rem, 28vw);
 }
-.site-title img {
-  height: 2.45rem;
-  width: auto;
-  max-width: 100%;
-  mix-blend-mode: screen;
-  opacity: 1;
-  animation:
-    xr-logo-on 0.7s 0.25s backwards,
-    xr-logo-flicker 14s 1.15s infinite;
-  animation-timing-function: steps(1, jump-end);
+.xrw-logo {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-:root[data-theme='light'] .site-title img {
-  filter: none;
-}
-@media (min-width: 50rem) {
-  .site-title img {
-    height: 2.65rem;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .site-title img {
-    animation: none;
+@media (prefers-reduced-motion: no-preference) {
+  .xrw-logo {
+    animation:
+      xr-logo-on 0.7s var(--logo-delay) backwards,
+      xr-logo-flicker 14s calc(var(--logo-delay) + 0.9s) infinite;
+    animation-timing-function: steps(1, jump-end);
   }
 }
 @keyframes xr-logo-on {
@@ -322,19 +305,8 @@ mobile-starlight-toc .dropdown {
   border-top: 0;
 }
 
-.site-title,
-.hero h1 {
-  font-family: var(--xrw-font-display);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-}
-
-:is(h1, h2, h3),
-.site-title {
+:is(h1, h2, h3) {
   text-shadow: var(--xrw-glow-head);
-}
-.hero h1 {
-  text-shadow: var(--xrw-glow-hero);
 }
 
 .card,

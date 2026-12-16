@@ -1,16 +1,14 @@
-# @hueest/xray
+# <a href="https://xray-js.dev"><img src="https://xray-js.dev/wordmark.svg" width="112" alt="@hueest/xray"></a>
 
-Auto-captured skeleton loading screens for [Vite](https://vite.dev). Capture the structure, ship the plate.
-
-xray captures the **real rendered DOM** of your components as you browse your dev server, then renders faithful skeleton loading states from those captures. No hand-drawn placeholders, no separate headless browser, and no fixed-height hacks.
-
-> Beta: APIs may change before 1.0. Read docs, guides, and the API reference at [xray-js.dev](https://xray-js.dev), or browse source and issues on [GitHub](https://github.com/hueest/xray).
-
-## Install
+Auto-captured skeleton loading screens for [Vite](https://vite.dev).
 
 ```sh
 pnpm add @hueest/xray
 ```
+
+xray captures the **real rendered DOM** of your components as you browse your dev server. It uses those captures to render loading states that match your layout, down to where a title wraps.
+
+> Beta: APIs may change before 1.0. Read docs, guides, and the API reference at [xray-js.dev](https://xray-js.dev), or browse source and issues on [GitHub](https://github.com/hueest/xray).
 
 ## Use
 
@@ -46,5 +44,5 @@ The dev server generates `src/plates/xray-env.gen.d.ts` to type `virtual:xray/pl
 ## Learn more
 
 - [xray-js.dev](https://xray-js.dev): documentation, the radiographic mental model (Plate, Capture, Stitch, View, Projection, Light Box), and guides for responsive Views, the HUD and Light Box, Sweep, and theming.
-- [API reference](https://xray-js.dev/reference/api/xray): generated TypeScript API documentation.
+- [API reference](https://xray-js.dev/reference/api/xray/readme/): generated TypeScript API documentation.
 - [GitHub](https://github.com/hueest/xray): source code, issues, and architecture decision records.

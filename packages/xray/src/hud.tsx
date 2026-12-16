@@ -10,7 +10,7 @@ import type {
   XrayModeState,
 } from './plate.ts'
 import { describeSave } from './breakpoints.ts'
-import { WORDMARK_URI } from './hud-wordmark.ts'
+import { wordmarkUri } from '../../../assets/marks.ts'
 
 /** Handle returned by `installXrayHud` to unmount the shadow-DOM HUD and unsubscribe its stores. */
 export interface HudHandle {
@@ -712,7 +712,7 @@ const STYLE = `
   .tick .ok { color: var(--steel) }
   .wordmark {
     width: 56px; height: 28px; flex: none;
-    background: url('${WORDMARK_URI}') center / contain no-repeat;
+    background: url('${wordmarkUri}') center / contain no-repeat;
   }
 
   .hr { height: 1px; background: linear-gradient(90deg, transparent, var(--line) 15%, var(--line) 85%, transparent) }

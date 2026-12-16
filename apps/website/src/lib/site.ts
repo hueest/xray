@@ -1,3 +1,5 @@
+/** Short product description shared by homepage metadata and the default social preview. */
+export const DESCRIPTION = 'Auto-captured skeleton loading screens for Vite'
 /** Canonical GitHub repository URL shared across navigation and hero links. */
 export const GITHUB = 'https://github.com/hueest/xray'
 /** Published npm package page URL. */

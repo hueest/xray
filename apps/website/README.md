@@ -10,6 +10,12 @@ pnpm --filter xray-website typecheck # astro check
 
 The theme follows the system preference with no toggle: dark is the backlit film, and light is its negative. See [`DESIGN.md`](../../DESIGN.md) for the visual system.
 
+## Shared images
+
+The `/social/` endpoint uses [Takumi](https://takumi.kane.tw/) and the site's fonts to render a [social preview](../../DESIGN.md#social-previews) for the homepage and each documentation page. Preview a card in dev at `/social/xray.jpg` or `/social/guides/placement.jpg`. Use `dist/social/xray.jpg` from the build for the repository's **Settings → Social preview**.
+
+The [npm README](../../packages/xray/README.md) loads the compact wordmark from `https://xray-js.dev/wordmark.svg`.
+
 ## Deploy
 
 The site is a static Astro build served by Cloudflare Workers Static Assets (`wrangler.jsonc` sets `assets.directory` to `./dist` with no Worker script).

@@ -1,4 +1,6 @@
 ---
+import { wordmark } from '../../../../assets/marks.ts'
+
 // Stylized HUD illustration inside a browser frame (real dev HUD lives in packages/xray/src/hud.tsx).
 const plates = [
   {
@@ -40,7 +42,10 @@ const plates = [
     </div>
 
     <div class="hud">
-      <div class="hud-title">xray — 3 plates</div>
+      <div class="hud-title">
+        <Fragment set:html={wordmark} />
+        {plates.length} plates
+      </div>
       <label class="hud-toggle">
         <span class="hud-box hud-box--on"></span>Capture
       </label>
@@ -176,6 +181,9 @@ const plates = [
     color: var(--xrw-ink);
   }
   .hud-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     font-weight: 700;
     color: var(--xrw-muted);
     margin-bottom: 0.25rem;

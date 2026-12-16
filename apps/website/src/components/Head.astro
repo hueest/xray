@@ -2,9 +2,24 @@
 // Append Astro Fonts API <Font> tags after Starlight's default Head to define --xrw-font-* variables.
 import Default from '@astrojs/starlight/components/Head.astro'
 import { Font } from 'astro:assets'
+import { DESCRIPTION } from '../lib/site.ts'
+
+const { id, data } = Astro.locals.starlightRoute.entry
+const preview = new URL(`/social/${id || 'xray'}.jpg`, Astro.site)
+const alt = id ? `xray: ${data.title}` : `xray: ${DESCRIPTION}`
 ---
 
 <Default />
+{id !== '404' && (
+  <>
+    <meta property="og:image" content={preview.href} />
+    <meta property="og:image:alt" content={alt} />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:image" content={preview.href} />
+    <meta name="twitter:image:alt" content={alt} />
+  </>
+)}
 <Font cssVariable="--xrw-font-display" preload />
 <Font cssVariable="--xrw-font-body" preload />
 <Font cssVariable="--xrw-font-mono" />

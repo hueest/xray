@@ -3,6 +3,7 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import { CardGrid, LinkCard, Steps, Tabs, TabItem, Code } from '@astrojs/starlight/components'
 import Hud from '../components/Hud.astro'
+import { DESCRIPTION } from '../lib/site.ts'
 
 const tagline = `Browse your dev server and xray captures each component's skeleton from
 the DOM it actually rendered. Your structure, your own CSS, committed to git.
@@ -145,8 +146,7 @@ export default async function ProductDetails({ params }) {
 <StarlightPage
   frontmatter={{
     title: 'xray',
-    description:
-      'Auto-captured skeleton loading screens for Vite. Capture the structure, ship the plate.',
+    description: `${DESCRIPTION}. Capture the structure, ship the plate.`,
     template: 'splash',
     hero: { tagline },
   }}
