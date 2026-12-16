@@ -20,6 +20,9 @@ export default defineConfig({
       // Layout tests run in real engines because happy-dom has no layout, and after unit tests
       // so three browser engines do not starve CPU-heavy tests like the tsc check.
       {
+        optimizeDeps: {
+          include: ['react', 'react-dom/client', 'react-dom/server', 'react/jsx-dev-runtime'],
+        },
         test: {
           name: 'browser',
           sequence: { groupOrder: 1 },

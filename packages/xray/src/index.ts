@@ -12,6 +12,7 @@ import {
   type SaveReport,
   type Span,
   type StoredPlate,
+  stitchCss,
   VIRTUAL_PREFIX,
 } from './plate.ts'
 import { describeSave, spansMinus } from './breakpoints.ts'
@@ -166,7 +167,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
         if (!isValidPlateName(name)) return ''
         // Skip addWatchFile to prevent capture writes from reloading the module in a loop.
         const { plate } = await importPlateSource(platePath(name))
-        return plate?.css ?? ''
+        return plate ? bakeStitches(plate, name).css : ''
       }
       if (!id.startsWith(RESOLVED_PREFIX)) return undefined
       const name = id.slice(RESOLVED_PREFIX.length)
@@ -866,6 +867,11 @@ function uncapturedIssue(
   }
 }
 
+function bakeStitches(plate: GatedPlate, name: string) {
+  const refs = collectRefs(plate.tree).filter((ref) => ref !== name && isValidPlateName(ref))
+  return { refs, css: [plate.css, ...refs.map(stitchCss)].join('\n') }
+}
+
 /**
  * Render the virtual module source for a Plate: side-effect CSS imports for `virtual:xray/base.css`
  * and `virtual:xray/plates/<name>.css`, static Stitch imports wired into `refs`, the tree-only
@@ -874,12 +880,12 @@ function uncapturedIssue(
  * @internal
  */
 export function renderPlateModule(merged: GatedPlate, name: string = merged.name): string {
-  const refs = collectRefs(merged.tree).filter((ref) => ref !== name && isValidPlateName(ref))
+  const { refs, css } = bakeStitches(merged, name)
   const json = JSON.stringify(serializePlate(merged, name))
   // Emit base.css before the plate's css via JS imports so Vite dedupes base.css once per app
   // while preserving source order.
   const cssImports = `import ${JSON.stringify(BASE_CSS_ID)}\nimport ${JSON.stringify(plateCssId(name))}`
-  const cssExport = `export const css = ${JSON.stringify(merged.css)}`
+  const cssExport = `export const css = ${JSON.stringify(css)}`
   if (refs.length === 0) return `${cssImports}\nexport default ${json}\n${cssExport}`
   const imports = refs
     .map((ref, i) => `import __xr${i} from ${JSON.stringify(VIRTUAL_PREFIX + ref)}`)

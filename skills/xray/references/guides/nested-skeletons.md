@@ -1,6 +1,6 @@
 ---
 title: Nested skeletons
-description: Compose nested skeletons with Stitches for independent captures, zero layout shift, and seamless reveals.
+description: Compose nested skeletons with Stitches for independent captures, zero layout shift, and continuous reveals.
 ---
 
 Nesting works automatically. Place one `<Skeleton>` inside a component wrapped by another `<Skeleton>`, and Capture stops at the child boundary. The parent records a **Stitch** (a reference to the child Plate by name), and the child captures independently.
@@ -52,10 +52,12 @@ An uncaptured child renders an empty slot at its Stitch until captured once. Che
 
 ## Layout stability
 
-Because every skeleton matches its real content's geometry, nested async regions can resolve in any order without shifting the page. While `product` loads, the parent skeleton holds the frame including `reviews-list`. Once `product` arrives while `reviews` is still loading, the reviews slot keeps its dimensions as surrounding content fills in.
+While `product` loads, its skeleton reserves space for `reviews-list`. If `product` arrives first, the `reviews-list` skeleton keeps that space as surrounding content fills in.
 
 ## Continuous reveal
 
-While the parent is loading, stitched children inherit the parent's Reveal: parent and child bones appear together on one grace delay.
+Keep the same parent `<Skeleton>` mounted across the swap with `loading` or `suspense` on that parent. If reviews are still pending when the product arrives, the child skeleton continues as a **Continuation**: it keeps its remaining grace delay, continues fading in, or stays visible. This works even when React streams the product before hydration.
 
-When the parent finishes loading and a child `<Skeleton>` is still loading, the child's own `<Skeleton>` takes over in place as a **Continuation**. Because those bones were already visible as a Stitch, the standalone skeleton reveals immediately with no grace delay or second fade.
+An automatic parent with Stitches wraps both the skeleton and ready content in a `display: contents` `<div>`. It adds no layout box, though it affects direct-child selectors and HTML nesting. Use [a manual root](./capture-customization.md) if that wrapper breaks your markup. A manual parent or an external Suspense boundary that unmounts the parent resets Reveal timing across the swap.
+
+Copies of the same Stitch under one parent share timing: a second `reviews-list` skeleton that mounts while the first is visible appears immediately. Separate parent hosts keep independent timing.

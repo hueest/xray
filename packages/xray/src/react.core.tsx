@@ -1,47 +1,8 @@
-import {
-  Fragment,
-  type ReactNode,
-  type Ref,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { escapeStyleText } from './css-escape.ts'
 // Avoid importing `BASE_CSS` here so it stays out of consumer bundles (ADR 0026).
-import { type Chunk, type Plate, ROOT_ATTR, ROOT_CLASS, ROOT_INSTANT_ATTR } from './plate.ts'
+import { type Chunk, type Plate, ROOT_ATTR, ROOT_CLASS, classBase } from './plate.ts'
 import type { XrayCaptureWalker } from './measure.ts'
-
-// Ref-counted live Stitches rendered inside still-showing parents, used to detect Continuations
-// via React's render-before-effect order instead of wall-clock timers (ADR 0020).
-const liveStitches = new Map<string, number>()
-
-/**
- * Mark direct Stitch names live while a parent Skeleton is showing, returning a disposer that
- * decrements their counts (ADR 0020).
- */
-export function markStitchesLive(names: string[]): () => void {
-  for (const name of names) liveStitches.set(name, (liveStitches.get(name) ?? 0) + 1)
-  return () => {
-    // Defer decrement to a microtask so Continuations mounting in the same task still see the mark
-    // without leaking into later macrotasks (ADR 0020).
-    queueMicrotask(() => {
-      for (const name of names) {
-        const next = (liveStitches.get(name) ?? 0) - 1
-        if (next <= 0) liveStitches.delete(name)
-        else liveStitches.set(name, next)
-      }
-    })
-  }
-}
-
-/**
- * True when `name` is currently a live Stitch, so a standalone Skeleton is a Continuation (ADR
- * 0020).
- */
-export function isStitchLive(name: string): boolean {
-  return (liveStitches.get(name) ?? 0) > 0
-}
 
 /** Collect direct Stitch names referenced by a Plate's lowered `chunks` (ADR 0020). */
 export function collectStitchNames(chunks: Chunk[] | null): string[] {
@@ -57,6 +18,38 @@ export function collectStitchNames(chunks: Chunk[] | null): string[] {
   }
   walk(chunks)
   return names
+}
+
+/**
+ * Return host wrapper props for an automatic `<Skeleton>` with Stitches so Reveal progress survives
+ * Suspense and streamed swaps (ADR 0020), or `undefined` for manual roots and leaf Plates.
+ */
+export function stitchHost(plate: Plate, manual: boolean) {
+  if (manual || !plate.refs) return undefined
+  const names = new Set<string>()
+  function visit(current: Plate) {
+    for (const [name, child] of Object.entries(current.refs ?? {})) {
+      if (names.has(name)) continue
+      names.add(name)
+      visit(child)
+    }
+  }
+  visit(plate)
+  if (!names.size) return undefined
+  // Removing an inactive property from transition-property resets it without a reverse fade.
+  const transitionProperty = [...names]
+    .map((name) => `var(--${classBase(name)}reveal-on, --xr-off)`)
+    .join(',')
+  return {
+    'data-xr-host': [...names].join(' '),
+    style: {
+      display: 'contents',
+      transitionProperty,
+      transitionDuration: 'var(--xr-skeleton-transition-duration, 150ms)',
+      transitionTimingFunction: 'linear',
+      transitionDelay: 'var(--xr-skeleton-delay, 250ms)',
+    },
+  }
 }
 
 /**
@@ -184,6 +177,34 @@ function parseMs(value: string, fallback: number): number {
   return match[2] === 's' ? n * 1000 : n
 }
 
+const starts = Symbol('Stitch Reveal starts')
+type StitchHost = Element & { [starts]?: Map<string, number> }
+
+function revealHost(el: Element, name: string) {
+  const host = `[data-xr-host~="${CSS.escape(name)}"]`
+  return el.closest<StitchHost>(`${host}:not(${host} *)`)
+}
+
+function plateRef(name: string, ref?: RefObject<HTMLDivElement | null>) {
+  let host: StitchHost | null
+  return (el: HTMLDivElement | null) => {
+    if (ref) ref.current = el
+    if (el) {
+      host = revealHost(el, name)
+      if (!host) return
+      const clocks = (host[starts] ??= new Map())
+      if (!clocks.has(name)) clocks.set(name, Date.now())
+    } else if (host) {
+      // React detaches the Stitch before attaching its replacement in the same commit.
+      const owner = host
+      queueMicrotask(() => {
+        if (!owner.querySelector(`[${ROOT_ATTR}="${CSS.escape(name)}"]`))
+          owner[starts]?.delete(name)
+      })
+    }
+  }
+}
+
 /**
  * Enforce the `--xr-skeleton-min-duration` visibility floor once the CSS Reveal delay has elapsed
  * (ADR 0016). Skips holding when `loading` resolves inside the grace delay or no skeleton root
@@ -210,16 +231,19 @@ export function useSkeletonTiming(loading: boolean, ref: RefObject<Element | nul
       return clear
     }
 
-    const start = startRef.current
+    const localStart = startRef.current
     startRef.current = null
     const el = ref.current
     // Skip holding if no skeleton root was shown (e.g. empty Plate fallback or initial ready mount).
-    if (el === null || start === null) {
+    if (el === null || localStart === null) {
       clear()
       setHolding(false)
       return clear
     }
-    const style = getComputedStyle(el)
+    const name = el.getAttribute(ROOT_ATTR) ?? ''
+    const host = name ? revealHost(el, name) : null
+    const start = host?.[starts]?.get(name) ?? localStart
+    const style = getComputedStyle(host ?? el)
     const delay = parseMs(style.getPropertyValue('--xr-skeleton-delay'), DEFAULT_SKELETON_DELAY_MS)
     const minDuration = parseMs(
       style.getPropertyValue('--xr-skeleton-min-duration'),
@@ -261,15 +285,13 @@ export function useSkeletonTiming(loading: boolean, ref: RefObject<Element | nul
 const DISPLAY_CONTENTS = { display: 'contents' } as const
 
 /**
- * Render a lowered Plate's skeleton, delegating Stitch mounts to `resolveStitch`. Inline `css` (ADR 0026)
- * and `instant` Continuation markers (ADR 0020) apply to the outermost root only.
+ * Render a lowered Plate's skeleton, delegating Stitch mounts to `resolveStitch`. Inline `css`
+ * applies to the outermost root only.
  */
 export function renderPlate(
   plate: Plate,
   resolveStitch: (name: string) => ReactNode,
-  nested: boolean,
-  rootRef?: Ref<HTMLDivElement>,
-  instant?: boolean,
+  rootRef?: RefObject<HTMLDivElement | null>,
   css?: string,
 ): ReactNode {
   if (!plate.chunks) return null
@@ -278,8 +300,7 @@ export function renderPlate(
     [ROOT_ATTR]: plate.name,
     className,
     'aria-hidden': true,
-    ...(rootRef ? { ref: rootRef } : {}),
-    ...(instant && !nested ? { [ROOT_INSTANT_ATTR]: '' } : {}),
+    ref: plateRef(plate.name, rootRef),
   }
   const chunks = plate.chunks
   // Fast path: stitch-free Plates inject a single HTML blob directly on the root.

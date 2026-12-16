@@ -11,12 +11,6 @@ export const VIRTUAL_PREFIX = 'virtual:xray/plates/'
 export const ROOT_ATTR = 'data-xr-root'
 
 /**
- * Marks an outermost Skeleton root as a Stitch Continuation so `BASE_CSS` reveals it without the
- * grace delay or fade (ADR 0020).
- */
-export const ROOT_INSTANT_ATTR = 'data-xr-instant'
-
-/**
  * Marks a dev capture boundary so parent captures record a Stitch instead of walking inside (ADR
  * 0006).
  */
@@ -164,6 +158,25 @@ export const NODE_CLASS = 'xr-node'
 export const LEAF_CLASS = 'xr-leaf'
 
 /**
+ * Per-Stitch Reveal CSS owned by the outermost `[data-xr-host]` listing `name` so intermediate
+ * Suspense swaps preserve Reveal progress (ADR 0020).
+ */
+export function stitchCss(name: string): string {
+  const channel = `--${classBase(name)}reveal`
+  const host = `[data-xr-host~="${name}"]`
+  const owner = `${host}:not(${host} *)`
+  const root = `[${ROOT_ATTR}="${name}"]`
+  return `@property ${channel} { syntax: "<number>"; inherits: true; initial-value: 1 }
+@supports selector(:has(*)) {
+  ${host} { ${channel}-on: --xr-off }
+  ${owner} { ${channel}: 0 }
+  ${owner}:has(${root}) { ${channel}: 1; ${channel}-on: ${channel} }
+  @starting-style { ${owner}:has(${root}) { ${channel}: 0 } }
+  ${host} .${ROOT_CLASS}${root} { --xr-reveal: var(${channel}); transition: none }
+}`
+}
+
+/**
  * Renderer-owned base styles emitted once before plate rules so captured classes win by source
  * order (ADR 0007, ADR 0011, ADR 0016, ADR 0017). Plain template literal (no `.trim()`) so
  * tree-shakers drop it when unreferenced (ADR 0026).
@@ -186,6 +199,10 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
   --xr-frame: color-mix(in srgb, var(--xr-frame-color, var(--xr-bone-color, var(--xr-frame-base))) calc(var(--xr-reveal) * 100%), transparent);
   border-color: transparent;
   list-style: none;
+}
+.${NODE_CLASS}.${LEAF_CLASS} {
+  /* Application opacity transitions would animate each frame of the inherited Reveal again. */
+  transition: none;
 }
 .${LEAF_CLASS} {
   background: var(--xr-bone-fill, var(--xr-bone-color, #e4e4e7));
@@ -226,18 +243,15 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 }
 /* Progressive reveal delay-hide (ADR 0016): guarded so unsupported browsers keep --xr-reveal at 1. */
 @supports (selector(:has(*))) {
-  /* Apply delay-hide to ordinary roots; skip Stitch Continuations (ADR 0020). */
-  .${ROOT_CLASS}:not([${ROOT_INSTANT_ATTR}]) {
+  .${ROOT_CLASS}[${ROOT_ATTR}]:not(:where(.${ROOT_CLASS} *)) {
     --xr-reveal: 1;
     transition: --xr-reveal var(--xr-skeleton-transition-duration, 150ms) linear var(--xr-skeleton-delay, 250ms);
   }
-  @starting-style { .${ROOT_CLASS}:not([${ROOT_INSTANT_ATTR}]) { --xr-reveal: 0 } }
-  /* Stitch Continuations stay visible from frame one (ADR 0020). */
-  .${ROOT_CLASS}[${ROOT_INSTANT_ATTR}] { --xr-reveal: 1 }
+  @starting-style { .${ROOT_CLASS}[${ROOT_ATTR}]:not(:where(.${ROOT_CLASS} *)) { --xr-reveal: 0 } }
 }
 /* Reduced motion drops pulse and fade while keeping the grace delay and min-duration hold. */
 @media (prefers-reduced-motion: reduce) {
-  .${ROOT_CLASS} { animation: none; --xr-skeleton-transition-duration: 0s }
+  .${ROOT_CLASS}, [data-xr-host] { animation: none; --xr-skeleton-transition-duration: 0s }
 }
 /* Guard light-dark() so older engines do not drop declarations and CSS transformers do not rewrite it into broken var() toggles (ADR 0011). */
 @supports (color: light-dark(#000, #fff)) {

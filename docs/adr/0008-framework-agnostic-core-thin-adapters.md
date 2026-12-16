@@ -15,7 +15,7 @@ Each framework adapter exposes an idiomatic `<Skeleton>` implementing four respo
 1. **Render a Plate's Chunks.** The core (`chunk.ts`) flattens the build-time tree to `Chunk[]` once at the ship boundary so adapters never walk a per-node tree on first paint. A Chunk is a stitch-free HTML `string` run, a Stitch (`{ r: name }`), a stitch-bearing element (`{ c: className, k: Chunk[] }`), or a Template (`{ t: html, n }`, ADR 0022). The adapter renders the root (`data-xr-root`, `.xr-root`, and `rootCls`), injects each HTML run inside a `display:contents` island, mounts referenced child Plates at Stitches, recurses into stitch-bearing elements, and repeats Template cells `n` times. For plugin-imported Plates, CSS rides Vite's CSS pipeline (ADR 0026); only the explicit-`css` runtime path injects an inline `<style>` on the outermost root.
 2. **Resolve the live Plate.** Subscribe to dev stores (live Plate, Light Box, capture state) via the framework's reactivity primitive, exposing a server snapshot equal to the static prop Plate.
 3. **Drive Capture.** On Readiness in dev, call `__XRAY__.internal.captured(name, rootEl, opts)` as a client-only effect and dispose on unmount.
-4. **Enforce Readiness and timing.** Implement `loading` and opt-in `suspense` (ADR 0002), plus the shared display-timing and Continuation reveal hooks (ADRs 0016, 0020).
+4. **Enforce Readiness and timing.** Implement `loading` and opt-in `suspense` (ADR 0002), the controlled minimum hold (ADR 0016), and persistent hosts for Stitch Continuations (ADR 0020).
 
 ## SSR
 

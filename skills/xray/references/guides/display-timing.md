@@ -3,17 +3,15 @@ title: Display timing
 description: Control when a skeleton appears, how long it stays visible, and how it swaps to content.
 ---
 
-A skeleton can flicker in two ways: flashing briefly during a fast load, or vanishing right after becoming visible. xray guards against both by default.
-
-The skeleton mounts immediately so layout space is reserved from the first frame with zero shift. Timing tokens control only its visual Reveal.
+The skeleton mounts immediately to reserve space. CSS controls when it becomes visible. With `loading`, React also controls how long it stays mounted. With `suspense` alone, React can replace the fallback as soon as the content is ready.
 
 ## The three tokens
 
-| Token                               | Default | Role                                                           |
-| ----------------------------------- | ------- | -------------------------------------------------------------- |
-| `--xr-skeleton-delay`               | `250ms` | Grace period before the skeleton becomes visible.              |
-| `--xr-skeleton-min-duration`        | `300ms` | Minimum visible duration once shown, measured from visibility. |
-| `--xr-skeleton-transition-duration` | `150ms` | Fade-in duration once the delay ends.                          |
+| Token                               | Default | Role                                                         |
+| ----------------------------------- | ------- | ------------------------------------------------------------ |
+| `--xr-skeleton-delay`               | `250ms` | Grace period before the skeleton becomes visible.            |
+| `--xr-skeleton-min-duration`        | `300ms` | Minimum hold after the grace delay for controlled `loading`. |
+| `--xr-skeleton-transition-duration` | `150ms` | Fade-in duration once the delay ends.                        |
 
 - **Delay:** Keeps the skeleton hidden during the grace period. Fast loads that resolve within this window skip the skeleton completely.
 - **Minimum duration:** Holds a visible skeleton long enough to read as intentional. Content arriving inside this window waits until the minimum duration completes; content arriving later swaps immediately.
@@ -38,9 +36,11 @@ All three tokens are inheritable CSS custom properties, configured like any othe
 
 Set `--xr-skeleton-min-duration: 0ms` to disable the minimum hold and swap synchronously when content is ready.
 
-## Nested skeletons reveal immediately
+## Nested skeletons
 
-When a parent skeleton resolves and a nested `<Skeleton>` takes over a Stitch that was already on screen, that child acts as a **Continuation**. It appears immediately with no grace delay and no fade, avoiding a blank gap for a region the user already saw. This behavior is automatic.
+When a child takes over a Stitch, it can [continue the parent's Reveal](./nested-skeletons.md#continuous-reveal) without restarting the delay or fade. A controlled child also counts time spent as a Stitch toward its minimum hold. With the defaults, if the Stitch mounts at 0ms and the child takes over at 100ms, content ready at 300ms appears at 550ms. Content ready at 900ms appears immediately.
+
+Set timing tokens on `:root` or an ancestor wrapping the parent `<Skeleton>` so they apply across the swap. A fresh load gets its own delay and hold. For streamed HTML, CSS handles the delay and fade before hydration. React counts the hold from the first client mount.
 
 ## Reduced motion
 

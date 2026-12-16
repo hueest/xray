@@ -1,11 +1,11 @@
 import {
   type ReactNode,
-  type Ref,
+  type RefObject,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
 } from 'react'
 import { BOUNDARY_ATTR, type Plate } from './plate.ts'
@@ -13,8 +13,7 @@ import {
   collectStitchNames,
   type FixtureOutOfDate,
   isRenderProp,
-  isStitchLive,
-  markStitchesLive,
+  stitchHost,
   renderPlate,
   resolveContent,
   type SkeletonProps,
@@ -128,6 +127,8 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
     cropWidth,
   } = props
   const manual = props.root === 'manual'
+  const hostRef = useRef<HTMLDivElement>(null)
+  const host = stitchHost(plate, manual)
   const lightBoxOn = useLightBox(plate.name)
   const livePlate = useLivePlate(plate)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -144,35 +145,14 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
     if (!renderProp) return undefined
     return globalThis.__XRAY__?.internal.fixtures?.registerSite?.(plate.name)
   }, [renderProp, plate.name])
-  // Instant-reveal Continuation (ADR 0020); mark from `livePlate` so hot-swapped Stitches register.
-  const [instant] = useState(() => isStitchLive(plate.name))
-  useEffect(() => {
-    if (!showSkeleton) return undefined
-    return markStitchesLive(collectStitchNames(livePlate.chunks))
-  }, [showSkeleton, livePlate.chunks])
-  // Report visible Stitches to the HUD under both loading and Light Box, separate from Continuation.
-  useEffect(() => {
-    if (!showSkeleton && !lightBoxOn) return undefined
-    return globalThis.__XRAY__?.internal.stitched?.(
-      plate.name,
-      collectStitchNames(livePlate.chunks),
-    )
-  }, [showSkeleton, lightBoxOn, livePlate.chunks, plate.name])
-  const skeleton = (
-    <PlateView
-      plate={livePlate}
-      css={css}
-      fallback={fallback}
-      rootRef={rootRef}
-      instant={instant}
-    />
-  )
+  const skeleton = <PlateView plate={livePlate} css={css} fallback={fallback} rootRef={rootRef} />
   if (lightBoxOn) return skeleton
   const content = (
     <Content<T>
       plate={plate}
       delay={delay}
       manual={manual}
+      hostRef={host ? hostRef : undefined}
       data={data}
       captureWalker={captureWalker}
       maxNodes={maxNodes}
@@ -185,19 +165,28 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
     </Content>
   )
   // Keep one Suspense fallback across both `loading` and lazy-chunk suspension to avoid remounts (ADR 0002).
-  if (suspense)
-    return (
-      <Suspense fallback={skeleton}>
-        <SuspendWhileLoading loading={showSkeleton} />
-        {content}
-      </Suspense>
-    )
-  if (showSkeleton) return skeleton
-  return content
+  const view = suspense ? (
+    <Suspense fallback={skeleton}>
+      <SuspendWhileLoading loading={showSkeleton} />
+      {content}
+    </Suspense>
+  ) : showSkeleton ? (
+    skeleton
+  ) : (
+    content
+  )
+  if (!host) return view
+  const boundary = { [BOUNDARY_ATTR]: plate.name }
+  return (
+    <div {...host} {...boundary} ref={hostRef}>
+      {view}
+    </div>
+  )
 }
 
 interface ContentProps<T> {
   plate: Plate
+  hostRef?: RefObject<HTMLDivElement | null>
   delay?: number
   manual: boolean
   data?: T
@@ -233,6 +222,7 @@ function collectLimits(
 // `root="auto"` marks the Stitch boundary with a `display:contents` wrapper (ADR 0006).
 function CaptureBoundary<T>({
   plate,
+  hostRef,
   delay,
   children,
   data,
@@ -244,22 +234,45 @@ function CaptureBoundary<T>({
   cropWidth,
 }: ContentProps<T>) {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return undefined
-    return globalThis.__XRAY__?.internal.captured(plate.name, el, {
-      delay,
-      walker: captureWalker,
-      mode: 'auto',
-      collect: collectLimits(maxNodes, maxBreadth, maxDepth),
-      crop: { height: cropHeight, width: cropWidth },
+  // Suspense cleans up layout effects when it hides content, even if the host stays mounted.
+  useLayoutEffect(() => {
+    const capture = (el: Element) =>
+      globalThis.__XRAY__?.internal.captured(plate.name, el, {
+        delay,
+        walker: captureWalker,
+        mode: 'auto',
+        collect: collectLimits(maxNodes, maxBreadth, maxDepth),
+        crop: { height: cropHeight, width: cropWidth },
+      })
+    if (!hostRef) return ref.current ? capture(ref.current) : undefined
+    // The parent host's ref attaches after its children's layout effects.
+    let active = true
+    let dispose: (() => void) | undefined
+    queueMicrotask(() => {
+      if (active && hostRef.current) dispose = capture(hostRef.current)
     })
-  }, [plate.name, delay, captureWalker, maxNodes, maxBreadth, maxDepth, cropHeight, cropWidth])
+    return () => {
+      active = false
+      dispose?.()
+    }
+  }, [
+    plate.name,
+    hostRef,
+    delay,
+    captureWalker,
+    maxNodes,
+    maxBreadth,
+    maxDepth,
+    cropHeight,
+    cropWidth,
+  ])
   const effective = useFixtureData<T>(plate.name, data, isRenderProp<T>(children))
+  const content = resolveContent<T>(children, effective)
+  if (hostRef) return content
   const attrs = { [BOUNDARY_ATTR]: plate.name, style: { display: 'contents' } as const }
   return (
     <div {...attrs} ref={ref}>
-      {resolveContent<T>(children, effective)}
+      {content}
     </div>
   )
 }
@@ -318,29 +331,25 @@ function PlateView({
   fallback,
   nested = false,
   rootRef,
-  instant,
 }: {
   plate: Plate
   css?: string
   fallback?: ReactNode
   nested?: boolean
-  rootRef?: Ref<HTMLDivElement>
-  instant?: boolean
+  rootRef?: RefObject<HTMLDivElement | null>
 }) {
+  // Report visible direct Stitches to the HUD across loading, Suspense, and Light Box.
+  useEffect(() => {
+    if (nested) return undefined
+    return globalThis.__XRAY__?.internal.stitched?.(plate.name, collectStitchNames(plate.chunks))
+  }, [nested, plate.chunks, plate.name])
   useEffect(() => {
     const store = globalThis.__XRAY__?.internal.plates
     if (!store || !plate.refs) return
     for (const [name, child] of Object.entries(plate.refs)) store.seed(name, child)
   }, [plate.refs])
   if (!plate.chunks) return <>{fallback ?? null}</>
-  return renderPlate(
-    plate,
-    (name) => <RefNode name={name} staticRefs={plate.refs} />,
-    nested,
-    rootRef,
-    instant,
-    css,
-  )
+  return renderPlate(plate, (name) => <RefNode name={name} staticRefs={plate.refs} />, rootRef, css)
 }
 
 // Subscribe Stitches to the live store so child captures Hot-swap inside mounted parents.

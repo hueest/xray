@@ -1,9 +1,7 @@
-import { type ReactNode, type Ref, Suspense, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, Suspense, useRef } from 'react'
 import type { Plate } from './plate.ts'
 import {
-  collectStitchNames,
-  isStitchLive,
-  markStitchesLive,
+  stitchHost,
   type FixtureOutOfDate,
   renderPlate,
   resolveContent,
@@ -24,26 +22,20 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
   const { plate, css, loading = false, suspense = false, fallback, children, data } = props
   const rootRef = useRef<HTMLDivElement | null>(null)
   const showSkeleton = useSkeletonTiming(loading, rootRef)
-  // Read once on mount before the parent's unmark effect clears a live Stitch (ADR 0020).
-  const [instant] = useState(() => isStitchLive(plate.name))
-  // Keyed on `showSkeleton` so direct Stitches stay marked through the min-duration hold (ADR 0016).
-  useEffect(() => {
-    if (!showSkeleton) return undefined
-    return markStitchesLive(collectStitchNames(plate.chunks))
-  }, [showSkeleton, plate.chunks])
-  const skeleton = (
-    <PlateView plate={plate} css={css} fallback={fallback} rootRef={rootRef} instant={instant} />
-  )
+  const skeleton = <PlateView plate={plate} css={css} fallback={fallback} rootRef={rootRef} />
   // Keep one Suspense fallback across both `loading` and lazy-chunk suspension to avoid remounts (ADR 0002).
-  if (suspense)
-    return (
-      <Suspense fallback={skeleton}>
-        <SuspendWhileLoading loading={showSkeleton} />
-        {resolveContent<T>(children, data)}
-      </Suspense>
-    )
-  if (showSkeleton) return skeleton
-  return <>{resolveContent<T>(children, data)}</>
+  const view = suspense ? (
+    <Suspense fallback={skeleton}>
+      <SuspendWhileLoading loading={showSkeleton} />
+      {resolveContent<T>(children, data)}
+    </Suspense>
+  ) : showSkeleton ? (
+    skeleton
+  ) : (
+    resolveContent<T>(children, data)
+  )
+  const host = stitchHost(plate, props.root === 'manual')
+  return host ? <div {...host}>{view}</div> : view
 }
 
 function PlateView({
@@ -51,35 +43,29 @@ function PlateView({
   css,
   fallback,
   rootRef,
-  instant,
 }: {
   plate: Plate
   css?: string
   fallback?: ReactNode
-  rootRef?: Ref<HTMLDivElement>
-  instant?: boolean
+  rootRef?: RefObject<HTMLDivElement | null>
 }) {
   if (!plate.chunks) return <>{fallback ?? null}</>
-  return renderStatic(plate, false, rootRef, instant, css)
+  return renderStatic(plate, rootRef, css)
 }
 
-// Resolve Stitches statically via `refs` (ADR 0006); `instant` and inline `css` apply to the outermost root only.
+// Resolve Stitches statically via `refs` (ADR 0006); inline `css` applies to the outermost root only.
 function renderStatic(
   plate: Plate,
-  nested: boolean,
-  rootRef?: Ref<HTMLDivElement>,
-  instant?: boolean,
+  rootRef?: RefObject<HTMLDivElement | null>,
   css?: string,
 ): ReactNode {
   return renderPlate(
     plate,
     (name) => {
       const child = plate.refs?.[name]
-      return child ? renderStatic(child, true) : null
+      return child ? renderStatic(child) : null
     },
-    nested,
     rootRef,
-    instant,
     css,
   )
 }

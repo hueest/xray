@@ -57,7 +57,7 @@ _Avoid_: walk, gather, cap
 
 ### Continuation
 
-A standalone `<Skeleton>` that takes over a Stitch a parent skeleton was already rendering. Because the region was already visible on screen, it reveals immediately with no grace delay or fade. Detected through a live-stitch registry rather than wall-clock timing.
+A standalone `<Skeleton>` that takes over a Stitch while keeping its Reveal progress. A visible Stitch stays visible, a fading Stitch keeps fading in, and a hidden Stitch waits out the remaining grace delay.
 _Avoid_: handoff, remount, resume
 
 ### Coverage

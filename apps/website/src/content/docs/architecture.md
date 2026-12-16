@@ -62,7 +62,7 @@ flowchart TD
     bones["Skeleton: inject Chunks; mount child Plates at Stitches"]
     content["Content: mount children (and trigger Capture in dev)"]
     gates["@media Gates show one View per width (no JS, SSR-safe)"]
-    reveal["Reveal: grace delay, min duration, fade (instant for Continuations)"]
+    reveal["Reveal: grace delay, minimum hold, continuous for Stitches"]
 
     artifact --> vm
     vm --> tree --> sk
@@ -76,7 +76,9 @@ flowchart TD
 
 Importing `virtual:xray/plates/<name>` triggers the **Bake**: the plugin reads `src/plates/<name>.ts`, lowers its tree into pre-serialized HTML `Chunk[]` runs with mount points for Stitches, and emits two side-effect CSS imports (`virtual:xray/base.css` and the Plate's scoped CSS). Framework adapters inject HTML strings instead of walking trees or injecting `<style>` tags, and Vite's CSS pipeline extracts, caches, and deduplicates the base stylesheet automatically.
 
-At runtime, `<Skeleton>` displays the skeleton while `loading` or suspended and mounts children only when ready. Browser `@media` Gates pick the matching View with no JavaScript width measurement, keeping server and client markup identical for SSR. **Reveal** timing uses CSS custom properties for the grace delay, minimum visible duration, and swap fade; a child `<Skeleton>` replacing a still-visible Stitch (**Continuation**) reveals immediately without re-paying the delay.
+At runtime, `<Skeleton>` displays the skeleton while `loading` or suspended. Browser `@media` Gates pick the matching View without JavaScript width measurement. CSS controls the grace delay and fade. The React adapter enforces a minimum hold for explicit `loading`.
+
+An automatic parent with Stitches keeps a `display: contents` host outside its Suspense boundary. CSS tracks Reveal progress by Stitch name on the host, so [Continuations](/guides/nested-skeletons/#continuous-reveal) keep their delay and fade even across streamed replacements before hydration. React records each Stitch's first client mount on the same host so a controlled child inherits the remaining [minimum hold](/guides/display-timing/). Leaf Plates and manual roots skip the host.
 
 When using `@hueest/xray/core` outside the Vite plugin, CSS passes explicitly: `captureElement` returns `{ plate, css }`, which renders via `renderPlateHtml(plate, composeCss(css))` or `<Skeleton css={composeCss(css)}>`.
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { type ComponentType, type ReactNode, Suspense, act } from 'react'
+import { type ComponentType, type ReactNode, StrictMode, Suspense, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, assert, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
@@ -26,7 +26,6 @@ function mockSkeletonTokens(minDurationMs: number) {
 
 import { PLATE_VERSION, type Plate, composeCss } from './plate.ts'
 import { serializePlate } from './chunk.ts'
-import { isStitchLive, markStitchesLive } from './react.core.tsx'
 import { Skeleton as ProdSkeleton, type SkeletonProps } from './react.tsx'
 import { Skeleton as DevSkeleton } from './react.dev.tsx'
 
@@ -78,16 +77,8 @@ beforeEach(() => {
   mockSkeletonTokens(0)
 })
 
-afterEach(async () => {
+afterEach(() => {
   act(() => root.unmount())
-  // Unmounting runs every Skeleton's mark cleanup (ADR 0020), but the cleanup defers
-  // its decrement to a microtask; drain the queue so the live-stitch registry is
-  // back to empty before asserting no entry leaked across tests.
-  await Promise.resolve()
-  expect(isStitchLive('news-feed')).toBe(false)
-  expect(isStitchLive('dashboard')).toBe(false)
-  expect(isStitchLive('child')).toBe(false)
-  expect(isStitchLive('grandchild')).toBe(false)
   container.remove()
   globalThis.__XRAY__ = undefined
   vi.restoreAllMocks()
@@ -412,6 +403,38 @@ describe.each([
 })
 
 describe('Skeleton (dev) — capture', () => {
+  it('disposes capture while Suspense hides ready content and resumes on the same host', async () => {
+    const dispose = vi.fn()
+    const captured = vi.fn((_name: string, _el: Element) => dispose)
+    globalThis.__XRAY__ = { internal: { captured } }
+    const pending = Promise.withResolvers<void>()
+    let ready = true
+    function Content() {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- React Suspense protocol.
+      if (!ready) throw pending.promise
+      return <article>Real content</article>
+    }
+    const view = () => (
+      <DevSkeleton plate={parent} suspense>
+        <Content />
+      </DevSkeleton>
+    )
+    await act(async () => root.render(view()))
+    const host = container.firstElementChild
+    expect(captured.mock.calls[0]?.[1]).toBe(host)
+    ready = false
+    await act(async () => root.render(view()))
+    expect(host?.querySelector('[data-xr-root="dashboard"]')).not.toBeNull()
+    expect(dispose).toHaveBeenCalledOnce()
+    await act(async () => {
+      ready = true
+      pending.resolve()
+      await pending.promise
+    })
+    expect(captured.mock.calls[1]?.[1]).toBe(host)
+    expect(host?.querySelector('[data-xr-root="dashboard"]')).toBeNull()
+  })
+
   it('notifies the capture hook when content becomes ready, and disposes on unmount', () => {
     const dispose = vi.fn()
     const captured = vi.fn<(name: string, el: Element, opts?: { delay?: number }) => () => void>(
@@ -845,6 +868,35 @@ describe('light box (dev toggle)', () => {
     act(() => globalThis.__XRAY__?.internal.lightbox?.set(false))
     expect(disposeStitched).toHaveBeenCalledTimes(2)
   })
+
+  it('reports stitch presence while a <Skeleton suspense> boundary is suspended', () => {
+    const disposeStitched = vi.fn()
+    const stitched = vi.fn<(parent: string, names: readonly string[]) => () => void>(
+      () => disposeStitched,
+    )
+    globalThis.__XRAY__ = {
+      internal: {
+        captured: () => undefined,
+        stitched,
+      },
+    }
+    const pending = new Promise<void>(() => {})
+    function Suspended(): ReactNode {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- React Suspense protocol.
+      throw pending
+    }
+
+    render(
+      <DevSkeleton plate={parent} suspense>
+        <Suspended />
+      </DevSkeleton>,
+    )
+    expect(stitched).toHaveBeenCalledWith('dashboard', ['news-feed'])
+    expect(disposeStitched).not.toHaveBeenCalled()
+
+    act(() => root.render(<div />))
+    expect(disposeStitched).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('live plate store (dev hot-swap without remount)', () => {
@@ -1000,154 +1052,31 @@ describe.each([
   },
 )
 
-// ADR 0020: a standalone <Skeleton> replacing a stitch a still-showing parent was
-// just rendering must reveal INSTANTLY (data-xr-instant) so the continuing bones
-// do not flash away and back. An independent nested skeleton (never a live stitch)
-// keeps the normal delay. Run against both adapters: the registry + the
-// register/read live in the shared/prod path, and the attr lands in BASE_CSS.
 describe.each([
   ['production', ProdSkeleton],
   ['dev', DevSkeleton],
-] as [string, ComponentType<SkeletonProps<unknown>>][])(
-  'Skeleton instant reveal — stitch continuation (%s)',
-  (_label, Skeleton) => {
-    // `parent` stitches `news-feed`; `child` IS the `news-feed` plate. A standalone
-    // <Skeleton plate={child}> therefore shares the stitch's name.
-    it('marks the re-mounted child root data-xr-instant when it continues a live stitch', () => {
-      // Parent is showing its skeleton; its effect marks `news-feed` live.
-      render(<Skeleton plate={parent} loading />)
-      expect(container.querySelector('[data-xr-root="news-feed"]')).not.toBeNull()
-      // …but the stitched child is NESTED, so it carries no data-xr-instant (it
-      // inherits the parent reveal). Only an outermost continuation gets the attr.
-      expect(
-        container.querySelector('[data-xr-root="news-feed"]')?.hasAttribute('data-xr-instant'),
-      ).toBe(false)
-
-      // Parent resolves; its content mounts a standalone child Skeleton for the same
-      // plate. min-duration is 0 (beforeEach), so the swap is synchronous: the child
-      // first-renders and reads the live stitch BEFORE the parent's unmark effect.
-      act(() => {
-        root.render(
-          <Skeleton plate={parent} loading={false}>
-            <Skeleton plate={child} loading />
-          </Skeleton>,
-        )
-      })
-      const childRoot = container.querySelector('[data-xr-root="news-feed"]')
-      expect(childRoot).not.toBeNull()
-      // The continuation: an OUTERMOST root carrying data-xr-instant.
-      expect(childRoot?.hasAttribute('data-xr-instant')).toBe(true)
-    })
-
-    it('does NOT mark an independent nested skeleton (never a live stitch)', () => {
-      // A standalone child Skeleton with no parent skeleton ever showing it as a
-      // stitch — e.g. behind a tab. Its name was never marked live → normal delay.
-      render(<Skeleton plate={child} loading />)
-      const childRoot = container.querySelector('[data-xr-root="news-feed"]')
-      expect(childRoot).not.toBeNull()
-      expect(childRoot?.hasAttribute('data-xr-instant')).toBe(false)
-    })
-
-    it('clears the live mark when the parent unmounts, so a LATER-task mount is not instant', async () => {
-      render(<Skeleton plate={parent} loading />)
-      // Parent gone entirely (not resolved): the unmark cleanup runs.
-      act(() => root.render(<div />))
-      // The unmark is deferred to a microtask (ADR 0020), so a same-task continuation
-      // would still read it live. Drain it to model a genuinely LATER mount (a fresh
-      // standalone child seconds later, e.g. behind a tab) — which must NOT be instant.
-      await Promise.resolve()
-      act(() => root.render(<Skeleton plate={child} loading />))
-      expect(
-        container.querySelector('[data-xr-root="news-feed"]')?.hasAttribute('data-xr-instant'),
-      ).toBe(false)
-    })
-  },
-)
-
-// The cascade (ADR 0020): each level self-registers its DIRECT stitch as it becomes
-// a real Skeleton, so a grandchild gets instant when its parent (itself a
-// continuation) resolves. Tested on the prod adapter (shared path).
-describe('Skeleton instant reveal — cascade (ADR 0020)', () => {
-  // grandchild ← child(stitches grandchild) ← parent(stitches child)
-  const grandchild: Plate = serializePlate({
-    v: PLATE_VERSION,
-    name: 'grandchild',
-    tree: { kids: [{ cls: 'gc', leaf: 'box' }] },
-    css: '',
+] as [string, ComponentType<SkeletonProps<unknown>>][])('Stitch host (%s)', (_label, Skeleton) => {
+  it('keeps the host across controlled swaps in Strict Mode and leaves leaf Plates unwrapped', () => {
+    const view = (loading: boolean) => (
+      <StrictMode>
+        <Skeleton plate={parent} loading={loading}>
+          <Skeleton plate={child} loading />
+        </Skeleton>
+      </StrictMode>
+    )
+    render(view(true))
+    const host = container.querySelector('[data-xr-host]')
+    expect(host).not.toBeNull()
+    render(view(false))
+    expect(container.firstElementChild).toBe(host)
+    expect(host?.firstElementChild?.getAttribute('data-xr-root')).toBe('news-feed')
   })
-  const childWithGrand: Plate = {
-    ...serializePlate({
-      v: PLATE_VERSION,
-      name: 'child',
-      tree: { kids: [{ leaf: 'text-line' }, { ref: 'grandchild' }] },
-      css: '',
-    }),
-    refs: { grandchild },
-  }
-  const topParent: Plate = {
-    ...serializePlate({
-      v: PLATE_VERSION,
-      name: 'top',
-      tree: { kids: [{ ref: 'child' }] },
-      css: '',
-    }),
-    refs: { child: childWithGrand },
-  }
-
-  it('a grandchild gets instant when its (continuation) parent resolves', () => {
-    // Top showing: marks `child` live (its direct stitch). The grandchild is a
-    // nested stitch two levels down — not directly marked here.
-    render(<ProdSkeleton plate={topParent} loading />)
-
-    // Top resolves; content mounts a standalone `child` Skeleton (a continuation),
-    // which itself loads with content containing a standalone `grandchild` Skeleton.
-    act(() => {
-      root.render(
-        <ProdSkeleton plate={topParent} loading={false}>
-          <ProdSkeleton plate={childWithGrand} loading>
-            {null}
-          </ProdSkeleton>
-        </ProdSkeleton>,
-      )
-    })
-    // The child continuation is instant (it continued top's `child` stitch)…
-    const childRoot = container.querySelector('[data-xr-root="child"]')
-    expect(childRoot?.hasAttribute('data-xr-instant')).toBe(true)
-    // …and while it shows, it marks ITS direct stitch `grandchild` live. Now resolve
-    // the child: its content mounts a standalone grandchild Skeleton.
-    act(() => {
-      root.render(
-        <ProdSkeleton plate={topParent} loading={false}>
-          <ProdSkeleton plate={childWithGrand} loading={false}>
-            <ProdSkeleton plate={grandchild} loading />
-          </ProdSkeleton>
-        </ProdSkeleton>,
-      )
-    })
-    const gcRoot = container.querySelector('[data-xr-root="grandchild"]')
-    expect(gcRoot).not.toBeNull()
-    expect(gcRoot?.hasAttribute('data-xr-instant')).toBe(true)
-  })
-})
-
-// Parity (ADR 0020 constraint): a top-level skeleton with no live-stitch
-// continuation renders byte-identically to a baseline with the feature absent —
-// i.e. it carries no data-xr-instant and its markup is unchanged.
-describe('Skeleton instant reveal — non-instant parity (ADR 0020)', () => {
-  it('a stitched (nested) child never carries data-xr-instant even under an instant parent', () => {
-    // Even when the OUTERMOST root is a continuation, the nested stitch must not get
-    // the attr (it inherits the parent reveal; only the outermost root is marked).
-    // Force the outermost `dashboard` plate to read as a live stitch so its first
-    // render is instant, then assert the marker stays on the outermost root only.
-    const dispose = markStitchesLive(['dashboard'])
-    render(<ProdSkeleton plate={parent} loading />)
-    expect(
-      container.querySelector('[data-xr-root="dashboard"]')?.hasAttribute('data-xr-instant'),
-    ).toBe(true)
-    // The nested news-feed stitch stays clean.
-    expect(
-      container.querySelector('[data-xr-root="news-feed"]')?.hasAttribute('data-xr-instant'),
-    ).toBe(false)
-    dispose()
+  it('keeps manual roots wrapper-free', () => {
+    render(
+      <Skeleton plate={parent} root="manual">
+        {({ ref }) => <section ref={ref} />}
+      </Skeleton>,
+    )
+    expect(container.firstElementChild?.localName).toBe('section')
   })
 })

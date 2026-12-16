@@ -3,13 +3,7 @@ import { type ReactNode, act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  collectStitchNames,
-  isStitchLive,
-  markStitchesLive,
-  renderPlate,
-  useSkeletonTiming,
-} from './react.core.tsx'
+import { collectStitchNames, renderPlate, useSkeletonTiming } from './react.core.tsx'
 import { PLATE_VERSION, type Plate } from './plate.ts'
 import { serializePlate } from './chunk.ts'
 
@@ -258,72 +252,6 @@ describe('useSkeletonTiming (ADR 0016 min-duration hold)', () => {
   })
 })
 
-// The disposer defers its decrement to a microtask (so a same-task continuation
-// still reads the stitch live); drain the queue before asserting it cleared.
-const flushMicrotasks = () => Promise.resolve()
-
-describe('live-stitch registry (ADR 0020)', () => {
-  it('marks and unmarks a stitch name, ref-counted', async () => {
-    expect(isStitchLive('child')).toBe(false)
-    const dispose = markStitchesLive(['child'])
-    expect(isStitchLive('child')).toBe(true)
-    dispose()
-    await flushMicrotasks()
-    expect(isStitchLive('child')).toBe(false)
-  })
-
-  it('defers the unmark to a microtask so a same-task continuation still reads it live', async () => {
-    const dispose = markStitchesLive(['child'])
-    dispose()
-    // Synchronously within the same task the entry is STILL live: a continuation
-    // that flips `loading` a tick after the parent resolves (a mount effect, not
-    // the same commit) reads it before the deferred decrement runs (ADR 0020).
-    expect(isStitchLive('child')).toBe(true)
-    await flushMicrotasks()
-    // Once the task's microtask queue drains, the entry is gone — it cannot keep a
-    // name live into a later macrotask (a tab, a network-paced mount).
-    expect(isStitchLive('child')).toBe(false)
-  })
-
-  it('ref-counts concurrent marks of the same name (stays live until every disposer runs)', async () => {
-    const a = markStitchesLive(['child'])
-    const b = markStitchesLive(['child'])
-    expect(isStitchLive('child')).toBe(true)
-    a()
-    await flushMicrotasks()
-    // One showing parent unmarked, another still shows the stitch → still live.
-    expect(isStitchLive('child')).toBe(true)
-    b()
-    await flushMicrotasks()
-    expect(isStitchLive('child')).toBe(false)
-  })
-
-  it('handles several names per mark independently', async () => {
-    const dispose = markStitchesLive(['a', 'b'])
-    expect(isStitchLive('a')).toBe(true)
-    expect(isStitchLive('b')).toBe(true)
-    expect(isStitchLive('c')).toBe(false)
-    dispose()
-    await flushMicrotasks()
-    expect(isStitchLive('a')).toBe(false)
-    expect(isStitchLive('b')).toBe(false)
-  })
-
-  it('an extra disposer call does not drive the count negative or revive a name', async () => {
-    const dispose = markStitchesLive(['child'])
-    dispose()
-    dispose()
-    await flushMicrotasks()
-    expect(isStitchLive('child')).toBe(false)
-    // A fresh mark after over-disposing must still register cleanly (count starts at 0).
-    const again = markStitchesLive(['child'])
-    expect(isStitchLive('child')).toBe(true)
-    again()
-    await flushMicrotasks()
-    expect(isStitchLive('child')).toBe(false)
-  })
-})
-
 describe('collectStitchNames (ADR 0020)', () => {
   it('returns [] for a stitch-free plate', () => {
     const plate: Plate = serializePlate({
@@ -369,7 +297,7 @@ describe('renderPlate (Phase 2 template chunk)', () => {
       name: 'feed',
       chunks: [{ t: '<div class="xr-node xr-leaf xr-leaf-box xr-feed-1"></div>', n: 3 }],
     }
-    render(renderPlate(plate, () => null, false))
+    render(renderPlate(plate, () => null))
     // The cell HTML is injected `n` times as one display:contents island.
     expect(container.querySelectorAll('.xr-feed-1')).toHaveLength(3)
   })
@@ -388,7 +316,7 @@ describe('renderPlate: the explicit css parameter', () => {
       name: 'my-banner',
       chunks: ['<div class="xr-node xr-leaf xr-leaf-text-line xr-my-banner-1"></div>'],
     }
-    render(renderPlate(plate, () => null, false))
+    render(renderPlate(plate, () => null))
     expect(container.querySelector('style')).toBeNull()
     const rootEl = container.querySelector('[data-xr-root="my-banner"]')
     expect(rootEl?.getAttribute('aria-hidden')).toBe('true')
@@ -403,7 +331,7 @@ describe('renderPlate: the explicit css parameter', () => {
       name: 'dashboard',
       chunks: [{ c: 'xr-node xr-wrap', k: [{ r: 'child' }] }],
     }
-    render(renderPlate(plate, () => null, false))
+    render(renderPlate(plate, () => null))
     expect(container.querySelector('style')).toBeNull()
   })
 
@@ -414,7 +342,7 @@ describe('renderPlate: the explicit css parameter', () => {
       chunks: ['<div class="xr-node xr-leaf xr-leaf-text-line xr-my-banner-1"></div>'],
     }
     const css = '@keyframes xr-pulse {} [data-xr-root] .xr-my-banner-1 { width: 10px }'
-    render(renderPlate(plate, () => null, false, undefined, undefined, css))
+    render(renderPlate(plate, () => null, undefined, css))
     const style = container.querySelector('style')
     expect(style?.textContent).toContain('width: 10px')
     expect(style?.textContent).toContain('@keyframes xr-pulse')
@@ -427,7 +355,7 @@ describe('renderPlate: the explicit css parameter', () => {
       name: 'dashboard',
       chunks: [{ c: 'xr-node xr-wrap', k: [{ r: 'child' }] }],
     }
-    render(renderPlate(plate, () => null, false, undefined, undefined, '.xr-wrap { gap: 4px }'))
+    render(renderPlate(plate, () => null, undefined, '.xr-wrap { gap: 4px }'))
     expect(container.querySelector('style')?.textContent).toContain('gap: 4px')
   })
 
@@ -440,7 +368,7 @@ describe('renderPlate: the explicit css parameter', () => {
       chunks: ['<div class="xr-node xr-leaf xr-leaf-text-line"></div>'],
     }
     const evil = '.x { width: 1px }</style><img src=x onerror="globalThis.__xrPwned=1">'
-    render(renderPlate(plate, () => null, false, undefined, undefined, evil))
+    render(renderPlate(plate, () => null, undefined, evil))
     expect(container.querySelector('img')).toBeNull()
     expect(container.querySelector('style')?.textContent).toContain('width: 1px')
   })

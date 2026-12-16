@@ -1754,6 +1754,8 @@ describe('renderPlateModule', () => {
     expect(code).toContain('Object.assign(')
     expect(code).toContain(`"news-feed": __xr0`)
     expect(code).toContain(`"content-cards": __xr1`)
+    expect(code.match(/@property --xr-news-feed-reveal\b/g)).toHaveLength(1)
+    expect(code).toContain('@property --xr-content-cards-reveal')
     // The ref-bearing shape still ends with the css named export.
     expect(code).toContain('export const css = ')
   })
