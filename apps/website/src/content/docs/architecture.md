@@ -40,7 +40,7 @@ flowchart TD
 Capture then runs four stages:
 
 - **Collect** chooses capture roots, stops at nested `<Skeleton>` boundaries (recording each as a **Stitch** reference), and enforces breadth, depth, and node-count limits by refusing oversized subtrees instead of truncating them.
-- **Measure** is the only stage that touches the browser DOM. It walks the subtree once, snapshots geometry, text Ink, and computed styles onto the **Light-DOM** intermediate representation (IR), and copies matching author CSS rules rewritten to plate-local identifiers while preserving cascade order.
+- **Measure** is the only stage that touches the browser DOM. It walks the subtree once, snapshots geometry, text Ink, and computed styles onto the **Light-DOM** intermediate representation (IR), and copies matching author CSS rules rewritten to plate-local identifiers while preserving cascade order. Browser margins and list indentation that a `div` would lose sit below author rules and resets.
 - **Distil** trims the IR through a fixed sequence of passes: `Walker` (custom rules), `Mark-ink` (classify what each node paints), `Glyph-fold` (fold letter-sized icons into text runs), `Flatten` (collapse redundant wrappers), `Superset` (drop Bones covered by a solid Bone), `Crop` (drop Bones past the visible fold), and `Template` (compress uniform sibling runs). Every pass except `Template` only attaches **Annotations**; `Template` collapses matching sibling cells in place and records the repeat count.
 - **Serialize** runs in the browser over the full per-Plate bundle so analysis geometry never crosses the wire. It realizes Annotations, content-addresses CSS rules into per-plate classes (**Classify**), and attaches `@media` **Gates** to each View.
 

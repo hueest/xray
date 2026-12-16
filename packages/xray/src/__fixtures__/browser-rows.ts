@@ -13,8 +13,6 @@ const BFLEX = '<div class="b" style="flex: 1; height: 20px; background: #ccc"></
 const BCELL = '<div class="b" style="height: 20px; background: #ccc"></div>'
 const BTN = 'padding: 12px 24px; border: 1px solid #888; background: #eee; font: inherit'
 const CARD = 'padding: 12px; border: 1px solid #888'
-const BUTTON_STYLES =
-  "A button kept as a container doesn't get the browser's own button styles: border-box sizing and centered text."
 
 export interface Row {
   name: string
@@ -222,14 +220,14 @@ export const ROWS: Row[] = [
     html: `<button class="t">${LABEL}</button>`,
     css: `.t { width: 100%; ${BTN} }`,
     bones: ['text-line .t'],
-    gap: BUTTON_STYLES,
+    gap: "The button container loses the browser's border-box sizing and centered text.",
   },
   {
     name: 'wrapping button at flex 1',
     html: `<div class="c"><button class="t">${MED}</button>${B80}</div>`,
     css: `.c { display: flex; gap: 8px } .t { flex: 1; ${BTN} }`,
     bones: ['text-block .t', 'box .b'],
-    gap: BUTTON_STYLES,
+    gap: "The full-width reflow grid keeps its text track at the start even with the button's centered text.",
   },
   {
     name: 'text at max-width',
@@ -368,12 +366,53 @@ export const ROWS: Row[] = [
     bones: ['box .b', 'text-line .t'],
   },
   {
+    name: 'reset defaults',
+    html: '<h1>Title</h1><p>Summary</p><ul><li>Item</li></ul><button>Save</button>',
+    css: `@layer base { * { margin: 0; padding: 0; box-sizing: border-box } h1 { font: inherit } button { text-align: inherit; font: inherit; border: 0; background: none } } button { width: 100% }`,
+    bones: ['text-line h1', 'text-line p', 'text-line li', 'text-line button'],
+    checkY: true,
+  },
+  {
+    name: 'author overrides browser defaults',
+    html: '<h1>Title</h1><p>Summary</p><ol><li>Item</li></ol><button>Save</button>',
+    css: `h1 { font-size: 20px; margin: 4px } p { margin-block: 6px } ol { padding-inline-start: 18px } button { ${BTN}; width: 60%; text-align: right; box-sizing: content-box }`,
+    bones: ['text-line h1', 'text-line p', 'text-line li', 'text-line button'],
+    checkY: true,
+  },
+  {
+    name: 'browser margins on quotes, figures, preformatted text and definitions',
+    html: '<blockquote>Quote</blockquote><figure>Figure</figure><pre>Code</pre><dl><dt>Term</dt><dd>Definition</dd></dl>',
+    css: '',
+    bones: [
+      'text-line blockquote',
+      'text-line figure',
+      'text-line pre',
+      'text-line dt',
+      'text-line dd',
+    ],
+    checkY: true,
+  },
+  {
+    name: 'paragraph margins without reset',
+    html: '<p class="p1">Paragraph 1</p><p class="p2">Paragraph 2</p><p class="p3">Paragraph 3</p>',
+    css: '',
+    bones: ['text-line .p1', 'text-line .p2', 'text-line .p3'],
+    checkY: true,
+  },
+  {
+    name: 'heading margins without reset',
+    html: '<h1 class="h1">Section</h1><p class="p1">Summary line</p>',
+    css: '',
+    bones: ['text-line .h1', 'text-line .p1'],
+    checkY: true,
+  },
+  {
     name: 'bare paragraphs without reset',
     html: '<p class="p1">First paragraph</p><p class="p2">Second paragraph</p><p class="p3">Third paragraph</p>',
     css: '',
     bones: ['text-line .p1', 'text-line .p2', 'text-line .p3'],
     checkY: true,
-    gap: 'Browser default margins on <p> are not carried when no author rule sets them.',
+    gap: 'Template gives the first paragraph a wider Bone than its captured text.',
   },
   {
     name: 'bare unordered list without reset',
@@ -381,7 +420,6 @@ export const ROWS: Row[] = [
     css: '',
     bones: ['text-line .i1', 'text-line .i2'],
     checkY: true,
-    gap: 'Browser default padding and margins on <ul> are not carried.',
   },
   {
     name: 'bare heading and paragraph without reset',
@@ -389,6 +427,5 @@ export const ROWS: Row[] = [
     css: '',
     bones: ['text-line .h1', 'text-line .p1'],
     checkY: true,
-    gap: 'Browser default margins on <h1> and <p> are not carried.',
   },
 ]

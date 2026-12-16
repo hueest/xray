@@ -63,7 +63,7 @@ it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
 })
 
 // Summed gzipped Plate size across ROWS in the largest engine; update on deliberate changes.
-const PLATE_BYTES = 20_037
+const PLATE_BYTES = 22_209
 
 it('keeps the Plates within a quarter of their recorded size', async () => {
   let bytes = 0

@@ -13,7 +13,42 @@ import {
   unwrapSelectorWrapper,
 } from './css.ts'
 import { type DiagnosticsCollector } from './diagnostics.ts'
-import { type StyleCache } from './style-cache.ts'
+import { pxValue, type StyleCache } from './style-cache.ts'
+
+function browserDefaults(node: IRNode & { el: Element }, styles: StyleCache): void {
+  const { el, decls } = node
+  const tag = el.localName
+  if (!/^(?:p|h[1-6]|ul|ol|dl|dd|blockquote|figure|pre)$/u.test(tag)) return
+  const cs = styles.get(el)
+  const covered = (prop: string) =>
+    decls.author?.some(
+      (rule) =>
+        !rule.media?.length &&
+        !rule.container?.length &&
+        rule.decls.some((d) => d.startsWith(`${prop}:`)),
+    )
+  const add = (prop: string, value: string) => {
+    if (value && value !== '0px' && !covered(prop)) decls.fallback.push(`${prop}: ${value}`)
+  }
+  if (tag === 'ul' || tag === 'ol') add('padding-inline-start', cs.paddingInlineStart)
+  if (tag === 'blockquote' || tag === 'figure' || tag === 'dd') {
+    add('margin-inline-start', cs.marginInlineStart)
+    if (tag === 'dd') return
+    add('margin-inline-end', cs.marginInlineEnd)
+  }
+  // Heading and pre nodes inherit the parent's font size because the Plate uses divs.
+  const font =
+    (tag.startsWith('h') || tag === 'pre') && el.parentElement && !covered('font-size')
+      ? styles.get(el.parentElement).fontSize
+      : cs.fontSize
+  const size = pxValue(font)
+  for (const side of ['start', 'end']) {
+    const prop = `margin-block-${side}`
+    const value = pxValue(cs.getPropertyValue(prop))
+    if (!value || covered(side === 'start' ? 'margin-top' : 'margin-bottom')) continue
+    add(prop, size ? `${Math.round((1000 * value) / size) / 1000}em` : `${value}px`)
+  }
+}
 
 function baseRules(nodes: readonly IRNode[], styles: StyleCache): PlateRule[] {
   const rules: PlateRule[] = []
@@ -580,7 +615,7 @@ export function copyRules(
   extraRules: readonly PlateRule[] = [],
   nodeById?: ReadonlyMap<number, IRNode>,
 ): PlateRule[] {
-  const rules: PlateRule[] = baseRules(nodes, styles)
+  const rules: PlateRule[] = []
   const elNodes = nodes.filter((n): n is IRNode & { el: Element } => n.el !== null)
   const found = collectStyleRules(doc, win, diagnostics)
   const index = indexRules(found, diagnostics)
@@ -686,9 +721,8 @@ export function copyRules(
       for (const id of rule.ids.length > 0 ? rule.ids : [0]) attachCarried(nodeById, id, rule)
   }
 
-  rules.push(...extraRules)
-
-  return rules
+  for (const node of elNodes) browserDefaults(node, styles)
+  return [...baseRules(nodes, styles), ...rules, ...extraRules]
 }
 
 function* allSelectors(index: RuleIndex): Generator<Selector> {
