@@ -29,26 +29,24 @@ import {
   StyleCache,
   type WalkState,
 } from './style-cache.ts'
-import { cropIR, flattenIR, foldGlyphRowsIR, markInk, supersetIR, templateIR } from './distil.ts'
+import {
+  cropIR,
+  finalizePolicyIR,
+  flattenIR,
+  foldGlyphRowsIR,
+  markInk,
+  simplifyIR,
+  supersetIR,
+  templateIR,
+} from './distil.ts'
+import type { CapturePolicy } from './presets.ts'
 import { alignTextBar, textBar } from './text-metrics.ts'
 import { copyRules } from './css-extract.ts'
 
 /** Options for capturing a live DOM subtree into a Plate. */
-export interface CaptureOptions {
+export interface CaptureOptions extends CaptureViewOptions {
   /** Plate name from the virtual-module specifier. */
   name: string
-  /** Collect limits (ADR 0022); refuse capture if the surviving tree exceeds any axis. */
-  collect?: CollectLimits
-  /** Plate-level Crop bounds from the Plate's top-left corner. Default: 2400px down, 150vw across. */
-  crop?: CropLimits
-  /** Optional capture-only programmable Walker (ADR 0018); never persisted. */
-  walker?: XrayCaptureWalker
-  /**
-   * Skip the Stitch guard on the top-level roots. Set true only for manual roots whose own
-   * `data-xr-boundary` bounds this plate; auto roots keep false so a direct-child nested
-   * `<Skeleton>` stitches instead of leaking inline (ADR 0006, ADR 0014).
-   */
-  captureRootIsBoundary?: boolean
 }
 
 // Capture-only DOM Hints; subordinate to the Stitch guard (ADR 0006, ADR 0018).
@@ -451,7 +449,7 @@ export type CollectLimits = {
 }
 
 /** Options for measuring a single View with `captureView` or `captureBundle`. */
-export interface CaptureViewOptions {
+export interface CaptureViewOptions extends CapturePolicy {
   /** Collect limits; throws `CaptureTooLargeError` before CSS extraction when exceeded. */
   collect?: CollectLimits
   /** Plate-level Crop bounds from the Plate's top-left corner. Default: 2400px down, 150vw across. */
@@ -508,14 +506,17 @@ function build(
   return bundle
 }
 
-// Fixed pass order (ADR 0022): normalize (Glyph-fold, Flatten), drop imperceptible
-// bones (Superset, Crop), then compress surviving on-screen runs (Template last).
+// Fixed pass order (ADR 0022, ADR 0039): simplify and normalize (Simplify, Glyph-fold, Flatten),
+// drop imperceptible bones (Superset, Crop), then compress surviving on-screen runs (Template last).
 function runPasses(
   bundle: IRBundle,
   crop: { height: number; width: number },
   diagnostics: DiagnosticsCollector,
+  policy?: CapturePolicy,
 ): void {
-  foldGlyphRowsIR(bundle.root)
+  simplifyIR(bundle.root, policy)
+  foldGlyphRowsIR(bundle.root, policy?.ornaments !== 'preserve')
+  finalizePolicyIR(bundle.root, policy)
   flattenIR(bundle.root)
   supersetIR(bundle.root, diagnostics)
   cropIR(bundle.root, crop, diagnostics)
@@ -532,7 +533,7 @@ export function distilPlate(plate: PlateIR): void {
   eachView(plate, (view) => {
     const diagnostics = createDiagnostics()
     // Default unset `crop` to Infinity so manually-built bundles fold only at clipping ancestors.
-    runPasses(view.bundle, view.crop ?? NO_CROP, diagnostics)
+    runPasses(view.bundle, view.crop ?? NO_CROP, diagnostics, view.policy)
     const list = diagnostics.list()
     if (list.length > 0) view.diagnostics = [...(view.diagnostics ?? []), ...list]
   })
@@ -621,6 +622,12 @@ export function captureView(
   // Resolve Crop lengths now because CSS lengths need the page and `window` moves during a Sweep (ADR 0022).
   const view: ViewIR = {
     width: win.innerWidth,
+    policy: {
+      controls: options.controls,
+      ornaments: options.ornaments,
+      frames: options.frames,
+      paragraphs: options.paragraphs,
+    },
     crop: {
       height: cropPx(options.crop?.height ?? DEFAULT_CROP_HEIGHT, 'height', win),
       width: cropPx(options.crop?.width ?? win.innerWidth * DEFAULT_CROP_WIDTHS, 'width', win),

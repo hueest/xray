@@ -22,6 +22,7 @@ export default defineConfig([
   {
     entry: {
       core: 'src/core.ts',
+      presets: 'src/presets.ts',
       react: 'src/react.tsx',
       'react.dev': 'src/react.dev.tsx',
       preamble: 'src/preamble.ts',

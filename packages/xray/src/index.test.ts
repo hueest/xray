@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { type GatedPlate, type Plate, PLATE_VERSION, type StoredPlate } from './plate.ts'
 import { serializePlate } from './chunk.ts'
+import { BALANCED } from './presets.ts'
 import { renderEnvFile, renderPlateSourceModule } from './plate-source.ts'
 import { callable } from './test-helpers.ts'
 import {
@@ -428,7 +429,7 @@ describe('xray:dev', () => {
   })
 
   it('serves a bootstrap module wiring capture tuning, fixtures, sink, and opt-in hud', () => {
-    const [, dev] = xrayVitePlugin({ dev: { hud: true, capture: { delay: 350 } } })
+    const [, dev] = xrayVitePlugin({ dev: { hud: true, capture: { ...BALANCED, delay: 350 } } })
     const resolveId = callable<(id: string) => string | undefined>(dev?.resolveId)
     const load = callable<(id: string) => string | undefined>(dev?.load)
     const resolved = defined(resolveId('virtual:xray/client'), 'resolved client id')
@@ -436,6 +437,10 @@ describe('xray:dev', () => {
     const code = load(resolved)
     expect(code).toContain("from '@hueest/xray/internal/client'")
     expect(code).toContain('delay: 350')
+    expect(code).toContain('controls: "solid"')
+    expect(code).toContain('ornaments: "group"')
+    expect(code).toContain('frames: "all"')
+    expect(code).toContain('paragraphs: "lines"')
     expect(code).toContain('crop: { height: undefined, width: undefined }')
     const [, cropped] = xrayVitePlugin({
       dev: { capture: { crop: { height: Infinity, width: '150vw' } } },

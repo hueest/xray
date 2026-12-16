@@ -63,7 +63,7 @@ Measure keeps only the skips that cannot wait: Stitch boundaries, `data-xr-ignor
   - **Clipping ancestors:** scrolling or `overflow`-clipping ancestors fold at `CROP_BUFFER` times their visible height and width from their own top-left corner.
   - **Plate fold:** measured from the Plate's top-left corner (the minimum top and left of its outermost boxes, descending through `display: contents` roots) rather than the viewport so off-screen components do not capture empty. Defaults to `2400px` vertically (matching Sweep height for consistent cross-machine Plates) and `'150vw'` horizontally.
   - **Pinned elements:** `position: fixed` elements and `position: sticky` elements resting at their `top` inset neither set the Plate corner nor get dropped by the Plate fold (clipping ancestors inside them still fold their content). Unstuck sticky elements crop normally; `bottom`-stuck elements are not detected because the pass has no window height.
-  - **Configuration:** `crop` sets axis limits on the Vite plugin, `<Skeleton>` (`cropHeight`, `cropWidth`), and `captureElement`, accepting pixel numbers, capture-time CSS lengths, or `Infinity`.
+  - **Configuration:** `crop.height` and `crop.width` set axis limits in Vite's `dev.capture`, the React `capture` prop, and `captureElement` options, accepting pixel numbers, capture-time CSS lengths, or `Infinity`.
 - **Template:** collapses a run of consecutive similar sibling cells to one representative cell plus `count` when at least two-thirds match, preventing a minority variant from distorting the run.
 
 ## Considered alternatives

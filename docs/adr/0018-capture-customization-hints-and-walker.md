@@ -15,7 +15,7 @@ Customization has two levels. Both are capture-only (they shape Capture and neve
 - `data-xr-ignore`: drops the element and its entire subtree, layout included (no Leaf, no Bone). Applied at Collect so the subtree is never measured, avoiding work on heavy widgets and preventing any downstream pass from seeing or overriding it.
 - `data-xr-bone-kind="text-line | text-block | media | box | hidden"`: collapses the subtree into a single Bone of that kind. `hidden` is the space-preserving counterpart to `data-xr-ignore`: it holds the element's measured box while painting nothing (`.xr-leaf-hidden { visibility: hidden }`), for decorative elements whose removal would cause layout shift at Reveal. The default classifier never infers `hidden`.
 
-**The Walker (programmable).** `defineXrayCaptureWalker({ element(ctx) })` is passed via the `captureWalker` prop or core `captureElement`. It exposes decision helpers rather than raw Plate nodes, keeping the Plate format, CSS extraction, Stitches, and sizing owned by xray:
+**The Walker (programmable).** Pass the result of `defineXrayCaptureWalker({ element(ctx) })` as `capture={{ walker }}` in React or `walker` in core `captureElement` options. It exposes decision helpers rather than raw Plate nodes, keeping the Plate format, CSS extraction, Stitches, and sizing owned by xray:
 
 - `ctx.ignore()`: drops the subtree.
 - `ctx.bone({ kind })`: collapses the subtree to one Bone (omitting `kind` infers the Bone kind automatically).

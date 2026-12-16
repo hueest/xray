@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stringify as devalueStringify } from 'devalue'
 import type { Plugin } from 'vite'
+import type { CapturePolicy } from './presets.ts'
 import {
   BASE_CSS,
   type CropLimits,
@@ -52,8 +53,8 @@ export type XrayFixturesOptions =
       record?: never
     }
 
-/** Dev-only capture timing, Collect limits, and Crop bounds (ADR 0022). */
-export interface XrayCaptureOptions {
+/** Dev-only Capture defaults for all Sites. */
+export interface XrayCaptureOptions extends CapturePolicy {
   /** Engage Capture automatically on page boot in dev. Default: `false`. */
   auto?: boolean
   /** Settle delay in milliseconds before capturing a ready Skeleton. Default: `200`. */
@@ -81,7 +82,7 @@ export interface XrayCaptureOptions {
 export interface XrayDevOptions {
   /** Mount the dev HUD deck and plate list. Default: `false`. */
   hud?: boolean
-  /** Engage Capture on boot (`true`) or configure Capture timing and bounds. Default: `false`. */
+  /** Engage Capture on boot (`true`) or configure Capture defaults. Default: `false`. */
   capture?: boolean | XrayCaptureOptions
   /** Dev-only Fixture Record or Replay boot mode (mutually exclusive). Omit for manual mode. */
   fixtures?: XrayFixturesOptions
@@ -130,10 +131,6 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
   const capture =
     !devOff &&
     (typeof devOpts.capture === 'boolean' ? devOpts.capture : (captureOpts?.auto ?? false))
-  const delay = captureOpts?.delay ?? 200
-  const settleCap = captureOpts?.settleCap ?? 5_000
-  const collect = captureOpts?.collect
-  const crop = captureOpts?.crop
   const hud = !devOff && (devOpts.hud ?? false)
   const recordMode = devOpts.fixtures?.record ?? 'manual'
   const replayMode = devOpts.fixtures?.replay ?? false
@@ -250,7 +247,7 @@ export function xrayVitePlugin(options: XrayOptions = {}): Plugin[] {
       if (id === RESOLVED_FIXTURES_ID) return fixturesModule(resolve(root, platesDir), platesDir)
       if (id !== BOOT_ID) return undefined
       if (devOff || context?.ssr) return 'export {}'
-      return bootstrapCode(delay, settleCap, collect, crop, hud, capture, recordMode, replayMode)
+      return bootstrapCode(captureOpts, hud, capture, recordMode, replayMode)
     },
     configureServer(server) {
       const regenEnv = fixtureTypes
@@ -322,10 +319,16 @@ function cropLiteral(value: number | string | undefined): string {
 
 // Install client before HUD so the HUD finds the initialized stores.
 function bootstrapCode(
-  delay: number,
-  settleCap: number,
-  collect: XrayCaptureOptions['collect'],
-  crop: CropLimits | undefined,
+  {
+    delay = 200,
+    settleCap = 5_000,
+    controls,
+    ornaments,
+    frames,
+    paragraphs,
+    collect,
+    crop,
+  }: XrayCaptureOptions = {},
   hud: boolean,
   capture: boolean,
   recordMode: 'manual' | 'first-ready' | 'always',
@@ -338,6 +341,10 @@ function bootstrapCode(
     'installXrayClient({',
     `  delay: ${delay},`,
     `  settleCap: ${settleCap},`,
+    `  controls: ${JSON.stringify(controls)},`,
+    `  ornaments: ${JSON.stringify(ornaments)},`,
+    `  frames: ${JSON.stringify(frames)},`,
+    `  paragraphs: ${JSON.stringify(paragraphs)},`,
     `  collect: ${JSON.stringify(collect ?? {})},`,
     // Avoid JSON.stringify because `Infinity` serializes as null.
     `  crop: { height: ${cropLiteral(crop?.height)}, width: ${cropLiteral(crop?.width)} },`,

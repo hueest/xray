@@ -18,7 +18,6 @@ export type { FixtureOutOfDate, SkeletonProps }
  * or store, resolving Stitches from static `refs`.
  */
 export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>) {
-  // Capture-only props (`captureWalker`, Collect limits) are intentionally unused in production.
   const { plate, css, loading = false, suspense = false, fallback, children, data } = props
   const rootRef = useRef<HTMLDivElement | null>(null)
   const showSkeleton = useSkeletonTiming(loading, rootRef)

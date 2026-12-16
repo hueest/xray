@@ -29,6 +29,7 @@ import {
   type XrayCaptureWalker,
 } from './measure.ts'
 import { distilPlate } from './measure.ts'
+import type { CapturePolicy } from './presets.ts'
 import { serializePlateIR } from './serialize.ts'
 import { emit, irFromTree, type PlateIR, type ViewIR } from './ir.ts'
 import {
@@ -48,7 +49,7 @@ export interface CaptureEnvelope {
 }
 
 /** Configuration for `installXrayClient()`. */
-export interface ClientOptions {
+export interface ClientOptions extends CapturePolicy {
   /** Settle delay in milliseconds after a subtree goes quiet. Default: `200`. */
   delay?: number
   /** Upper bound in milliseconds on waiting for Settle before capturing anyway. Default: `5000`. */
@@ -75,7 +76,7 @@ export interface ClientOptions {
   recordFixtureSink?: (payload: { name: string; data: string }) => void | Promise<void>
 }
 
-interface Site {
+interface Site extends CapturePolicy {
   name: string
   el: Element
   delay: number
@@ -297,6 +298,10 @@ export function installXrayClient(options: ClientOptions): () => void {
     try {
       // Manual roots skip the self-stitch guard so the host box itself is captured (ADR 0014).
       local = captureView(roots, {
+        controls: site.controls ?? options.controls,
+        ornaments: site.ornaments ?? options.ornaments,
+        frames: site.frames ?? options.frames,
+        paragraphs: site.paragraphs ?? options.paragraphs,
         collect: resolveCollect(site.collect),
         crop: {
           height: site.crop?.height ?? options.crop?.height,
@@ -987,6 +992,10 @@ export function installXrayClient(options: ClientOptions): () => void {
         name,
         el,
         delay: opts?.delay ?? defaultDelay,
+        controls: opts?.controls,
+        ornaments: opts?.ornaments,
+        frames: opts?.frames,
+        paragraphs: opts?.paragraphs,
         mode: opts?.mode ?? 'auto',
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the dev adapter only ever passes an XrayCaptureWalker closure here.
         walker: opts?.walker as XrayCaptureWalker | undefined,

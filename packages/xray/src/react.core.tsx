@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState }
 import { escapeStyleText } from './css-escape.ts'
 // Avoid importing `BASE_CSS` here so it stays out of consumer bundles (ADR 0026).
 import { type Chunk, type Plate, ROOT_ATTR, ROOT_CLASS, classBase } from './plate.ts'
-import type { XrayCaptureWalker } from './measure.ts'
+import type { CaptureViewOptions } from './measure.ts'
 
 /** Collect direct Stitch names referenced by a Plate's lowered `chunks` (ADR 0020). */
 export function collectStitchNames(chunks: Chunk[] | null): string[] {
@@ -104,20 +104,8 @@ interface SkeletonBase<T, F> {
   suspense?: boolean
   /** Fallback shown while loading before the Plate has a capture. */
   fallback?: ReactNode
-  /** Per-Site Settle delay override in milliseconds (dev only). */
-  delay?: number
-  /** Per-Site programmable capture Walker (ADR 0018, dev only). */
-  captureWalker?: XrayCaptureWalker
-  /** Per-Site Collect node limit override (ADR 0022, dev only). */
-  maxNodes?: number
-  /** Per-Site Collect breadth limit override (ADR 0022, dev only). */
-  maxBreadth?: number
-  /** Per-Site Collect depth limit override (ADR 0022, dev only). */
-  maxDepth?: number
-  /** Per-Site vertical Crop limit override in px, CSS length, or `Infinity` (ADR 0022, dev only). */
-  cropHeight?: number | string
-  /** Per-Site horizontal Crop limit override in px, CSS length, or `Infinity` (ADR 0022, dev only). */
-  cropWidth?: number | string
+  /** Dev-only Capture overrides. Each unset key inherits the Vite default. */
+  capture?: Omit<CaptureViewOptions, 'captureRootIsBoundary'> & { delay?: number }
 }
 
 /**

@@ -106,7 +106,7 @@ import plate from 'virtual:xray/plates/my-banner'
 </Skeleton>
 ```
 
-Per-Site options (`delay`, `captureWalker`, Collect limits, Crop lengths) pass as props on `<Skeleton>`. Breakpoints, virtual-module namespaces, and plate naming derive automatically.
+Vite's `dev.capture` sets project defaults. Each Site can override individual keys with `<Skeleton capture={...}>`, including `controls`, `ornaments`, `frames`, `paragraphs`, `collect`, `crop`, and `delay`, and supply a `walker`. React, Vite, and `captureElement` share the same [presets](/guides/capture-customization/#presets). Capture applies them before Serialize, so Render needs only the Plate ([ADR 0039](https://github.com/hueest/xray/blob/main/docs/adr/0039-capture-presets.md)).
 
 `xrayVitePlugin` registers two Vite plugins:
 
@@ -142,3 +142,4 @@ All skeleton visuals and display timings cascade from inheritable CSS custom pro
 | `@hueest/xray/react`     | Browser, SSR       | Production `<Skeleton>` adapter with Reveal timing, Suspense, and static Stitches. |
 | `@hueest/xray/react/dev` | Browser, SSR (dev) | Dev `<Skeleton>` adapter (aliased automatically in serve) for capture and HUD.     |
 | `@hueest/xray/core`      | Browser            | Framework-neutral `captureElement`, `composeCss`, and `renderPlateHtml` APIs.      |
+| `@hueest/xray/presets`   | Node, browser      | Frozen capture options: `MINIMAL` (default), `BALANCED`, and `DETAILED`.           |

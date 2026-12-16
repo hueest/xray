@@ -207,7 +207,7 @@ export const ROWS: Row[] = [
     name: 'button',
     html: `<button class="t">${LABEL}</button>`,
     css: `.t { ${BTN} }`,
-    bones: ['text-line .t'],
+    bones: ['box .t'],
   },
   {
     name: 'block button',
@@ -219,8 +219,7 @@ export const ROWS: Row[] = [
     name: 'button at 100% width',
     html: `<button class="t">${LABEL}</button>`,
     css: `.t { width: 100%; ${BTN} }`,
-    bones: ['text-line .t'],
-    gap: "The button container loses the browser's border-box sizing and centered text.",
+    bones: ['box .t'],
   },
   {
     name: 'wrapping button at flex 1',
@@ -376,7 +375,7 @@ export const ROWS: Row[] = [
     name: 'author overrides browser defaults',
     html: '<h1>Title</h1><p>Summary</p><ol><li>Item</li></ol><button>Save</button>',
     css: `h1 { font-size: 20px; margin: 4px } p { margin-block: 6px } ol { padding-inline-start: 18px } button { ${BTN}; width: 60%; text-align: right; box-sizing: content-box }`,
-    bones: ['text-line h1', 'text-line p', 'text-line li', 'text-line button'],
+    bones: ['text-line h1', 'text-line p', 'text-line li', 'box button'],
     checkY: true,
   },
   {

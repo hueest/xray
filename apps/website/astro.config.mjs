@@ -10,6 +10,7 @@ import starlightTypeDoc, {
 import { GITHUB } from './src/lib/site.ts'
 
 const [coreTypeDoc, coreTypeDocSidebarGroup] = createStarlightTypeDocPlugin()
+const [presetsTypeDoc, presetsTypeDocSidebarGroup] = createStarlightTypeDocPlugin()
 const [reactTypeDoc, reactTypeDocSidebarGroup] = createStarlightTypeDocPlugin()
 const [virtualTypeDoc, virtualTypeDocSidebarGroup] = createStarlightTypeDocPlugin()
 
@@ -81,6 +82,13 @@ export default defineConfig({
           sidebar: { label: '@hueest/xray/core' },
           typeDoc: { name: '@hueest/xray/core', readme: 'none' },
         }),
+        presetsTypeDoc({
+          entryPoints: ['../../packages/xray/src/presets.ts'],
+          tsconfig: '../../packages/xray/tsconfig.json',
+          output: 'reference/api/presets',
+          sidebar: { label: '@hueest/xray/presets' },
+          typeDoc: { name: '@hueest/xray/presets', readme: 'none' },
+        }),
         reactTypeDoc({
           entryPoints: ['../../packages/xray/src/react.tsx'],
           tsconfig: '../../packages/xray/tsconfig.json',
@@ -145,6 +153,7 @@ export default defineConfig({
           items: [
             typeDocSidebarGroup,
             coreTypeDocSidebarGroup,
+            presetsTypeDocSidebarGroup,
             reactTypeDocSidebarGroup,
             virtualTypeDocSidebarGroup,
           ],

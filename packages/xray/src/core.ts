@@ -26,12 +26,7 @@ export function captureElement(
   roots: readonly Element[],
   options: CaptureOptions,
 ): { plate: Plate; css: string } {
-  const plateIR = captureView(roots, {
-    collect: options.collect,
-    crop: options.crop,
-    walker: options.walker,
-    captureRootIsBoundary: options.captureRootIsBoundary,
-  })
+  const plateIR = captureView(roots, options)
   plateIR.name = options.name
   distilPlate(plateIR)
   const stored = serializePlateIR(plateIR)

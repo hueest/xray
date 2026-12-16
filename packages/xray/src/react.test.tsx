@@ -29,6 +29,7 @@ import { PLATE_VERSION, type Plate, composeCss } from './plate.ts'
 import { serializePlate } from './chunk.ts'
 import { Skeleton as ProdSkeleton, type SkeletonProps } from './react.tsx'
 import { Skeleton as DevSkeleton } from './react.dev.tsx'
+import { MINIMAL, DETAILED, type CapturePolicy } from './presets.ts'
 
 declare global {
   // eslint-disable-next-line no-var
@@ -449,19 +450,40 @@ describe('Skeleton (dev) — capture', () => {
     )
     expect(captured).not.toHaveBeenCalled()
 
-    render(
-      <DevSkeleton plate={plate} loading={false} delay={50}>
+    const walker = { element: () => ({ type: 'keep' as const }) }
+    const ready = (policy: CapturePolicy) => (
+      <DevSkeleton
+        plate={plate}
+        capture={{
+          ...policy,
+          delay: 50,
+          walker,
+          collect: { maxDepth: 5 },
+          crop: { width: '80vw' },
+        }}
+      >
         <p>real</p>
-      </DevSkeleton>,
+      </DevSkeleton>
     )
+    render(ready(MINIMAL))
+    render(ready(MINIMAL))
     expect(captured).toHaveBeenCalledTimes(1)
     const [name, el, opts] = defined(captured.mock.calls[0], 'capture call')
     expect(name).toBe('my-banner')
     expect(el.querySelector('p')).not.toBeNull()
-    expect(opts?.delay).toBe(50)
+    expect(opts).toMatchObject({
+      ...MINIMAL,
+      delay: 50,
+      walker,
+      collect: { maxDepth: 5 },
+      crop: { width: '80vw' },
+    })
 
-    render(<div />)
+    render(ready(DETAILED))
     expect(dispose).toHaveBeenCalledTimes(1)
+    expect(captured.mock.calls[1]?.[2]).toMatchObject(DETAILED)
+    render(<div />)
+    expect(dispose).toHaveBeenCalledTimes(2)
   })
 
   it('does not capture in production (no Content wrapper, ignores the hook)', () => {
@@ -527,7 +549,13 @@ describe('Skeleton render-prop (dev, root="manual")', () => {
     globalThis.__XRAY__ = { internal: { captured } }
 
     render(
-      <DevSkeleton plate={plate} root="manual" loading={false} delay={20} data={{ id: 9 }}>
+      <DevSkeleton
+        plate={plate}
+        root="manual"
+        loading={false}
+        capture={{ ...DETAILED, delay: 20 }}
+        data={{ id: 9 }}
+      >
         {({ data, ref }) => (
           <section id="content" ref={ref}>
             {data.id}
@@ -547,7 +575,7 @@ describe('Skeleton render-prop (dev, root="manual")', () => {
     const [name, el, opts] = call
     expect(name).toBe('my-banner')
     expect(el).toBe(host)
-    expect(opts?.delay).toBe(20)
+    expect(opts).toMatchObject({ ...DETAILED, delay: 20, mode: 'manual' })
 
     render(<div />)
     expect(dispose).toHaveBeenCalledTimes(1)

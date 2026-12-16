@@ -10,11 +10,7 @@ import type { CaptureDiagnostic } from '../diagnostics.ts'
 
 /** Captures a single View into a GatedPlate. */
 export function capture(roots: readonly Element[], options: CaptureOptions): GatedPlate {
-  const plate = captureView(roots, {
-    crop: options.crop,
-    walker: options.walker,
-    captureRootIsBoundary: options.captureRootIsBoundary,
-  })
+  const plate = captureView(roots, options)
   plate.name = options.name
   distilPlate(plate)
   // `serializePlateIR` returns a `StoredPlate` (= GatedPlate + breakpoints); the

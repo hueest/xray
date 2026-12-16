@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CaptureEnvelope } from './client.ts'
 import { installXrayClient } from './client.ts'
+import * as measure from './measure.ts'
+import { DETAILED } from './presets.ts'
 import { blinkCapture } from './blink.ts'
 import type { RenderNode } from './plate.ts'
 
@@ -54,6 +56,37 @@ function setWidth(width: number): void {
 }
 
 describe('installXrayClient', () => {
+  it('inherits each unset Site option from the plugin', async () => {
+    const capture = vi.spyOn(measure, 'captureView')
+    try {
+      uninstall = installXrayClient({
+        ...DETAILED,
+        capture: true,
+        sink: vi.fn(),
+        collect: { maxDepth: 7 },
+        crop: { height: 900 },
+      })
+      globalThis.__XRAY__?.internal.captured('my-site', mountSite(), {
+        delay: 0,
+        ornaments: 'group',
+        frames: 'outer',
+        collect: { maxBreadth: 20 },
+        crop: { width: 400 },
+      })
+      await waitForRecorded('my-site')
+      expect(capture.mock.calls[0]?.[1]).toMatchObject({
+        controls: 'preserve',
+        ornaments: 'group',
+        frames: 'outer',
+        paragraphs: 'lines',
+        collect: { maxDepth: 7, maxBreadth: 20 },
+        crop: { height: 900, width: 400 },
+      })
+    } finally {
+      capture.mockRestore()
+    }
+  })
+
   it('installs the capture hook and uninstalls cleanly', () => {
     expect(globalThis.__XRAY__).toBeUndefined()
     uninstall = installXrayClient({ sink: () => {} })

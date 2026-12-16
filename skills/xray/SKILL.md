@@ -27,6 +27,8 @@ The guides in `references/` match the installed version of `@hueest/xray`. Trust
 
 ## Capture
 
+`MINIMAL` (default) combines compact controls into one Bone and hides small icon clusters while keeping their space. Use `BALANCED` to paint each cluster as one Bone, or `DETAILED` to preserve both. Import presets from `@hueest/xray/presets`, set `dev.capture` in Vite, or pass `capture={BALANCED}` on a `<Skeleton>`. See [Capture customization](references/guides/capture-customization.md) for overrides.
+
 With the Vite dev server running and the page displaying real content, evaluate these calls in your browser tool:
 
 ```js

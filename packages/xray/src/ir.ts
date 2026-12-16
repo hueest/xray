@@ -1,4 +1,5 @@
 import { referencedTokens } from './css.ts'
+import type { CapturePolicy } from './presets.ts'
 import type { CaptureDiagnostic } from './diagnostics.ts'
 import { type LeafKind, type PlateNode, type PlateRule, SPEC_FALLBACK, SPEC_LEAF } from './plate.ts'
 
@@ -11,6 +12,7 @@ export type IRKind = LeafKind | 'root' | 'container' | 'stitch'
  */
 export interface LiteStyleDeclaration {
   display: string
+  direction: string
   flexDirection: string
   flexGrow: string
   flexWrap: string
@@ -40,6 +42,7 @@ export interface LiteStyleDeclaration {
 /** Frozen all-empty style snapshot for entry-less nodes (root, stitch, synthetic text bars). */
 export const EMPTY_STYLE: LiteStyleDeclaration = Object.freeze({
   display: '',
+  direction: '',
   flexDirection: '',
   flexGrow: '',
   flexWrap: '',
@@ -182,6 +185,8 @@ export interface IRBundle {
  */
 export interface ViewIR {
   width: number
+  /** Capture policy snapshotted before Distil runs (ADR 0039). */
+  policy?: CapturePolicy
   /**
    * Resolved Plate-level Crop lengths in px down and across from the Plate's top-left corner,
    * snapshotted by Measure before `window` moves during a Sweep (ADR 0022).
@@ -244,6 +249,7 @@ function emptyIRNode(node: PlateNode, depth: number): IRNode {
 export function snapshotStyle(cs: CSSStyleDeclaration): LiteStyleDeclaration {
   return Object.freeze({
     display: cs.display ?? '',
+    direction: cs.direction ?? '',
     flexDirection: cs.flexDirection ?? '',
     flexGrow: cs.flexGrow ?? '',
     flexWrap: cs.flexWrap ?? '',

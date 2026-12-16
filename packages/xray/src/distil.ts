@@ -9,6 +9,7 @@ import {
   type IRTextInk,
 } from './ir.ts'
 import { normalizeDisplay } from './css.ts'
+import { MINIMAL, type CapturePolicy } from './presets.ts'
 import { type DiagnosticsCollector } from './diagnostics.ts'
 import {
   boneSize,
@@ -131,20 +132,26 @@ export function markInk(node: IRNode, inherited: InkVisibility = NOT_HIDDEN): vo
     node.paint?.standsOut &&
     isLabelContent(node)
   ) {
-    node.kind = 'box'
-    for (const kid of effKids) kid.dropped = { reason: 'absorbed' }
-    const fallback: string[] = []
-    if (isInlineish(node.style.display)) {
-      fallback.push('display: inline-block')
-    } else {
-      const disp = normalizeDisplay(node.style.display)
-      if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
-    }
-    node.decls = {
-      ...node.decls,
-      fallback,
-      ...(node.box ? { size: boneSize(node.style, node.box, { hint: true, ratio: false }) } : {}),
-    }
+    absorb(node)
+  }
+}
+
+function absorb(node: IRNode, kind: 'box' | 'hidden' = 'box', soloInline = false): void {
+  node.kind = kind
+  for (const kid of effectiveKids(node)) kid.dropped = { reason: 'absorbed' }
+  const fallback: string[] = []
+  if (isInlineish(node.style.display)) {
+    fallback.push('display: inline-block')
+    // Solo inline-block Bones drop text, so align top instead of Chromium's ::before grid baseline.
+    if (soloInline) fallback.push('vertical-align: top')
+  } else {
+    const disp = normalizeDisplay(node.style.display)
+    if (disp && disp !== 'block') fallback.push(`display: ${disp}`)
+  }
+  node.decls = {
+    ...node.decls,
+    fallback,
+    ...(node.box ? { size: boneSize(node.style, node.box, { hint: true, ratio: false }) } : {}),
   }
 }
 
@@ -153,6 +160,7 @@ function isLabelContent(node: IRNode): boolean {
 }
 
 function isLabelUnit(node: IRNode): boolean {
+  if (node.markKind) return false
   const kind = effectiveKind(node)
   if (kind === 'text-line' || kind === 'text-block') return true
   if (kind !== 'container') return false
@@ -169,13 +177,272 @@ interface InkVisibility {
 
 const NOT_HIDDEN: InkVisibility = { groupHidden: false, visHidden: false }
 
+const CONTROL_DISPLAYS = new Set(['inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid'])
+const FRAME_DECL = /^border(?:-(?:top|right|bottom|left))?-color:\s*var\(--xr-frame\)$/u
+
+// Preserve explicit Bone kinds and responsive rules when absorbing a compact row into one Bone.
+function compactPart(node: IRNode): boolean {
+  if (node.markKind || node.dropped || node.decls.author?.some(isConditionalRule)) return false
+  if (node.kind === 'media')
+    return canFoldIcon(node) && !!node.box && Math.max(node.box.width, node.box.height) <= 24
+  if (node.kind === 'text-line') return true
+  return node.kind === 'container' && !node.paint?.surface && !!textLineTargetIR(node)
+}
+
+function hasUnsafeControlChildDecl(node: IRNode): boolean {
+  for (const rule of node.decls.author ?? []) {
+    if (isConditionalRule(rule)) return true
+    for (const decl of rule.decls) {
+      const parts = declParts(decl)
+      if (!parts) continue
+      const [prop, val] = parts
+      if (prop === 'position' && val !== 'static') return true
+    }
+  }
+  return false
+}
+
+// Whole-control absorption tolerates icon spacing margins that disqualify inline glyph folding.
+function canAbsorbIcon(icon: IRNode): boolean {
+  if (icon.markKind || icon.kind !== 'media' || icon.el === null || !icon.box || icon.dropped)
+    return false
+  if (Math.max(icon.box.width, icon.box.height) > 24) return false
+  if (icon.style.position !== '' && icon.style.position !== 'static') return false
+  if (isGrowingItem(icon)) return false
+  return !hasUnsafeControlChildDecl(icon)
+}
+
+function isControlContainer(node: IRNode): boolean {
+  const { display, flexDirection, flexWrap } = node.style
+  if (!CONTROL_DISPLAYS.has(display)) return false
+  if (
+    (display === 'flex' || display === 'inline-flex') &&
+    ((flexDirection !== '' && flexDirection !== 'row' && flexDirection !== 'row-reverse') ||
+      (flexWrap !== '' && flexWrap !== 'nowrap'))
+  )
+    return false
+  return true
+}
+
+function collectControlParts(
+  container: IRNode,
+  counts: { icons: number; labels: number },
+  depth = 0,
+): boolean {
+  const kids = effectiveKids(container)
+  if (kids.length === 0) return false
+  for (const kid of kids) {
+    if (kid.markKind || kid.dropped || hasUnsafeControlChildDecl(kid)) return false
+    if (kid.style.position !== '' && kid.style.position !== 'static') return false
+    if (kid.kind === 'media') {
+      if (!canAbsorbIcon(kid)) return false
+      counts.icons += 1
+      continue
+    }
+    if (kid.kind === 'text-line') {
+      counts.labels += 1
+      continue
+    }
+    if (
+      kid.kind !== 'container' ||
+      kid.paint?.surface ||
+      BORDER_WIDTHS.some((side) => pad(kid.style[side]) > 0)
+    )
+      return false
+    if (textLineTargetIR(kid)) {
+      counts.labels += 1
+      continue
+    }
+    if (
+      depth >= 2 ||
+      kid.style.flexDirection === 'column' ||
+      kid.style.flexDirection === 'column-reverse'
+    )
+      return false
+    if (!collectControlParts(kid, counts, depth + 1)) return false
+  }
+  return true
+}
+
+/**
+ * Simplify pass: absorb compact controls into solid box Bones and group or hide secondary ornament
+ * clusters according to `policy` (ADR 0039).
+ */
+export function simplifyIR(root: IRNode, policy: CapturePolicy = MINIMAL): void {
+  const { controls = MINIMAL.controls, ornaments = MINIMAL.ornaments } = policy
+  if (controls === 'preserve' && ornaments === 'preserve') return
+  function visit(parent: IRNode, besideMedia = false) {
+    const siblings = effectiveKids(parent)
+    const hasMedia = siblings.some((k) => k.kind === 'media' && k.box && k.box.height > 24)
+    // Absorbing an inline box into an empty inline-block shifts its text baseline on a shared line.
+    const sharedLine =
+      establishesInlineFlow(parent.style.display) &&
+      siblings.filter((k) => k.ink || isInlineish(k.style.display)).length > 1
+    for (const node of siblings) {
+      if (node.kind !== 'container' || node.markKind) continue
+      visit(node, hasMedia)
+      const { style, box } = node
+      if (sharedLine && isInlineish(style.display)) continue
+      if (!box || !box.width || !box.height) continue
+      const line = pxValue(style.lineHeight) ?? (pxValue(style.fontSize) ?? 0) * 1.2
+      if (
+        controls === 'solid' &&
+        line > 0 &&
+        isControlContainer(node) &&
+        box.height <= line * 2.5 &&
+        pad(style.paddingLeft) > 0 &&
+        pad(style.paddingRight) > 0 &&
+        (node.paint?.standsOut ||
+          node.paint?.radius ||
+          BORDER_WIDTHS.every((side) => pad(style[side]) > 0))
+      ) {
+        const counts = { icons: 0, labels: 0 }
+        if (
+          collectControlParts(node, counts) &&
+          ((counts.labels === 1 && counts.icons <= 2) ||
+            (counts.labels === 0 &&
+              counts.icons === 1 &&
+              box.width <= Math.max(box.height * 2, line * 3)))
+        ) {
+          absorb(node, 'box', !sharedLine)
+          continue
+        }
+      }
+      const effKids = effectiveKids(node)
+      if (
+        ornaments === 'preserve' ||
+        !isFoldableFlexRow(node) ||
+        effKids.length < 2 ||
+        !effKids.every(compactPart)
+      )
+        continue
+      const icons = effKids.filter((k) => k.kind === 'media').length
+      const standaloneIconsHide = ornaments === 'hide' && icons === effKids.length
+      if (!icons || box.height > 24 || effKids.some((k) => !k.box || k.box.width > 2 * line))
+        continue
+      const contentWidth =
+        Math.max(...effKids.map((k) => k.box!.x + k.box!.width)) -
+        Math.min(...effKids.map((k) => k.box!.x))
+      // Full-width flex rows of bare icons can hide invisibly; painted groups must stay compact.
+      if ((standaloneIconsHide ? contentWidth : box.width) > 6 * line) continue
+      const companion =
+        siblings.length === 2 &&
+        parent.style.display.includes('flex') &&
+        parent.style.flexDirection === 'row'
+          ? siblings.find((k) => k !== node && isLabelUnit(k))
+          : undefined
+      const companionHide =
+        ornaments === 'hide' && !!companion?.box && Math.abs(companion.box.y - box.y) < line
+      // Standalone clusters hide only when icon-only so compact label rows never disappear.
+      const hide = companionHide || standaloneIconsHide
+      absorb(node, hide ? 'hidden' : 'box')
+      if (
+        companionHide &&
+        besideMedia &&
+        companion.kind === 'container' &&
+        companion.box &&
+        companion.box.height <= line &&
+        companion.box.width <= 6 * line &&
+        compactPart(companion) &&
+        SPACE_JUSTIFY.test(parent.style.justifyContent)
+      )
+        absorb(companion, 'hidden')
+    }
+  }
+  visit(root)
+}
+
+function trailingIconLeaf(node: IRNode): IRNode | null {
+  if (node.markKind || node.dropped || hasUnsafeControlChildDecl(node)) return null
+  if (node.kind === 'media') return canAbsorbIcon(node) ? node : null
+  if (
+    node.kind === 'container' &&
+    !node.paint?.surface &&
+    !BORDER_WIDTHS.some((side) => pad(node.style[side]) > 0) &&
+    (node.style.position === '' || node.style.position === 'static')
+  ) {
+    const kids = effectiveKids(node)
+    const only = kids[0]
+    if (kids.length === 1 && only && only.kind === 'media' && canAbsorbIcon(only)) return only
+  }
+  return null
+}
+
+function sharesRowBand(a: IRRect, b: IRRect): boolean {
+  return Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 0
+}
+
+/**
+ * Post-fold policy pass: hide unfolded visually-trailing utility icons under `ornaments: 'hide'`,
+ * drop generated container Frames per `frames`, and turn un-hinted multi-line paragraphs into solid
+ * rectangles per `paragraphs` (ADR 0039).
+ */
+export function finalizePolicyIR(root: IRNode, policy: CapturePolicy = MINIMAL): void {
+  const {
+    ornaments = MINIMAL.ornaments,
+    frames = MINIMAL.frames,
+    paragraphs = MINIMAL.paragraphs,
+  } = policy
+  if (ornaments !== 'hide' && frames === 'all' && paragraphs === 'lines') return
+  function visit(node: IRNode, hasFrameAncestor: boolean): void {
+    if (node.dropped) return
+    let keptFrame = false
+    if (frames !== 'all' && node.decls.fallback.some((d) => FRAME_DECL.test(d))) {
+      if (frames === 'none' || hasFrameAncestor) {
+        node.decls.fallback = node.decls.fallback.filter((d) => !FRAME_DECL.test(d))
+      } else {
+        keptFrame = true
+      }
+    }
+    if (
+      paragraphs === 'solid' &&
+      effectiveKind(node) === 'text-block' &&
+      node.markKind === undefined &&
+      !node.decls.fallback.includes('mask: none')
+    ) {
+      node.decls.fallback.push('mask: none')
+    }
+    const siblings = effectiveKids(node)
+    if (ornaments === 'hide' && siblings.length >= 2) {
+      const rtl = node.style.direction === 'rtl'
+      const candidates = new Map<IRNode, { icon: IRNode; box: IRRect }>()
+      for (const sib of siblings) {
+        const icon = trailingIconLeaf(sib)
+        const box = icon ? boneBox(icon) : undefined
+        if (icon && box) candidates.set(sib, { icon, box })
+      }
+      for (const [sib, { icon, box }] of candidates) {
+        let hasPrecedingLabel = false
+        let hasTrailingNonIcon = false
+        for (const other of siblings) {
+          if (other === sib) continue
+          const obox = boneBox(other)
+          if (!obox || !sharesRowBand(box, obox)) continue
+          const otherBefore = rtl
+            ? obox.x >= box.x + box.width - 1
+            : obox.x + obox.width <= box.x + 1
+          const otherAfter = rtl
+            ? obox.x + obox.width <= box.x + 1
+            : obox.x >= box.x + box.width - 1
+          if (otherBefore && isLabelUnit(other)) hasPrecedingLabel = true
+          if (otherAfter && !candidates.has(other)) hasTrailingNonIcon = true
+        }
+        if (hasPrecedingLabel && !hasTrailingNonIcon) icon.kind = 'hidden'
+      }
+    }
+    const nextHasFrame = hasFrameAncestor || (keptFrame && node.kind === 'container')
+    for (const kid of siblings) visit(kid, nextHasFrame)
+  }
+  visit(root, false)
+}
+
 /**
  * Glyph-fold pass for horizontal flex rows: fold glyph-sized media into an adjacent label's inner
  * synthetic `text-line` bar via `folded` and `dropped: 'folded'` Annotations so the outer label
  * keeps its flex, margin, and line-box rules (ADR 0021, ADR 0022).
  */
-export function foldGlyphRowsIR(node: IRNode): void {
-  for (const kid of node.kids) foldGlyphRowsIR(kid)
+export function foldGlyphRowsIR(node: IRNode, direct = false): void {
+  for (const kid of node.kids) foldGlyphRowsIR(kid, direct)
   if (!isFoldableFlexRow(node)) return
   const kids = node.kids
   if (kids.length <= 1) return
@@ -192,7 +459,10 @@ export function foldGlyphRowsIR(node: IRNode): void {
       if (unitGrows && j < i) continue
       // Only a sole grower with flex-grow >= 1 absorbs the full icon and gap footprint.
       if (unitGrows && (growingCount > 1 || !hasFullFlexGrow(unit))) continue
-      const text = canFoldIntoUnit(unit, unitGrows)
+      const text =
+        direct && unit.ink && unit.kind === 'text-line' && !unit.dropped && !unit.folded
+          ? unit
+          : canFoldIntoUnit(unit, unitGrows)
       if (!text) continue
       const targetBox = text.box ?? unit.box
       if (!targetBox || !icon.box) continue
@@ -283,7 +553,8 @@ function splitTopLevelTokens(val: string): string[] {
 }
 
 function canFoldIcon(icon: IRNode): boolean {
-  if (icon.kind !== 'media' || icon.el === null || !icon.box || icon.dropped) return false
+  if (icon.markKind || icon.kind !== 'media' || icon.el === null || !icon.box || icon.dropped)
+    return false
   if (icon.style.position !== '' && icon.style.position !== 'static') return false
   if (isGrowingItem(icon)) return false
   if (hasNonZeroMargin(icon.style.margin)) return false

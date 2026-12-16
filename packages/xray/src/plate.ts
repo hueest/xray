@@ -1,3 +1,5 @@
+import type { CapturePolicy } from './presets.ts'
+
 /**
  * Bumped on breaking `StoredPlate` format or base-CSS contract changes; mismatched plate files are
  * rejected until recaptured (ADR 0021, ADR 0022).
@@ -473,7 +475,7 @@ export interface CaptureHook {
     name: string,
     el: Element,
     // Keep `walker` and `collect` loosely typed so `plate.ts` avoids importing `measure.ts`.
-    opts?: {
+    opts?: CapturePolicy & {
       delay?: number
       walker?: unknown
       mode?: 'auto' | 'manual'

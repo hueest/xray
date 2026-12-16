@@ -21,7 +21,6 @@ import {
   SuspendWhileLoading,
   useSkeletonTiming,
 } from './react.core.tsx'
-import type { XrayCaptureWalker } from './measure.ts'
 
 export type { FixtureOutOfDate, SkeletonProps }
 
@@ -110,22 +109,7 @@ function useLivePlate(plate: Plate): Plate {
  * production adapter. Aliased in place of `@hueest/xray/react` during `vite serve`.
  */
 export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>) {
-  const {
-    plate,
-    css,
-    loading = false,
-    suspense = false,
-    fallback,
-    delay,
-    children,
-    data,
-    captureWalker,
-    maxNodes,
-    maxBreadth,
-    maxDepth,
-    cropHeight,
-    cropWidth,
-  } = props
+  const { plate, css, loading = false, suspense = false, fallback, capture, children, data } = props
   const manual = props.root === 'manual'
   const hostRef = useRef<HTMLDivElement>(null)
   const host = stitchHost(plate, manual)
@@ -150,16 +134,10 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
   const content = (
     <Content<T>
       plate={plate}
-      delay={delay}
+      capture={capture}
       manual={manual}
       hostRef={host ? hostRef : undefined}
       data={data}
-      captureWalker={captureWalker}
-      maxNodes={maxNodes}
-      maxBreadth={maxBreadth}
-      maxDepth={maxDepth}
-      cropHeight={cropHeight}
-      cropWidth={cropWidth}
     >
       {children}
     </Content>
@@ -187,15 +165,9 @@ export function Skeleton<T = undefined, F = unknown>(props: SkeletonProps<T, F>)
 interface ContentProps<T> {
   plate: Plate
   hostRef?: RefObject<HTMLDivElement | null>
-  delay?: number
+  capture?: SkeletonProps<T>['capture']
   manual: boolean
   data?: T
-  captureWalker?: XrayCaptureWalker
-  maxNodes?: number
-  maxBreadth?: number
-  maxDepth?: number
-  cropHeight?: number | string
-  cropWidth?: number | string
   children?: ReactNode | SkeletonRenderProp<T>
 }
 
@@ -204,41 +176,48 @@ function Content<T>(props: ContentProps<T>) {
   return <CaptureBoundary {...props} />
 }
 
-// Assemble flat Collect limit props inside the capture effect to keep render deps stable (ADR 0022).
-function collectLimits(
-  maxNodes?: number,
-  maxBreadth?: number,
-  maxDepth?: number,
-): { maxNodes?: number; maxBreadth?: number; maxDepth?: number } | undefined {
-  if (maxNodes === undefined && maxBreadth === undefined && maxDepth === undefined) return undefined
-  return { maxNodes, maxBreadth, maxDepth }
+// Depend on primitive fields so inline object literals on `capture` do not re-trigger capture.
+function useCapture(name: string, mode: 'auto' | 'manual', options: SkeletonProps['capture']) {
+  const { delay, walker, controls, ornaments, frames, paragraphs, collect, crop } = options ?? {}
+  const { maxNodes, maxBreadth, maxDepth } = collect ?? {}
+  const { height, width } = crop ?? {}
+  return useCallback(
+    (el: Element) =>
+      globalThis.__XRAY__?.internal.captured(name, el, {
+        mode,
+        delay,
+        walker,
+        controls,
+        ornaments,
+        frames,
+        paragraphs,
+        collect: { maxNodes, maxBreadth, maxDepth },
+        crop: { height, width },
+      }),
+    [
+      name,
+      mode,
+      delay,
+      walker,
+      controls,
+      ornaments,
+      frames,
+      paragraphs,
+      maxNodes,
+      maxBreadth,
+      maxDepth,
+      height,
+      width,
+    ],
+  )
 }
 
 // `root="auto"` marks the Stitch boundary with a `display:contents` wrapper (ADR 0006).
-function CaptureBoundary<T>({
-  plate,
-  hostRef,
-  delay,
-  children,
-  data,
-  captureWalker,
-  maxNodes,
-  maxBreadth,
-  maxDepth,
-  cropHeight,
-  cropWidth,
-}: ContentProps<T>) {
+function CaptureBoundary<T>({ plate, hostRef, children, data, capture: options }: ContentProps<T>) {
+  const capture = useCapture(plate.name, 'auto', options)
   const ref = useRef<HTMLDivElement>(null)
   // Suspense cleans up layout effects when it hides content, even if the host stays mounted.
   useLayoutEffect(() => {
-    const capture = (el: Element) =>
-      globalThis.__XRAY__?.internal.captured(plate.name, el, {
-        delay,
-        walker: captureWalker,
-        mode: 'auto',
-        collect: collectLimits(maxNodes, maxBreadth, maxDepth),
-        crop: { height: cropHeight, width: cropWidth },
-      })
     if (!hostRef) return ref.current ? capture(ref.current) : undefined
     // The parent host's ref attaches after its children's layout effects.
     let active = true
@@ -250,17 +229,7 @@ function CaptureBoundary<T>({
       active = false
       dispose?.()
     }
-  }, [
-    plate.name,
-    hostRef,
-    delay,
-    captureWalker,
-    maxNodes,
-    maxBreadth,
-    maxDepth,
-    cropHeight,
-    cropWidth,
-  ])
+  }, [capture, hostRef])
   const effective = useFixtureData<T>(plate.name, data, isRenderProp<T>(children))
   const content = resolveContent<T>(children, effective)
   if (hostRef) return content
@@ -273,18 +242,8 @@ function CaptureBoundary<T>({
 }
 
 // `root="manual"` lets the consumer's own element carry `data-xr-boundary` via callback ref (ADR 0014).
-function ManualBoundary<T>({
-  plate,
-  delay,
-  children,
-  data,
-  captureWalker,
-  maxNodes,
-  maxBreadth,
-  maxDepth,
-  cropHeight,
-  cropWidth,
-}: ContentProps<T>) {
+function ManualBoundary<T>({ plate, children, data, capture: options }: ContentProps<T>) {
+  const capture = useCapture(plate.name, 'manual', options)
   const disposeRef = useRef<(() => void) | undefined>(undefined)
   const attachedRef = useRef(false)
   const ref = useCallback<(el: Element | null) => void>(
@@ -294,16 +253,9 @@ function ManualBoundary<T>({
       if (!el) return
       el.setAttribute(BOUNDARY_ATTR, plate.name)
       attachedRef.current = true
-      disposeRef.current = globalThis.__XRAY__?.internal.captured(plate.name, el, {
-        delay,
-        walker: captureWalker,
-        // Capture the host element itself so its own box and layout styles survive (ADR 0014).
-        mode: 'manual',
-        collect: collectLimits(maxNodes, maxBreadth, maxDepth),
-        crop: { height: cropHeight, width: cropWidth },
-      })
+      disposeRef.current = capture(el)
     },
-    [plate.name, delay, captureWalker, maxNodes, maxBreadth, maxDepth, cropHeight, cropWidth],
+    [plate.name, capture],
   )
   useEffect(() => () => disposeRef.current?.(), [])
   useEffect(() => {

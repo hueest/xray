@@ -1,9 +1,38 @@
 ---
 title: Capture customization
-description: Use Hints, Walkers, Crop, Collect limits, and manual roots to control what xray keeps, collapses, or drops.
+description: Choose a capture preset, override individual options, and customize specific elements with Hints or a Walker.
 ---
 
-Automatic capture handles most components out of the box. When an element such as a chart, decorative SVG, embedded widget, or avatar stack leaks unwanted internal DOM into a skeleton, customize the capture with **[Hints](#hints)** or a **[Walker](#the-walker)**. Use **[Crop](#crop)** to control how much of a long component a Plate keeps, **[Collect limits](#collect-limits)** to cap how large a capture can grow, and a **[manual root](#manual-root)** to make your own element the root of the Plate. All five are capture-only: they shape the stored Plate without changing how Plates render.
+Set project defaults in Vite's `dev.capture`. Override individual keys on `<Skeleton capture={...}>`. Capture again to update the stored Plate.
+
+## Presets
+
+`@hueest/xray/presets` exports three frozen plain objects. Pass one directly or spread it to customize individual options.
+
+| Preset              | `controls`   | `ornaments`  | `frames` | `paragraphs` |
+| ------------------- | ------------ | ------------ | -------- | ------------ |
+| `MINIMAL` (default) | `'solid'`    | `'hide'`     | `'none'` | `'solid'`    |
+| `BALANCED`          | `'solid'`    | `'group'`    | `'all'`  | `'lines'`    |
+| `DETAILED`          | `'preserve'` | `'preserve'` | `'all'`  | `'lines'`    |
+
+- `controls`: `'solid'` combines compact outlined or rounded controls (buttons, pills, icon-only controls) into one solid Bone. `'preserve'` leaves them to normal capture.
+- `ornaments`: `'group'` paints one Bone for a small cluster of icons, such as a star rating. `'hide'` reserves space without painting it for icon clusters, visually trailing utility icons beside a label, and short metadata rows in media cards. `'preserve'` keeps every icon separate.
+- `frames`: `'none'` hides container borders while keeping their box sizes. `'outer'` keeps only the outermost Frame in each nested stack. `'all'` keeps every visible Frame.
+- `paragraphs`: `'solid'` paints multi-line text blocks as solid rectangles while keeping their responsive height reflow. `'lines'` masks them into per-line bars.
+
+```tsx
+import { BALANCED } from '@hueest/xray/presets'
+
+// vite.config.ts
+xrayVitePlugin({ dev: { capture: BALANCED } })
+
+// Keep the project's grouped ratings but preserve control detail.
+;<Skeleton plate={plate} loading={loading} capture={{ controls: 'preserve' }}>
+  <Product />
+</Skeleton>
+```
+
+The same prop accepts a [Walker](#the-walker), [Collect limits](#collect-limits), [Crop](#crop) bounds, and a Settle `delay` in milliseconds. This delay gives content time to settle before Capture. [Display timing](./display-timing.md) controls when the skeleton appears.
 
 ## Hints
 
@@ -35,6 +64,7 @@ For rules that static attributes cannot express, pass a **Walker** to `<Skeleton
 
 ```tsx
 import { defineXrayCaptureWalker } from '@hueest/xray/core'
+import { MINIMAL } from '@hueest/xray/presets'
 
 const walker = defineXrayCaptureWalker({
   element(ctx) {
@@ -44,7 +74,7 @@ const walker = defineXrayCaptureWalker({
   },
 })
 
-;<Skeleton plate={plate} loading={loading} captureWalker={walker}>
+;<Skeleton plate={plate} loading={loading} capture={{ ...MINIMAL, walker, delay: 300 }}>
   <Dashboard />
 </Skeleton>
 ```
@@ -79,7 +109,7 @@ Configure either axis with `crop`. Pass a number in pixels, any CSS length strin
 xrayVitePlugin({ dev: { capture: { crop: { height: 3000 } } } })
 
 // Keep every row for a single Skeleton
-;<Skeleton plate={plate} loading={loading} cropHeight={Infinity}>
+;<Skeleton plate={plate} loading={loading} capture={{ crop: { height: Infinity } }}>
   <Report />
 </Skeleton>
 
@@ -91,7 +121,7 @@ Crop runs at capture time, so changes take effect on the next capture rather tha
 
 CSS lengths resolve in the browser at capture time, with `var()` evaluated against the root element. A viewport unit such as `'150vh'` follows the capture window height (`2400px` during a [Sweep](./sweep.md), or your browser window height during a manual capture). Use `px` or `rem` when you want identical Plates across machines.
 
-Scrolling and clipping containers also crop their own content at 1.5 times their visible size regardless of `crop`. For example, a horizontal carousel keeps the visible cards plus half a container width more no matter what `cropWidth` is set to. Fixed elements and stuck sticky elements stay visible when the page scrolls, so the Plate fold never drops them.
+Scrolling and clipping containers also crop their own content at 1.5 times their visible size regardless of `crop`. For example, a horizontal carousel keeps the visible cards plus half a container width more no matter what `crop.width` is set to. Fixed elements and stuck sticky elements stay visible when the page scrolls, so the Plate fold never drops them.
 
 ## Collect limits
 
@@ -110,7 +140,7 @@ Raise these limits for components that are intentionally large:
 xrayVitePlugin({ dev: { capture: { collect: { maxBreadth: 1024 } } } })
 
 // Single Skeleton
-;<Skeleton plate={plate} loading={loading} maxNodes={8000}>
+;<Skeleton plate={plate} loading={loading} capture={{ collect: { maxNodes: 8000 } }}>
   <BigTable />
 </Skeleton>
 ```

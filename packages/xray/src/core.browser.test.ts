@@ -6,12 +6,242 @@ import { serializePlate } from './chunk.ts'
 import { captureElement, composeCss, renderPlateHtml } from './core.ts'
 import { captureView, distilPlate } from './measure.ts'
 import { BASE_CSS } from './plate.ts'
+import { MINIMAL, BALANCED, DETAILED, type CapturePolicy } from './presets.ts'
 import { serializePlateIR } from './serialize.ts'
 
 for (const { name, html, css, bones, widths = WIDTHS, checkY, gap } of ROWS) {
   const test = gap ? it.fails : it
   test(name, async () => expectBones(await mount(html, css), bones, widths, { checkY }))
 }
+
+it('keeps the same space for grouped and hidden ornaments and outlined controls', async () => {
+  const icon = '<svg width="16" height="16"></svg>'
+  const c = await mount(
+    `<div class="row"><strong>Title</strong><span class="stars">${icon.repeat(5)}</span></div>
+     <div class="row"><span class="control">${icon}Save</span><span class="control">Options</span></div>
+     <div class="next"></div>`,
+    `.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+     .stars { display:flex }
+     .control { display:inline-flex; height:40px; padding:0 12px; border:1px solid; gap:8px; align-items:center }
+     .next { height:10px; background:gray }`,
+  )
+  for (const [options, visible] of [
+    [{}, 4],
+    [MINIMAL, 4],
+    [BALANCED, 5],
+    [DETAILED, 10],
+    [{ ...DETAILED, controls: 'solid' }, 9],
+  ] as const) {
+    c.resize(480)
+    const { plate, css } = captureElement([c.real], { name: 'case', ...options })
+    c.skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+    const bones = c.skel.querySelectorAll('.xr-leaf:not(.xr-leaf-hidden)')
+    expect(bones.length).toBe(visible)
+    for (const width of [480, 150, 100]) {
+      c.resize(width)
+      expectNear(
+        place(bones[bones.length - 1]!, c.skel).y,
+        place(c.real.querySelector('.next')!, c.real).y,
+        `next at ${width}`,
+      )
+    }
+  }
+})
+
+it('reserves the metadata row under media when its label and rating are hidden', async () => {
+  const c = await mount(
+    `<article><img src="${svg(200, 150)}" alt="">
+      <div class="meta"><span>Edition</span><div class="rating"><svg width="16" height="16"></svg>4.5</div></div>
+      <strong>Title</strong></article>`,
+    `article { display:grid; gap:4px }
+     img { width:100%; height:auto }
+     .meta { display:flex; flex-wrap:wrap; justify-content:space-between }
+     .rating { display:flex; align-items:center; gap:4px }`,
+  )
+  expect(c.skel.querySelectorAll('.xr-leaf-hidden')).toHaveLength(2)
+  for (const width of [480, 80]) {
+    c.resize(width)
+    expectNear(
+      c.skel.getBoundingClientRect().height,
+      c.real.getBoundingClientRect().height,
+      `card at ${width}`,
+    )
+  }
+})
+
+it('keeps explicit Bones and responsive icons inside compact controls', async () => {
+  const c = await mount(
+    `<div class="row">${['data-xr-bone-kind="media"', 'class="custom"', 'class="responsive"']
+      .map((attr) => `<div class="control"><svg width="16" height="16" ${attr}></svg>Save</div>`)
+      .join('')}</div>`,
+    `.row { display:flex }
+     .control { display:flex; padding:8px; border:1px solid; align-items:center }
+     @media(min-width:1px) { .responsive { display:block } }`,
+  )
+  const { plate, css } = captureElement([c.real], {
+    name: 'case',
+    walker: {
+      element: (ctx) => (ctx.el.matches('.custom') ? ctx.bone({ kind: 'box' }) : ctx.keep()),
+    },
+  })
+  c.skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+  expect(c.skel.querySelectorAll('.xr-leaf-media')).toHaveLength(2)
+  expect(c.skel.querySelectorAll('.xr-leaf-box')).toHaveLength(1)
+  expect(c.skel.querySelectorAll('.xr-leaf-text-line')).toHaveLength(3)
+})
+
+it('absorbs varied outlined controls while guarding non-controls and shared inline lines', async () => {
+  const icon = '<svg width="16" height="16"></svg>'
+  const c = await mount(
+    `<div class="bar">
+       <button class="btn-margin"><svg width="16" height="16" style="margin-right:8px"></svg><span>Share</span></button>
+       <button class="btn-wrap"><span>${icon}<span>Export</span></span></button>
+       <button class="btn-select">${icon}<span>Sort</span>${icon}</button>
+       <button class="btn-icon">${icon}</button>
+       <button class="btn-grid">${icon}<span>Grid</span></button>
+     </div>
+     <div class="kv"><span>Price</span><span>$42</span></div>
+     <div class="underline"><span>Row</span></div>
+     <div class="chip"><img width="40" height="40" src="${svg(40, 40)}" alt=""><span>Alice</span></div>
+     <p class="inline-line">Read <a class="inline-ctl">${icon}<span>Docs</span></a> next</p>`,
+    `.bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+     .btn-margin, .btn-wrap, .btn-select, .btn-icon { display:inline-flex; align-items:center; padding:6px 12px; border:1px solid #ccc; border-radius:6px; background:#fff; font:inherit }
+     .btn-select { justify-content:space-between; width:140px }
+     .btn-icon { padding:8px }
+     .btn-grid { display:inline-grid; grid-template-columns:auto auto; gap:6px; align-items:center; padding:6px 12px; border:1px solid #ccc; background:#fff; font:inherit }
+     .kv { display:flex; justify-content:space-between; padding:6px 12px; border:1px solid #ccc }
+     .underline { display:flex; padding:6px 12px; border-bottom:1px solid #ccc }
+     .chip { display:inline-flex; align-items:center; gap:8px; padding:4px 10px; border:1px solid #ccc; border-radius:999px }
+     .inline-ctl { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border:1px solid #ccc; border-radius:4px }`,
+  )
+  // Five controls in `.bar` become solid box Bones; kv, underline, avatar chip, and shared-line link stay unabsorbed.
+  expect(c.skel.querySelectorAll('.xr-leaf-box')).toHaveLength(5)
+  expect(c.skel.querySelectorAll('.xr-leaf-media')).toHaveLength(1)
+  expect(c.skel.querySelectorAll('.xr-leaf-text-line')).toHaveLength(7)
+  expectNear(
+    c.skel.getBoundingClientRect().height,
+    c.real.getBoundingClientRect().height,
+    'shared-line inline control total height',
+  )
+
+  // A wrapping flex control stays unabsorbed so its height grows when narrowed.
+  const wrap = await mount(
+    `<div class="wrap-ctl">${icon}<span>Wrapping</span></div><div class="next"></div>`,
+    `.wrap-ctl { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border:1px solid #ccc }
+     .next { height:10px; background:#ccc }`,
+  )
+  expect(wrap.skel.querySelectorAll('.xr-leaf-media')).toHaveLength(1)
+  expect(wrap.skel.querySelectorAll('.xr-leaf-text-line')).toHaveLength(1)
+  for (const width of [480, 90]) {
+    wrap.resize(width)
+    expectNear(
+      place(wrap.skel.querySelector('.xr-leaf-box')!, wrap.skel).y,
+      place(wrap.real.querySelector('.next')!, wrap.real).y,
+      `wrapping control next y at ${width}px`,
+    )
+  }
+})
+
+it('hides standalone icon clusters and visually-trailing icons under ornaments: hide', async () => {
+  const icon = '<svg width="16" height="16"></svg>'
+  const c = await mount(
+    `<div class="stars">${icon.repeat(5)}</div>
+     <div class="rating">${icon}<span>4.5</span></div>
+     <div class="ltr"><span class="grow">Account</span>${icon}</div>
+     <div class="wrapped"><span>Details</span><span>${icon}</span></div>
+     <div class="rtl" dir="rtl"><span class="grow">Account</span>${icon}</div>
+     <div class="ordered"><span class="first">${icon}</span><span class="second">Ordered</span></div>
+     <div class="leading">${icon}<span>Leading</span></div>
+     <div class="between"><span>Left</span>${icon}<span>Right</span></div>`,
+    `.stars, .ltr, .wrapped, .rtl, .ordered, .leading, .between { display:flex; align-items:center; gap:16px }
+     .stars { gap:4px }
+     .rating { display:inline-flex; align-items:center; gap:4px }
+     .grow { flex:1 }
+     .ordered .first { order:2 }
+     .ordered .second { order:1 }`,
+  )
+  const run = (policy: CapturePolicy) => {
+    const { plate, css } = captureElement([c.real], { name: 'case', ...policy })
+    c.skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+    return {
+      hidden: c.skel.querySelectorAll('.xr-leaf-hidden').length,
+      media: c.skel.querySelectorAll('.xr-leaf-media').length,
+      boxes: c.skel.querySelectorAll('.xr-leaf-box').length,
+    }
+  }
+  // MINIMAL hides full-width standalone icon-only stars + 4 visually-trailing icons (ltr, wrapped, rtl, ordered),
+  // groups standalone icon+label rating as a box, and keeps leading + sandwiched icons visible.
+  expect(run(MINIMAL)).toEqual({ hidden: 5, media: 2, boxes: 1 })
+  // BALANCED groups compact rating as a box, leaves full-width stars ungrouped, and leaves all 6 unfolded icons visible.
+  expect(run(BALANCED)).toEqual({ hidden: 0, media: 11, boxes: 1 })
+  // DETAILED leaves every non-folded icon visible (`.rating`'s icon folds into its `<span>` label).
+  expect(run(DETAILED)).toEqual({ hidden: 0, media: 11, boxes: 0 })
+})
+
+it('applies frames: none, outer, and all while preserving layout boxes', async () => {
+  const c = await mount(
+    `<div class="grid">
+       <section class="card"><div class="inner"><strong>A</strong></div><div class="row"><span>B</span></div></section>
+       <section class="card"><div class="inner"><strong>C</strong></div></section>
+     </div>
+     <div class="next"></div>`,
+    `.grid { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+     .card { border:1px solid #999; padding:8px }
+     .inner { border:1px solid #999; padding:6px }
+     .row { border-bottom:1px solid #999; padding:6px }
+     .next { height:12px; background:#ccc }`,
+  )
+  const countFrames = (frames: 'none' | 'outer' | 'all') => {
+    const { plate, css } = captureElement([c.real], { name: 'case', ...BALANCED, frames })
+    c.skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+    const boxes = c.skel.querySelectorAll('.xr-leaf-box')
+    expectNear(
+      place(boxes[boxes.length - 1]!, c.skel).y,
+      place(c.real.querySelector('.next')!, c.real).y,
+      `next y under frames: ${frames}`,
+    )
+    return [...c.skel.querySelectorAll('.xr-node')].filter((el) => {
+      const cs = getComputedStyle(el)
+      return cs.borderTopColor !== 'rgba(0, 0, 0, 0)' || cs.borderBottomColor !== 'rgba(0, 0, 0, 0)'
+    }).length
+  }
+  expect(countFrames('none')).toBe(0)
+  expect(countFrames('outer')).toBe(2)
+  expect(countFrames('all')).toBe(5)
+})
+
+it('paints paragraphs solid under MINIMAL while preserving @container height reflow', async () => {
+  const prose =
+    'Skeleton screens stand in for content while a page loads. Each block keeps the place and rough size of the thing it replaces, so the layout holds still when real text arrives.'
+  const c = await mount(
+    `<p class="auto">${prose}</p><div class="hinted" data-xr-bone-kind="text-block">${prose}</div>`,
+    `p, .hinted { margin:0; font:16px/24px Arial }`,
+  )
+  const captureMask = (paragraphs: 'solid' | 'lines') => {
+    c.resize(480)
+    const { plate, css } = captureElement([c.real], { name: 'case', paragraphs })
+    c.skel.innerHTML = renderPlateHtml(plate, composeCss(css))
+    const blocks = [...c.skel.querySelectorAll('.xr-leaf-text-block')]
+    expect(blocks).toHaveLength(2)
+    return blocks.map((el) => getComputedStyle(el).maskImage)
+  }
+  const [solidAuto, solidHinted] = captureMask('solid')
+  expect(solidAuto).toBe('none')
+  expect(solidHinted).not.toBe('none')
+  // Verify solid paragraphs still step height across @container widths.
+  const autoBone = c.skel.querySelectorAll('.xr-leaf-text-block')[0]!
+  for (const width of [480, 260, 160]) {
+    c.resize(width)
+    expectNear(
+      place(autoBone, c.skel).height,
+      place(c.real.querySelector('.auto')!, c.real).height,
+      `solid paragraph height at ${width}px`,
+    )
+  }
+  const [linedAuto, linedHinted] = captureMask('lines')
+  expect(linedAuto).not.toBe('none')
+  expect(linedHinted).not.toBe('none')
+})
 
 it.each([
   ['dot', 8, 8, 'Arial'],
@@ -63,7 +293,7 @@ it('keeps nowrap tabs as wide as their labels in a scroller', async () => {
 })
 
 // Summed gzipped Plate size across ROWS in the largest engine; update on deliberate changes.
-const PLATE_BYTES = 22_209
+const PLATE_BYTES = 22_145
 
 it('keeps the Plates within a quarter of their recorded size', async () => {
   let bytes = 0

@@ -7,8 +7,9 @@ description: Capture and render a Plate at runtime with @hueest/xray/core, witho
 
 ```ts
 import { captureElement, composeCss, renderPlateHtml } from '@hueest/xray/core'
+import { BALANCED } from '@hueest/xray/presets'
 
-const { plate, css } = captureElement([el], { name: 'demo' })
+const { plate, css } = captureElement([el], { name: 'demo', ...BALANCED })
 host.innerHTML = renderPlateHtml(plate, composeCss(css))
 ```
 
@@ -26,4 +27,4 @@ You can pass the same pair to the React adapter:
 - **No Stitches in `renderPlateHtml`:** A Plate containing a nested `<Skeleton>` needs a framework adapter to mount child Plates, so `renderPlateHtml` throws if it encounters a Stitch.
 - **Oversized captures throw:** `captureElement` throws `CaptureTooLargeError` when a subtree exceeds the [Collect limits](./capture-customization.md#collect-limits), whereas the Vite plugin skips the capture and reports it.
 
-`captureElement` accepts the same `collect`, `crop`, and `walker` options as the plugin. See [Capture customization](./capture-customization.md) for details.
+Pass `controls`, `ornaments`, `collect`, `crop`, and `walker` directly alongside `name`. Core captures immediately, so wait for content to settle before calling it. See [Capture customization](./capture-customization.md).

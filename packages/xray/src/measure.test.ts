@@ -195,12 +195,17 @@ describe('capture', () => {
         <div style="border: 1px solid rgb(255,255,255)"><b>c</b><i>d</i></div>
       </section>
     </div>`)
-    const plate = capture([query('section')], { name: 'x' })
-    const framed = plate.css.match(/border[a-z-]*-color: var\(--xr-frame\)/gu)
-    expect(framed).toEqual([
+    const all = capture([query('section')], { name: 'x', frames: 'all' })
+    expect(all.css.match(/border[a-z-]*-color: var\(--xr-frame\)/gu)).toEqual([
       'border-color: var(--xr-frame)',
       'border-bottom-color: var(--xr-frame)',
     ])
+    const outer = capture([query('section')], { name: 'x', frames: 'outer' })
+    expect(outer.css.match(/border[a-z-]*-color: var\(--xr-frame\)/gu)).toEqual([
+      'border-color: var(--xr-frame)',
+    ])
+    const none = capture([query('section')], { name: 'x' })
+    expect(none.css).not.toContain('var(--xr-frame)')
   })
 
   describe('CSS extraction', () => {
