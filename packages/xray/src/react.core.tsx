@@ -1,10 +1,19 @@
-import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { cancelResize, resizeOnSwap } from './resize.ts'
 import { escapeStyleText } from './css-escape.ts'
 // Avoid importing `BASE_CSS` here so it stays out of consumer bundles (ADR 0026).
 import {
   BOUNDARY_ATTR,
   type Chunk,
-  PIECE,
+  ACTIVE,
   type Plate,
   ROOT_ATTR,
   ROOT_CLASS,
@@ -170,9 +179,8 @@ export function resolveContent<T>(
 const DEFAULT_SKELETON_DELAY_MS = 250
 const DEFAULT_SKELETON_MIN_DURATION_MS = 300
 
-function parseMs(value: string, fallback: number): number {
-  const text = value.trim()
-  if (text === '') return fallback
+function timing(style: CSSStyleDeclaration, token: string, fallback: number): number {
+  const text = style.getPropertyValue(`--xr-skeleton-${token}`).trim()
   const match = /^(-?[\d.]+)(ms|s)?$/.exec(text)
   if (!match?.[1]) return fallback
   const n = Number.parseFloat(match[1])
@@ -188,24 +196,33 @@ function revealHost(el: Element, name: string) {
   return el.closest<StitchHost>(`${host}:not(${host} *)`)
 }
 
-function showsPlate(el: Element) {
-  return el.hasAttribute(ROOT_ATTR) || el.querySelector(`:scope > ${PIECE}`) !== null
-}
+const useClientLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
 /**
- * Record this Plate's Reveal start on its Stitch host (ADR 0020). Runs inside the fallback because
- * Suspense can mount it without rerendering the persistent boundary (ADR 0040).
+ * Track this Plate's Reveal start and space compensation on its boundary (ADR 0020, ADR 0041). Runs
+ * inside the fallback because Suspense can mount it without rerendering the boundary (ADR 0040).
  */
-export function usePlateClock(plate: Plate, rootRef?: RefObject<HTMLDivElement | null>) {
+export function usePlate(plate: Plate, rootRef?: RefObject<HTMLDivElement | null>, manual = false) {
   const local = useRef<HTMLDivElement>(null)
   const ref = rootRef ?? local
   const name = plate.name
   const captured = plate.chunks !== null
+  useClientLayoutEffect(() => {
+    if (!rootRef || manual || !captured) return undefined
+    if (rootRef.current) cancelResize(rootRef.current)
+    return () => {
+      const el = rootRef.current
+      if (!el?.isConnected) return
+      const duration = timing(getComputedStyle(el), 'resize-duration', 200)
+      if (duration > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        resizeOnSwap(el, duration)
+    }
+  }, [captured, manual, rootRef])
   useEffect(() => {
     const el = ref.current
     if (!captured || !el) return undefined
     const host = revealHost(el, name)
-    if (!host || !showsPlate(el)) return undefined
+    if (!host || !el.matches(ACTIVE)) return undefined
     const clocks = (host[starts] ??= new Map())
     if (!clocks.has(name)) clocks.set(name, Date.now())
     return () => {
@@ -224,68 +241,36 @@ export function usePlateClock(plate: Plate, rootRef?: RefObject<HTMLDivElement |
 export function useSkeletonTiming(loading: boolean, ref: RefObject<Element | null>): boolean {
   const [holding, setHolding] = useState(loading)
   const startRef = useRef<number | null>(null)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
   useEffect(() => {
-    const clear = () => {
-      if (timerRef.current !== undefined) {
-        clearTimeout(timerRef.current)
-        timerRef.current = undefined
-      }
-    }
-
     if (loading) {
       // Pre-arm `holding` while loading so the true->false render never flashes content before the hold check.
-      clear()
       if (startRef.current === null) startRef.current = Date.now()
       setHolding(true)
-      return clear
+      return undefined
     }
 
     const localStart = startRef.current
     startRef.current = null
     const el = ref.current
+    let remaining = 0
     // Skip holding if no skeleton root was shown (e.g. empty Plate fallback or initial ready mount).
-    if (el === null || localStart === null || (el.hasAttribute(BOUNDARY_ATTR) && !showsPlate(el))) {
-      clear()
-      setHolding(false)
-      return clear
+    if (el && localStart !== null && (!el.hasAttribute(BOUNDARY_ATTR) || el.matches(ACTIVE))) {
+      const name = el.getAttribute(BOUNDARY_ATTR) ?? ''
+      const host = name ? revealHost(el, name) : null
+      const start = host?.[starts]?.get(name) ?? localStart
+      const style = getComputedStyle(host ?? el)
+      const visible = Date.now() - start - timing(style, 'delay', DEFAULT_SKELETON_DELAY_MS)
+      // Resolved inside the grace delay while still invisible; swap without holding (ADR 0016).
+      if (visible >= 0)
+        remaining = timing(style, 'min-duration', DEFAULT_SKELETON_MIN_DURATION_MS) - visible
     }
-    const name = el.getAttribute(BOUNDARY_ATTR) ?? ''
-    const host = name ? revealHost(el, name) : null
-    const start = host?.[starts]?.get(name) ?? localStart
-    const style = getComputedStyle(host ?? el)
-    const delay = parseMs(style.getPropertyValue('--xr-skeleton-delay'), DEFAULT_SKELETON_DELAY_MS)
-    const minDuration = parseMs(
-      style.getPropertyValue('--xr-skeleton-min-duration'),
-      DEFAULT_SKELETON_MIN_DURATION_MS,
-    )
-
-    if (minDuration <= 0) {
-      clear()
-      setHolding(false)
-      return clear
+    let timer: ReturnType<typeof setTimeout> | undefined
+    if (remaining > 0) timer = setTimeout(() => setHolding(false), remaining)
+    else setHolding(false)
+    return () => {
+      clearTimeout(timer)
+      if (el) cancelResize(el)
     }
-
-    // Resolved inside the grace delay while still invisible; swap without holding (ADR 0016).
-    if (Date.now() < start + delay) {
-      clear()
-      setHolding(false)
-      return clear
-    }
-
-    const remaining = start + delay + minDuration - Date.now()
-    if (remaining <= 0) {
-      clear()
-      setHolding(false)
-      return clear
-    }
-    clear()
-    timerRef.current = setTimeout(() => {
-      timerRef.current = undefined
-      setHolding(false)
-    }, remaining)
-    return clear
   }, [loading, ref])
 
   // `loading` shows synchronously on false->true; `holding` covers the post-ready floor.

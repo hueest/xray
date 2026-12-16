@@ -7,7 +7,7 @@ import {
   resolveContent,
   type SkeletonProps,
   SuspendWhileLoading,
-  usePlateClock,
+  usePlate,
   useSkeletonTiming,
 } from './react.core.tsx'
 
@@ -53,7 +53,7 @@ function PlateView({
   rootRef?: RefObject<HTMLDivElement | null>
   manual?: boolean
 }) {
-  const ref = usePlateClock(plate, rootRef)
+  const ref = usePlate(plate, rootRef, manual)
   if (!plate.chunks) return <>{fallback ?? null}</>
   return renderPlate(
     plate,

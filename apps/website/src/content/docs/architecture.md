@@ -78,6 +78,10 @@ Importing `virtual:xray/plates/<name>` triggers the **Bake**. The plugin reads `
 
 At runtime, `<Skeleton>` displays the skeleton while `loading` or suspended. Browser `@media` Gates pick the matching View without JavaScript width measurement. CSS controls the grace delay and fade. The React adapter enforces a minimum hold for explicit `loading`.
 
+To animate [height changes](/guides/display-timing/#height-changes) by default, the React adapter measures the vertical space occupied by the fallback during layout cleanup. When more swaps follow in the same commit, xray measures pending siblings together to avoid forcing layout after each removal. After the commit, one round of microtasks measures incoming content and another starts the animations.
+
+The boundary stays `display: contents`. Its temporary `::after` pseudo-element animates the difference in space using the Web Animations API. The calculation accounts for adjoining bottom and top margins in block flow or the extra gap in a flex column. Incoming elements keep their natural size and can briefly overlap the next section. If a nested `<Skeleton>` resolves during an outer animation, xray retargets the outer animation from its current position.
+
 Every automatic `<Skeleton>`, with or without Stitches, keeps one `display: contents` `<div data-xr-boundary="<name>">` outside its Suspense boundary. Direct generated `.xr-node` branches carry `aria-hidden="true"`, and generated Stitches carry `data-xr-stitch`. Manual roots have no persistent wrapper; manual fallbacks and static HTML carry `data-xr-boundary` alongside `data-xr-root` on `.xr-root`.
 
 For Plates with Stitches, `data-xr-host` lists descendant Plate names on that same automatic boundary. CSS tracks Reveal progress by Stitch name there, so [Continuations](/guides/nested-skeletons/#continuous-reveal) keep their delay and fade across streamed replacements before hydration. React starts the hold clock when the generated fallback mounts, even if a child suspends independently, and a controlled replacement inherits the remaining [minimum hold](/guides/display-timing/).

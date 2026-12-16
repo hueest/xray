@@ -19,7 +19,7 @@ import {
   type SkeletonProps,
   type SkeletonRenderProp,
   SuspendWhileLoading,
-  usePlateClock,
+  usePlate,
   useSkeletonTiming,
 } from './react.core.tsx'
 
@@ -266,7 +266,7 @@ function PlateView({
   manual?: boolean
   rootRef?: RefObject<HTMLDivElement | null>
 }) {
-  const ref = usePlateClock(plate, rootRef)
+  const ref = usePlate(plate, rootRef, manual)
   const nested = !rootRef
   // Report visible direct Stitches to the HUD across loading, Suspense, and Light Box.
   useEffect(() => {

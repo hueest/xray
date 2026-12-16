@@ -1,4 +1,4 @@
-import { act, createElement, type ComponentType, type ReactNode, useState } from 'react'
+import { act, createElement, Fragment, type ComponentType, type ReactNode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -85,12 +85,266 @@ async function waitForVisible(el: Element, timeoutMs = 1000): Promise<void> {
   }
 }
 
-describe.each([
+const skeletonImplementations: [string, ComponentType<SkeletonProps<unknown>>][] = [
   ['production', ProdSkeleton],
   ['dev', DevSkeleton],
-] as [string, ComponentType<SkeletonProps<unknown>>][])(
+]
+
+function makeResizePlate(roots: number) {
+  return serializePlate({
+    v: PLATE_VERSION,
+    name: 'resize',
+    tree: { kids: Array.from({ length: roots }, () => ({ cls: '1' })) },
+    css: '',
+  })
+}
+
+const resizePlate = makeResizePlate(1)
+
+function mountResize(css = '') {
+  mountStyles()
+  document.querySelector('style[data-test-xray]')!.textContent +=
+    `.xr-resize-1 { height: 80px; ${css} }`
+  const host = document.createElement('div')
+  host.style.display = 'flow-root'
+  host.style.setProperty('--xr-skeleton-delay', '0ms')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  cleanup = () => {
+    act(() => root.unmount())
+  }
+  async function draw(view: ReactNode) {
+    act(() => root.render(view))
+    await nextFrame()
+  }
+  return { host, draw }
+}
+
+function block(child: ReactNode = createElement('div', { style: { height: 180 }, tabIndex: 0 })) {
+  return createElement('div', { style: { boxSizing: 'content-box', padding: 10 } }, child)
+}
+
+function seekResize(boundary: Element, time: number) {
+  expect(boundary.hasAttribute('data-xr-resizing')).toBe(true)
+  const animations = boundary
+    .getAnimations({ subtree: true })
+    .filter(
+      ({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        effect.target === boundary &&
+        effect.pseudoElement === '::after',
+    )
+  expect(animations).toHaveLength(1)
+  const animation = animations[0]!
+  animation.pause()
+  animation.currentTime = time
+  return animation
+}
+
+describe.each(skeletonImplementations)('<Skeleton> space resize (%s)', (_label, Skeleton) => {
+  it.each([
+    { layout: 'block', roots: 1, start: 80, end: 120 },
+    { layout: 'block', roots: 2, start: 160, end: 120 },
+    { layout: 'collapsed margins', roots: 1, start: 96, end: 132 },
+    { layout: 'flex column', roots: 1, start: 90, end: 140 },
+  ])(
+    'moves the next sibling in $layout ($roots to 2 roots)',
+    async ({ layout, roots, start, end }) => {
+      const margins = layout === 'collapsed margins'
+      const { host, draw } = mountResize(margins ? 'margin-bottom: 16px' : '')
+      host.style.display = 'block'
+      if (layout === 'flex column') {
+        Object.assign(host.style, { display: 'flex', flexDirection: 'column', gap: '10px' })
+      }
+      const plate = makeResizePlate(roots)
+      const view = (loading: boolean) =>
+        createElement(
+          Fragment,
+          null,
+          createElement(
+            Skeleton,
+            { plate, loading },
+            createElement('div', { style: { height: 50 } }),
+            createElement('div', { style: { height: 70, marginBottom: margins ? 8 : 0 } }),
+          ),
+          createElement('div', { style: { height: 10, marginTop: margins ? 12 : 0 } }),
+        )
+      await draw(view(true))
+      const boundary = host.firstElementChild!
+      const top = () =>
+        host.lastElementChild!.getBoundingClientRect().top - host.getBoundingClientRect().top
+      expect(top()).toBe(start)
+      await draw(view(false))
+      const animation = seekResize(boundary, 0)
+      expect(top()).toBe(start)
+      expect(Array.from(boundary.children, (el) => el.getBoundingClientRect().height)).toEqual([
+        50, 70,
+      ])
+      animation.currentTime = 100
+      expect(top()).toBeGreaterThan(Math.min(start, end))
+      expect(top()).toBeLessThan(Math.max(start, end))
+      animation.currentTime = 199
+      expect(Math.abs(top() - end)).toBeLessThan(1)
+      animation.finish()
+      await nextFrame()
+      expect(top()).toBe(end)
+      expect(boundary.hasAttribute('data-xr-resizing')).toBe(false)
+    },
+  )
+
+  it('distinguishes fractional row edges from overlapping rows', async () => {
+    const { host, draw } = mountResize()
+    host.style.position = 'absolute'
+    host.style.top = '108px'
+    const rows = (loading: boolean) =>
+      [0, -8].map((marginTop) =>
+        createElement(
+          Skeleton,
+          { key: marginTop, plate: resizePlate, loading },
+          createElement('div', { style: { height: 150.033 } }),
+          createElement('div', { style: { height: 70, marginTop } }),
+        ),
+      )
+    await draw(rows(true))
+    await draw(rows(false))
+    seekResize(host.firstElementChild!, 0)
+    expect(host.lastElementChild!.getAnimations({ subtree: true })).toHaveLength(0)
+  })
+
+  it('resizes siblings independently and releases the focused block immediately', async () => {
+    const { host, draw } = mountResize()
+    const pair = (loading: boolean) =>
+      ['a', 'b'].map((key) =>
+        createElement(Skeleton, { key, plate: resizePlate, loading }, block()),
+      )
+    await draw(pair(true))
+    expect(host.offsetHeight).toBe(160)
+    await draw(pair(false))
+    const first = host.firstElementChild!
+    const second = host.lastElementChild!
+    seekResize(first, 0)
+    const animation = seekResize(second, 100)
+    const content = first.firstElementChild!
+    expect(content.getBoundingClientRect().height).toBe(200)
+    expect(getComputedStyle(content).overflow).toBe('visible')
+    expect(getComputedStyle(content).boxSizing).toBe('content-box')
+    expect(content.getAnimations()).toHaveLength(0)
+    expect(
+      second.firstElementChild!.getBoundingClientRect().top - content.getBoundingClientRect().top,
+    ).toBe(80)
+    const midway = host.offsetHeight - 80
+    expect(midway).toBeGreaterThan(80)
+    expect(midway).toBeLessThan(200)
+    content.querySelector('div')!.focus()
+    expect(first.getAnimations({ subtree: true })).toHaveLength(0)
+    expect(host.offsetHeight).toBe(200 + midway)
+    expect(animation.effect!.getTiming().duration).toBe(200)
+    animation.finish()
+    await nextFrame()
+    expect(host.offsetHeight).toBe(400)
+    second.querySelector<HTMLElement>('[tabindex]')!.style.height = '240px'
+    expect(host.offsetHeight).toBe(460)
+  })
+
+  it('cancels the resize when ready Suspense content suspends again', async () => {
+    const { host, draw } = mountResize()
+    const pending = new Promise<never>(() => {})
+    function Content({ waiting }: { waiting: boolean }) {
+      if (waiting) throw pending
+      return block()
+    }
+    const view = (waiting: boolean) =>
+      createElement(
+        Skeleton,
+        { plate: resizePlate, suspense: true },
+        createElement(Content, { waiting }),
+      )
+    await draw(view(true))
+    expect(host.offsetHeight).toBe(80)
+    await draw(view(false))
+    const boundary = host.firstElementChild!
+    const animation = seekResize(boundary, 0)
+    expect(host.offsetHeight).toBe(80)
+    animation.currentTime = 100
+    expect(host.offsetHeight).toBeGreaterThan(80)
+    expect(host.offsetHeight).toBeLessThan(200)
+    await draw(view(true))
+    expect(boundary.getAnimations({ subtree: true })).toHaveLength(0)
+    expect(boundary.hasAttribute('data-xr-resizing')).toBe(false)
+    expect(host.offsetHeight).toBe(80)
+    await draw(view(false))
+    seekResize(boundary, 0)
+    expect(host.offsetHeight).toBe(80)
+  })
+
+  it('retargets an active outer resize from its current height when a child reveals', async () => {
+    const { host, draw } = mountResize()
+    const outer = { ...resizePlate, name: 'outer' }
+    const view = (loading: boolean, child: boolean) =>
+      createElement(
+        Skeleton,
+        { plate: outer, loading },
+        block(createElement(Skeleton, { plate: resizePlate, loading: child }, block())),
+      )
+    await draw(view(true, true))
+    await draw(view(false, true))
+    const boundary = host.firstElementChild!
+    seekResize(boundary, 100)
+    const midway = host.getBoundingClientRect().height
+    expect(midway).toBeGreaterThan(80)
+    expect(midway).toBeLessThan(100)
+    await draw(view(false, false))
+    const animation = seekResize(boundary, 0)
+    expect(host.getBoundingClientRect().height).toBeCloseTo(midway, 1)
+    expect(boundary.firstElementChild!.getBoundingClientRect().height).toBe(220)
+    animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) - 1
+    expect(host.offsetHeight).toBeGreaterThan(215)
+    animation.finish()
+    await nextFrame()
+    expect(host.offsetHeight).toBe(220)
+  })
+
+  it('animates vertical changes over 4px by default and respects duration overrides', async () => {
+    const { host, draw } = mountResize()
+    const cases: [string, string, number][] = [
+      ['', 'block', 200],
+      ['0ms', 'block', 200],
+      ['200ms', 'grid', 200],
+      ['200ms', 'flex', 200],
+      ['200ms', 'block', 84],
+      ['350ms', 'flow-root', 85],
+    ]
+    const view = (loading: boolean) =>
+      cases.map(([duration, display, height], key) =>
+        createElement(
+          'div',
+          { key, style: { display, '--xr-skeleton-resize-duration': duration } },
+          createElement(
+            Skeleton,
+            { plate: resizePlate, loading },
+            createElement('div', { style: { height } }),
+          ),
+        ),
+      )
+    await draw(view(true))
+    await draw(view(false))
+    const rows = Array.from(host.children)
+    expect(rows.map((row) => row.getAnimations({ subtree: true }).length)).toEqual([
+      1, 0, 0, 0, 0, 1,
+    ])
+    expect(seekResize(rows[0]!.firstElementChild!, 0).effect!.getTiming().duration).toBe(200)
+    expect(seekResize(rows[5]!.firstElementChild!, 0).effect!.getTiming().duration).toBe(350)
+    const top = host.getBoundingClientRect().top
+    expect(rows.map((row) => row.getBoundingClientRect().top - top)).toEqual([
+      0, 80, 280, 480, 680, 764,
+    ])
+    expect(host.offsetHeight).toBe(844)
+  })
+})
+
+describe.each(skeletonImplementations)(
   '<Skeleton> Stitch Continuation (%s)',
-  (_label, Skeleton) => {
+  (_environment, Skeleton) => {
     it('distinguishes a ref-only fallback from a live child retained by Suspense', async () => {
       mountStyles()
       const container = document.createElement('div')

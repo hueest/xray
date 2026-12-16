@@ -206,6 +206,7 @@ export const BASE_CSS = `/* Animate one inherited opacity property on the root i
 /* Separate reveal channel (ADR 0016) avoids colliding with the pulse animation; initial-value 1
    keeps skeletons visible in browsers without @starting-style. */
 @property --xr-reveal { syntax: "<number>"; inherits: true; initial-value: 1 }
+[data-xr-resizing]::after { content: ""; display: block; height: 0; flex: none; pointer-events: none }
 ${generated} {
   --xr-bone-highlight-color: #f4f4f5;
   --xr-frame-base: #e4e4e7;
