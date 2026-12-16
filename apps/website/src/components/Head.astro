@@ -24,6 +24,16 @@ const alt = id ? `xray: ${data.title}` : `xray: ${DESCRIPTION}`
 <Font cssVariable="--xrw-font-body" preload />
 <Font cssVariable="--xrw-font-mono" />
 
+<script>
+  const site = new URL(import.meta.env.SITE).origin
+  for (const link of document.links) {
+    if (link.origin === location.origin || link.origin === site) continue
+    if (link.protocol !== 'https:' && link.protocol !== 'http:') continue
+    link.target = '_blank'
+    link.relList.add('noopener')
+  }
+</script>
+
 <script is:inline>
   console.log(
     '%c xray %c\nThe bones are real: serialized from your live DOM, then rendered as the skeleton.\n%c→ https://github.com/hueest/xray',

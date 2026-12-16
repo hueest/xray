@@ -1,7 +1,7 @@
 ---
 version: 'alpha'
 name: xray
-description: Auto-captured skeleton loading screens for Vite. A radiograph of your UI.
+description: A framework to capture and preview lightweight, responsive skeleton screens right in your app.
 colors:
   radiograph-steel: 'oklch(0.62 0.11 246)'
   contrast-crimson: 'oklch(0.62 0.17 25)'
@@ -134,7 +134,7 @@ The favicon and extension icons use the compact wordmark's crossed bones alone. 
 
 ### Social previews
 
-The homepage and repository share a dark exposure with the display wordmark centered above a single line of JetBrains Mono. Name the product and what it does in the image so it makes sense without a link description.
+The homepage and repository share a dark exposure with the display wordmark centered above the [package description](packages/xray/package.json). Set the description in two balanced lines of JetBrains Mono.
 
 On a documentation link, the page title is the subject. Set it in Bricolage Grotesque below the compact wordmark and section name. Include the entry point on API pages because several export the same names. Check the composition at `320px` wide.
 

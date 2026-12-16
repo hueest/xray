@@ -1,6 +1,6 @@
 # <a href="https://xray-js.dev"><img src="https://xray-js.dev/wordmark.svg" width="112" alt="@hueest/xray"></a>
 
-Auto-captured skeleton loading screens for [Vite](https://vite.dev).
+A framework to capture and preview lightweight, responsive skeleton screens right in your app.
 
 ```sh
 pnpm add @hueest/xray
@@ -31,15 +31,15 @@ import plate from 'virtual:xray/plates/my-banner'
 </Skeleton>
 ```
 
-To inspect skeletons without waiting on loading states, turn on **Light Box** in the HUD (or open the page with `?xray-lightbox`). Every mounted `<Skeleton>` renders its skeleton until you turn Light Box off.
+With the banner visible in your dev tab, press **record** in the HUD. Resize the window to capture each responsive View, then press **stop** to save `src/plates/my-banner.ts`. Inspect the skeleton with **Light Box** and commit the generated files in `src/plates/`.
 
-Capture starts off. Turn on **Capture** in the HUD (or pass `dev: { capture: true }` to `xrayVitePlugin`) to write Plates as you browse. Captured files land in `src/plates/`. Commit them with your code. Resize the window to capture additional Views: each width band is stored in the same Plate and toggled by `@media display:none` (JavaScript-driven structure differences become separate Projections). `vite build` fails on an imported Plate with no capture; commit `export const plate = 'uncaptured'` in its module to opt a Plate out.
+See [Getting started](https://xray-js.dev/guides/getting-started/) for the full setup and data fetching examples. `vite build` fails on an imported Plate with no capture; commit `export const plate = 'uncaptured'` in its module to opt a Plate out.
 
 The dev server generates `src/plates/xray-env.gen.d.ts` to type `virtual:xray/plates/*` imports. Commit this file; no `tsconfig.json` changes are required. The dev server requires Node 22.18 or later (or 23.6+ on the Node 23 line) so Node can execute committed TypeScript plate modules directly with built-in type stripping.
 
 ## Agents
 
-`@hueest/xray` ships an agent skill in `skills/xray` alongside the guides for the installed version. With pnpm 12.11 or later, run `pnpm approve @hueest/xray` after installing so pnpm links the skill into your project's agent folders. With npm, run `npx skills sync`. Without installing the package, run `pnpx skills add xray-js.dev` to install the latest skill from the site. Coding agents drive captures through five calls on `window.__XRAY__`; see the [Agent calls guide](https://xray-js.dev/guides/agents/).
+`@hueest/xray` ships a [coding agent skill](https://xray-js.dev/guides/agents/) with the capture workflow and technical references for the installed version. With pnpm 12.11 or later, run `pnpm approve @hueest/xray` after installing so pnpm links the skill into your project's agent folders. With npm, run `npx skills sync`. Without installing the package, run `pnpx skills add xray-js.dev` to install the latest skill from the site.
 
 ## Learn more
 

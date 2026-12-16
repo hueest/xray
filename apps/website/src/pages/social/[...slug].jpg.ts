@@ -77,7 +77,15 @@ export const GET: APIRoute<{ title?: string }> = async ({ params, props, url }) 
       {
         type: 'text',
         text: DESCRIPTION,
-        style: { position: 'absolute', top: 513, width: '100%', textAlign: 'center', fontSize: 36 },
+        style: {
+          position: 'absolute',
+          top: 486,
+          left: 100,
+          width: 1080,
+          textAlign: 'center',
+          fontSize: 36,
+          lineHeight: 1.25,
+        },
       },
     ]
   }

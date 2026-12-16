@@ -21,8 +21,7 @@ const { title = data.title, tagline } = data.hero || {}
     </h1>
 
     <p class="catchphrase">
-      See through the <span class="flesh">meat</span> of your components and capture anatomically
-      correct <span class="bone">skeletons</span>.
+      Strip the <span class="flesh">meat</span>. Reveal the <span class="bone">skeleton</span>.
     </p>
     {tagline && <div class="tagline" set:html={tagline} />}
 
@@ -145,7 +144,7 @@ const { title = data.title, tagline } = data.hero || {}
     max-width: 54ch;
     font-size: var(--xrw-text-md);
     color: var(--sl-color-gray-2);
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   .hero-actions {
@@ -195,6 +194,7 @@ const { title = data.title, tagline } = data.hero || {}
       border: 0;
       padding: 0;
       font: inherit;
+      white-space: nowrap;
       color: var(--xrw-bone);
     }
     &.is-copied .install-feedback {
@@ -206,7 +206,7 @@ const { title = data.title, tagline } = data.hero || {}
     opacity: 0.8;
   }
   .install-feedback {
-    flex: 0 0 5em;
+    width: 5em;
     text-align: center;
     margin-left: var(--xrw-space-2xs);
     padding-left: var(--xrw-space-xs);

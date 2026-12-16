@@ -1,0 +1,840 @@
+---
+import boneyard from '../assets/libraries/boneyard.png'
+import skullet from '../assets/libraries/skullet.svg'
+import shimmer from '../assets/libraries/shimmer.svg'
+import skeleton from '../assets/libraries/react-loading-skeleton.svg'
+import { GITHUB } from '../lib/site.ts'
+import { groups } from './comparison.ts'
+
+const libraries = [
+  {
+    name: 'xray',
+    version: 'Development',
+    logo: '/favicon.svg',
+    repo: GITHUB,
+    href: '/guides/getting-started/',
+    stars: 2,
+  },
+  {
+    name: 'Boneyard',
+    version: '1.10.0',
+    logo: boneyard.src,
+    repo: 'https://github.com/0xGF/boneyard',
+    href: 'https://boneyard.vercel.app/',
+    stars: 7630,
+  },
+  {
+    name: 'Skullet',
+    version: '0.0.3',
+    logo: skullet.src,
+    repo: 'https://github.com/lochie/skullet',
+    href: 'https://skullet.lochie.me/',
+    stars: 1053,
+  },
+  {
+    name: 'Shimmer From Structure',
+    version: '2.4.6',
+    logo: shimmer.src,
+    repo: 'https://github.com/darula-hpp/shimmer-from-structure',
+    href: 'https://github.com/darula-hpp/shimmer-from-structure/tree/HEAD/packages/react',
+    stars: 1141,
+  },
+  {
+    name: 'React Loading Skeleton',
+    version: '3.5.0',
+    logo: skeleton.src,
+    repo: 'https://github.com/dvtng/react-loading-skeleton',
+    href: 'https://github.com/dvtng/react-loading-skeleton/tree/v3.5.0',
+    stars: 4216,
+  },
+]
+
+const key = {
+  yes: ['✓', 'Built in'],
+  partial: ['◐', 'Partial'],
+  planned: ['○', 'Planned'],
+  na: ['N/A', 'Not applicable'],
+} as const
+
+async function starCounts() {
+  if (import.meta.env.DEV) return
+  try {
+    return await Promise.all(
+      libraries.map(async ({ repo }) => {
+        const response = await fetch(`https://api.github.com/repos${new URL(repo).pathname}`, {
+          signal: AbortSignal.timeout(4000),
+        })
+        if (!response.ok) throw new Error(`${repo}: ${response.status}`)
+        const count: unknown = (await response.json()).stargazers_count
+        if (typeof count !== 'number') throw new Error(`Missing star count for ${repo}`)
+        return count
+      }),
+    )
+  } catch (error) {
+    console.warn('Using the December 2026 GitHub star counts.', error)
+  }
+}
+
+const counts = await starCounts()
+---
+
+<div class="sheet not-content">
+  <div class="intro">
+    <h2 id="comparison">How xray compares</h2>
+    <p>
+      xray started with three goals: <strong>faithful skeletons</strong> at every width,{' '}
+      <strong>minimal production overhead</strong>, and a <strong>developer experience</strong> that
+      fits your app and workflow.
+    </p>
+    <div class="legend">
+      {Object.values(key).map(([mark, meaning]) => (
+        <span>
+          <b>{mark}</b> {meaning}
+        </span>
+      ))}
+    </div>
+  </div>
+  <div class="viewport" role="region" aria-labelledby="comparison" tabindex="0">
+    <table aria-labelledby="comparison">
+      <thead>
+        <tr>
+          <th scope="col">Feature</th>
+          {libraries.map(({ name, version, logo, href }) => (
+            <th scope="col">
+              <a href={href}>
+                <img src={logo} alt="" width="44" height="44" />
+                {name}
+                <small>{version}</small>
+              </a>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {Object.entries(groups).map(([area, rows], group) => (
+          <>
+            <tr class="area">
+              <th colspan={libraries.length + 1}>
+                <span>{area}</span>
+              </th>
+            </tr>
+            {rows.map(([feature, explanation, ...cells], index) => (
+              <tr>
+                <th scope="row" class="hint" style={`--anchor: --feature-${group}-${index}`}>
+                  <span tabindex="0" aria-describedby={`feature-${group}-${index}`}>
+                    {feature}
+                  </span>
+                  <span role="tooltip" id={`feature-${group}-${index}`}>
+                    {explanation}
+                  </span>
+                </th>
+                {cells.map((cell, column) => {
+                  if (cell === false) return <td aria-label="Not provided" />
+                  if (cell === true || cell === null) {
+                    const [mark, meaning] = cell ? key.yes : key.na
+                    return (
+                      <td>
+                        <span class:list={['mark', { dim: !cell }]} role="img" aria-label={meaning}>
+                          {mark}
+                        </span>
+                      </td>
+                    )
+                  }
+                  if (typeof cell === 'object' && !('planned' in cell)) return <td>{cell.text}</td>
+                  const partial = typeof cell === 'string'
+                  const [mark, meaning] = partial ? key.partial : key.planned
+                  const label = partial ? undefined : cell.label
+                  const id = `condition-${group}-${index}-${column}`
+                  return (
+                    <td class="hint" style={`--anchor: --${id}`}>
+                      {!partial && cell.text}
+                      <span
+                        class:list={['mark', { adapter: label }]}
+                        role="img"
+                        tabindex="0"
+                        aria-label={label ? `${label}: ${meaning}` : meaning}
+                        aria-describedby={id}
+                      >
+                        {mark}
+                        {label && ` ${label}`}
+                      </span>
+                      <span role="tooltip" id={id}>
+                        {partial ? cell : cell.planned}
+                      </span>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </>
+        ))}
+        <tr class="stars" id="stars">
+          <th scope="row">GitHub stars</th>
+          {libraries.map(({ name, repo, stars }, index) => (
+            <td>
+              <a href={repo} aria-label={`${name} on GitHub, ${counts?.[index] ?? stars} stars`}>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1z" />
+                </svg>
+                <span>{(counts?.[index] ?? stars).toLocaleString('en-US')}</span>
+              </a>
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="tape" aria-hidden="true">
+    <svg viewBox="0 0 100 52">
+      <defs>
+        <linearGradient id="paper" x2="0.15" y2="1">
+          <stop stop-color="#f8eabd" />
+          <stop offset=".46" stop-color="#e3d3a8" />
+          <stop offset=".55" stop-color="#f1dfb1" />
+          <stop offset="1" stop-color="#dac795" />
+        </linearGradient>
+        <filter id="fibers">
+          <feTurbulence baseFrequency=".17 .83" numOctaves="3" stitchTiles="stitch" />
+          <feColorMatrix type="saturate" values="0" />
+          <feComposite in2="SourceGraphic" operator="in" />
+          <feBlend in2="SourceGraphic" mode="multiply" />
+        </filter>
+      </defs>
+      <path
+        id="tape-paper"
+        d="M3 3 97 2l-2 5 4 3-3 5 2 6-3 4 3 6-2 4 3 5-4 3 2 6-94 1 2-5-4-4 3-6-2-4 3-6-4-3 3-5-2-5 3-4Z"
+        fill="url(#paper)"
+        filter="url(#fibers)"
+      />
+      <path
+        d="M12 35Q13 39 8 44"
+        fill="none"
+        stroke="#24232a"
+        stroke-width="4.5"
+        stroke-linecap="round"
+      />
+      <g
+        transform="translate(9 0) scale(.94 1)"
+        fill="none"
+        stroke="#24232a"
+        stroke-width="4.3"
+        stroke-linecap="round"
+      >
+        <path d="M24 13C14 9 6 39 19 39C31 40 36 9 22 14" />
+        <path d="M52 12C40 10 34 39 47 39C58 39 65 8 50 13" />
+        <path d="M78 14C67 12 62 41 74 40C86 40 91 9 77 14" />
+      </g>
+    </svg>
+    <svg viewBox="0 0 100 52">
+      <use href="#tape-paper" />
+    </svg>
+  </div>
+</div>
+
+<script>
+  const stars = document.querySelector('#stars td a')!
+  const sheet = stars.closest('.sheet')!
+  if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    sheet.classList.add('taped')
+    const reveal = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry || entry.intersectionRatio < 0.9) return
+        sheet.classList.add('peeling')
+      },
+      { threshold: 0.9 },
+    )
+    const reset = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) sheet.classList.remove('peeling')
+      },
+      { rootMargin: `${Math.round(innerHeight * 1.5)}px 0px` },
+    )
+    reveal.observe(stars)
+    reset.observe(stars)
+  }
+</script>
+
+<style>
+  .sheet {
+    --intro: 12rem;
+    --stars: 5rem;
+    /* End the intro's sticky range before the stars scroll underneath it. */
+    padding-bottom: var(--stars);
+    --label: clamp(5.5rem, 27cqi, 13rem);
+    --library: min(calc((100cqi - var(--label)) / 2), 10rem);
+    --lit: color-mix(in oklab, var(--xrw-accent) 17%, var(--xrw-bg));
+    max-width: 75rem;
+    margin-block-start: var(--xrw-section);
+    font-size: var(--xrw-text-sm);
+    line-height: 1.4;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem var(--xrw-space-md);
+    width: min(100%, 50rem);
+    margin-inline: auto;
+    color: var(--xrw-muted);
+    font-size: var(--xrw-text-xs);
+    & b {
+      color: var(--xrw-ink);
+    }
+  }
+
+  .mark {
+    font: 600 1.15rem/1 system-ui;
+    &.dim {
+      color: var(--xrw-muted);
+    }
+    &[aria-label='Not applicable'] {
+      font: 400 var(--xrw-text-xs)/1 var(--sl-font);
+    }
+  }
+
+  .hint {
+    & > [aria-describedby] {
+      anchor-name: var(--anchor);
+      cursor: help;
+      text-decoration: underline dotted var(--xrw-muted);
+      text-underline-offset: 0.26em;
+      scroll-margin-top: calc(var(--intro) + 11rem);
+    }
+    & .mark {
+      display: inline-grid;
+      place-items: center;
+      width: 2.75rem;
+      padding-block: 0.75rem;
+      margin-block: -0.75rem;
+      text-underline-offset: 0.15em;
+      &.adapter {
+        display: block;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 0;
+        color: var(--xrw-muted);
+        font: inherit;
+      }
+    }
+    & [role='tooltip'] {
+      display: none;
+      pointer-events: none;
+      position: fixed;
+      z-index: 4;
+      position-anchor: var(--anchor);
+      --width: min(21rem, 90vw);
+      width: var(--width);
+      left: calc((100vw - var(--width)) / 2);
+      @container (width >= 60rem) {
+        left: clamp(5vw, calc(anchor(center) - var(--width) / 2), 95vw - var(--width));
+      }
+      top: calc(anchor(bottom) + 0.625rem);
+      position-try-fallbacks: flip-block;
+      @supports not (position-anchor: --hint) {
+        bottom: 1rem;
+      }
+      padding: var(--xrw-space-sm);
+      background: var(--xrw-surface-2);
+      border: 1px solid var(--xrw-accent);
+      color: var(--xrw-ink);
+      font: 400 var(--xrw-text-sm)/1.5 var(--sl-font);
+      text-align: start;
+      text-wrap: pretty;
+    }
+    & > :hover + [role='tooltip'] {
+      display: block;
+    }
+  }
+
+  th.hint [role='tooltip'] {
+    left: anchor(left);
+  }
+
+  table:not(:has(.hint > [aria-describedby]:hover)) .hint > :focus-visible + [role='tooltip'] {
+    display: block;
+  }
+
+  .sheet .intro {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: var(--intro);
+    display: grid;
+    align-content: center;
+    gap: var(--xrw-space-xs);
+    background: var(--xrw-bg);
+
+    & :is(h2, p) {
+      margin: 0 auto;
+      width: min(100%, 50rem);
+    }
+
+    & h2 {
+      font: 700 var(--xrw-text-3xl)/1.2 var(--xrw-font-display);
+      color: var(--xrw-bone);
+    }
+
+    & p {
+      font-size: var(--xrw-text-md);
+      text-wrap: pretty;
+    }
+
+    & strong {
+      font-weight: 600;
+      color: var(--xrw-ink);
+    }
+  }
+
+  @container (width < 38rem) {
+    .legend {
+      display: grid;
+      grid-template-columns: max-content max-content;
+    }
+
+    .sheet .intro {
+      & h2 {
+        padding-inline-end: 7rem;
+        font-size: clamp(1.125rem, 6cqi, 1.75rem);
+      }
+
+      & p {
+        font-size: var(--xrw-text-sm);
+      }
+    }
+  }
+
+  @container (width < 21rem) {
+    .sheet {
+      --intro: 13.5rem;
+    }
+  }
+
+  .viewport {
+    margin-bottom: calc(-1 * var(--stars));
+    view-timeline: --comparison block;
+    view-timeline-inset: var(--intro) 0;
+    overflow-x: auto;
+    scroll-padding-inline-start: calc(var(--label) + var(--library));
+    scroll-snap-type: x proximity;
+    scrollbar-color: var(--xrw-muted) var(--xrw-bg);
+  }
+
+  @keyframes pin-header {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(calc(100% - var(--head) - var(--stars)));
+    }
+  }
+
+  @container (width < 60rem) {
+    @supports (animation-range: exit-crossing 0% exit-crossing 100%) {
+      .viewport {
+        --head: 8.5rem;
+        @media (max-height: 32rem) {
+          --head: 5.5rem;
+        }
+      }
+
+      table {
+        display: grid;
+        overflow: clip;
+      }
+
+      /* Both layers span the table so the header travels exactly the height of the body. */
+      thead,
+      tbody {
+        grid-area: 1 / 1;
+      }
+
+      tbody {
+        padding-top: var(--head);
+      }
+
+      table thead {
+        position: relative;
+        top: 0;
+        pointer-events: none;
+        animation: pin-header linear both;
+        animation-timeline: --comparison;
+        animation-range: exit-crossing 0% exit-crossing calc(100% - var(--head) - var(--stars));
+      }
+
+      thead tr {
+        height: var(--head);
+        pointer-events: auto;
+      }
+
+      tr {
+        display: grid;
+        grid-template-columns: var(--label) repeat(5, var(--library));
+      }
+
+      .area th {
+        grid-column: 1 / -1;
+      }
+
+      th,
+      td {
+        align-content: center;
+      }
+    }
+  }
+
+  table {
+    width: 100%;
+    min-width: calc(var(--label) + 5 * var(--library));
+    border-spacing: 0;
+    table-layout: fixed;
+    text-align: center;
+    color: var(--sl-color-gray-2);
+  }
+
+  th,
+  td {
+    padding: var(--xrw-space-sm) var(--xrw-space-xs);
+    border-bottom: 1px solid var(--xrw-line);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    background: var(--xrw-bg);
+  }
+
+  th {
+    font-weight: 600;
+    color: var(--xrw-bone);
+  }
+
+  tr:not(.area) > :first-child {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    width: var(--label);
+    text-align: start;
+    padding-inline-start: 0;
+  }
+
+  tr > :nth-child(2) {
+    position: sticky;
+    z-index: 1;
+    left: var(--label);
+    background: var(--lit);
+    color: var(--xrw-ink);
+    box-shadow:
+      inset 1px 0 #83bcf52b,
+      inset -1px 0 #83bcf52b;
+  }
+
+  tbody tr > .hint:is(:hover, :focus-within) {
+    z-index: 4;
+  }
+
+  thead {
+    position: sticky;
+    top: var(--intro);
+    z-index: 3;
+  }
+
+  thead th {
+    vertical-align: top;
+    padding-block: var(--xrw-space-xs);
+    &:first-child {
+      vertical-align: bottom;
+    }
+    &:nth-child(2) {
+      background: radial-gradient(ellipse at 50% 30%, #82caff26, transparent 70%), var(--lit);
+    }
+    & a {
+      display: grid;
+      grid-template-rows: auto 3lh auto;
+      align-items: center;
+      justify-items: center;
+      gap: var(--xrw-space-2xs);
+      font: 700 clamp(0.875rem, 3.8cqi, 1rem)/1.2 var(--xrw-font-display);
+    }
+    & img {
+      width: 2rem;
+      height: 2rem;
+      filter: grayscale(1) brightness(1.35);
+    }
+    &:nth-child(2) img {
+      filter: brightness(0) invert(1) drop-shadow(0 0 10px var(--xrw-accent));
+    }
+    &:nth-child(4) img {
+      scale: 1.3;
+    }
+    &:nth-child(5) img {
+      filter: brightness(2.5);
+    }
+    & small {
+      font: 400 var(--xrw-text-xs)/1.4 var(--sl-font);
+      color: var(--xrw-muted);
+    }
+  }
+
+  .area th {
+    padding: var(--xrw-space-xs) 0;
+    text-align: start;
+    background: var(--xrw-surface-2);
+    color: var(--sl-color-accent-high);
+    font-family: var(--xrw-font-display);
+    & span {
+      position: sticky;
+      left: var(--xrw-space-xs);
+    }
+  }
+
+  table a {
+    color: inherit;
+    text-decoration: none;
+    &:is(:hover, :focus-visible) {
+      color: var(--sl-color-accent-high);
+      & img {
+        filter: none;
+      }
+      & svg {
+        fill: currentColor;
+      }
+    }
+  }
+
+  .stars {
+    scroll-margin-top: 60svh;
+  }
+
+  .stars a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--xrw-space-xs);
+    min-height: var(--xrw-touch-min);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--xrw-text-base);
+  }
+
+  .stars td:first-of-type a {
+    anchor-name: --star-count;
+    & svg {
+      color: #ffce42;
+      fill: currentColor;
+      filter: drop-shadow(0 0 4px #ffc02c55);
+    }
+  }
+
+  .tape {
+    display: none;
+  }
+
+  @supports (left: anchor(right)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .taped .stars td:first-of-type a {
+        position: relative;
+        left: -1.375rem;
+        &::after {
+          content: '';
+          position: absolute;
+          left: calc(100% + 0.125rem);
+          width: 2.75rem;
+          height: 1.25rem;
+          opacity: 0.24;
+          transform-origin: left center;
+          transform: rotate(-5deg);
+          background:
+            radial-gradient(ellipse at 87% 90%, #d2b77740, transparent 40%),
+            linear-gradient(170deg, #cab07225, transparent 65%), #90826814;
+          box-shadow:
+            inset 1px 1px 1px #59432066,
+            inset -1px -1px 1px #f1d39238;
+          clip-path: polygon(
+            0 0,
+            100% 0,
+            96% 27%,
+            100% 43%,
+            97% 88%,
+            100% 100%,
+            0 100%,
+            4% 68%,
+            1% 55%,
+            5% 21%
+          );
+        }
+      }
+
+      .taped .tape {
+        display: grid;
+        position: fixed;
+        position-anchor: --star-count;
+        left: anchor(right);
+        top: calc(anchor(center) - 0.78rem);
+        width: 3rem;
+        z-index: 2;
+        pointer-events: none;
+        transform-origin: 9% 45%;
+        transform: rotateZ(-5deg);
+        transform-style: preserve-3d;
+        & svg {
+          grid-area: 1 / 1;
+          width: 100%;
+          backface-visibility: hidden;
+          filter: drop-shadow(1px 2px 2px #0009);
+          &:last-child {
+            transform: rotateY(180deg) scaleX(-1);
+            filter: brightness(0.86);
+          }
+        }
+      }
+
+      .peeling .tape {
+        animation:
+          peel 1.35s 2.1s both,
+          flutter 2.4s 3.45s forwards,
+          fall 2.4s 3.45s forwards;
+      }
+    }
+  }
+
+  @keyframes peel {
+    0% {
+      transform: rotateZ(-5deg) rotateY(0deg);
+    }
+    16% {
+      transform: rotateZ(8deg) rotateY(-27deg);
+    }
+    24% {
+      transform: rotateZ(5deg) rotateY(-14deg);
+      animation-timing-function: ease-in;
+    }
+    46% {
+      transform: rotateZ(111deg) rotateY(-38deg);
+    }
+    62% {
+      transform: rotateZ(78deg) rotateY(-12deg);
+    }
+    78% {
+      transform: rotateZ(96deg) rotateY(-22deg);
+    }
+    100% {
+      transform: rotateZ(88deg) rotateY(-8deg);
+    }
+  }
+
+  @keyframes flutter {
+    0% {
+      transform: translateX(0) rotateZ(88deg) rotateY(-8deg) rotateX(0deg);
+    }
+    18% {
+      transform: translateX(3rem) rotateZ(165deg) rotateY(-32deg) rotateX(156deg);
+    }
+    39% {
+      transform: translateX(-2rem) rotateZ(207deg) rotateY(26deg) rotateX(328deg);
+    }
+    63% {
+      transform: translateX(4rem) rotateZ(149deg) rotateY(-18deg) rotateX(520deg);
+    }
+    84% {
+      transform: translateX(-1rem) rotateZ(228deg) rotateY(39deg) rotateX(704deg);
+    }
+    100% {
+      transform: translateX(2rem) rotateZ(277deg) rotateY(12deg) rotateX(830deg);
+    }
+  }
+
+  @keyframes fall {
+    from {
+      translate: 0 0;
+      animation-timing-function: cubic-bezier(0.36, 0, 0.74, 0.6);
+    }
+    to {
+      translate: 0 calc(100dvh + 4rem);
+      visibility: hidden;
+    }
+  }
+
+  @keyframes clear-stars {
+    to {
+      translate: 0 calc(-1 * var(--stars));
+    }
+  }
+
+  @container (min-width: 60rem) {
+    .viewport {
+      overflow: visible;
+    }
+    @supports (animation-range: exit-crossing 0% exit-crossing 100%) {
+      thead {
+        animation: clear-stars linear both;
+        animation-timeline: --comparison;
+        animation-range: exit-crossing calc(100% - 10rem - var(--stars)) exit-crossing
+          calc(100% - 10rem);
+      }
+    }
+    thead th {
+      padding-block: var(--xrw-space-md);
+      & a {
+        grid-template-rows: auto 2lh auto;
+        gap: var(--xrw-space-xs);
+      }
+      & img {
+        width: 2.75rem;
+        height: 2.75rem;
+        margin-block-end: var(--xrw-space-xs);
+      }
+    }
+    table {
+      min-width: 0;
+      font-size: var(--xrw-text-base);
+    }
+    th,
+    td {
+      padding-inline: var(--xrw-space-sm);
+    }
+    @media (hover: hover) {
+      table:has(tr > :nth-child(3):hover) tr > :nth-child(3),
+      table:has(tr > :nth-child(4):hover) tr > :nth-child(4),
+      table:has(tr > :nth-child(5):hover) tr > :nth-child(5),
+      table:has(tr > :nth-child(6):hover) tr > :nth-child(6) {
+        background: var(--lit);
+        color: var(--xrw-ink);
+      }
+    }
+  }
+
+  @media (max-height: 32rem) {
+    .sheet {
+      --intro: 8rem;
+    }
+    .sheet .intro {
+      gap: var(--xrw-space-2xs);
+      padding-inline-end: 7rem;
+      & h2 {
+        padding: 0;
+        font-size: var(--xrw-text-lg);
+      }
+      & p {
+        font-size: var(--xrw-text-sm);
+      }
+    }
+    .legend {
+      display: flex;
+    }
+    thead th {
+      vertical-align: middle;
+      padding-block: var(--xrw-space-xs);
+      & a {
+        grid-template-rows: auto auto;
+      }
+      & img {
+        display: none;
+      }
+    }
+  }
+</style>

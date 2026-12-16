@@ -1,5 +1,7 @@
+import xray from '../../../../packages/xray/package.json' with { type: 'json' }
+
 /** Short product description shared by homepage metadata and the default social preview. */
-export const DESCRIPTION = 'Auto-captured skeleton loading screens for Vite'
+export const DESCRIPTION = xray.description
 /** Canonical GitHub repository URL shared across navigation and hero links. */
 export const GITHUB = 'https://github.com/hueest/xray'
 /** Published npm package page URL. */

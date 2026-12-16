@@ -12,7 +12,7 @@ Two halves meet at one artifact:
 
 The Vite plugin, HUD, theming, and validation all support one of these two halves. See the [glossary](/glossary/) for term definitions, the [roadmap](/roadmap/) for planned work, and the [decision records on GitHub](https://github.com/hueest/xray/tree/main/docs/adr) for design rationale.
 
-Unlike tools such as [boneyard](https://github.com/0xGF/boneyard), which store flat `{x, y, w, h}` rectangles and replay them with absolute positioning from a headless browser, xray captures structural DOM plus copied author CSS directly from your active dev session. Skeletons reflow with the viewport instead of drifting from hardcoded heights.
+xray is inspired by [@0xGF](https://github.com/0xGF)'s [boneyard](https://github.com/0xGF/boneyard), which generates skeletons from real components instead of hand-drawn placeholders. Where boneyard stores captured geometry per breakpoint, xray captures DOM structure and matching author CSS directly from your active dev session so skeletons reflow with the component's own layout rules.
 
 ## Capture: from live DOM to disk
 

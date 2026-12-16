@@ -3,21 +3,50 @@ import EditLink from '@astrojs/starlight/components/EditLink.astro'
 import LastUpdated from '@astrojs/starlight/components/LastUpdated.astro'
 import Pagination from '@astrojs/starlight/components/Pagination.astro'
 import LightBox from './LightBox.astro'
-import { GITHUB } from '../lib/site.ts'
+import logo from '../assets/logo.svg'
+import { GITHUB, LLMS_TXT, NPM } from '../lib/site.ts'
 
 const isHome = Astro.url.pathname === '/'
 ---
 
 {isHome ? (
-  <footer class="site-footer">
-    <span>
-      <a href={`${GITHUB}/blob/main/LICENSE`}>MIT License</a> · by
-      <a class="site-footer__hueest" href="https://hueest.com">
-        Hueest
-      </a>
-    </span>
-    <a href="/photographs.txt">Photo credits</a>
-    <a href={GITHUB}>GitHub</a>
+  <footer id="footer" class="site-footer">
+    <nav aria-label="Footer">
+      <div>
+        <h2>Documentation</h2>
+        <a href="/guides/getting-started/">Getting started</a>
+        <a href="/reference/api/xray/readme/">API reference</a>
+        <a href="/architecture/">Architecture</a>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <a href="/guides/agents/">Agent skill</a>
+        <a href={LLMS_TXT}>llms.txt</a>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <a href={GITHUB}>GitHub</a>
+        <a href={NPM}>npm</a>
+        <a href="/roadmap/">Roadmap</a>
+      </div>
+    </nav>
+    <img
+      class="xrw-logo"
+      src={logo.src}
+      width={logo.width}
+      height={logo.height}
+      alt=""
+      loading="lazy"
+    />
+    <div class="credits">
+      <span>
+        <a href={`${GITHUB}/blob/main/LICENSE`}>MIT License</a> · by{' '}
+        <a class="site-footer__hueest" href="https://hueest.com">
+          Hueest
+        </a>
+      </span>
+      <a href="/photographs.txt">Credits</a>
+    </div>
   </footer>
 ) : (
   Astro.locals.starlightRoute.entry.id !== '404' && (
@@ -53,24 +82,71 @@ const isHome = Astro.url.pathname === '/'
   }
 
   .site-footer {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
     width: 100vw;
     margin-inline: calc(50% - 50vw);
     margin-top: var(--xrw-section);
-    padding: var(--xrw-space-lg) max(var(--xrw-space-lg), calc(50vw - 25rem));
-    border-top: 1px solid var(--xrw-line);
-    background: color-mix(in oklab, var(--xrw-bg), black 35%);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--xrw-space-xs) var(--xrw-space-lg);
-    font-size: var(--xrw-text-xs);
+    padding: var(--xrw-section) clamp(1rem, 5vw, 1.5rem);
+    background: radial-gradient(ellipse 52% 43% at 50% 65%, #82caff0d, transparent);
+    display: grid;
+    justify-items: center;
+    gap: var(--xrw-block);
+    font-size: var(--xrw-text-sm);
     color: var(--xrw-muted);
+
+    & nav {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      width: min(100%, 50rem);
+      justify-content: space-between;
+      gap: var(--xrw-space-xs);
+      & div {
+        display: grid;
+        align-content: start;
+        justify-items: center;
+        text-align: center;
+        @media (width >= 32rem) {
+          justify-items: start;
+          text-align: start;
+        }
+      }
+    }
+
+    & h2 {
+      font: 600 clamp(0.875rem, 4vw, 1rem)/1.2 var(--xrw-font-display);
+      color: var(--xrw-ink);
+      padding-bottom: var(--xrw-space-sm);
+    }
+
+    & .xrw-logo {
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+      height: 100%;
+      width: auto;
+      max-width: none;
+      top: 0;
+      left: 50%;
+      translate: -50% 0;
+      opacity: 0.13;
+      mask-image: linear-gradient(transparent 11%, #0003 32%, #000 65%, #0003 81%, transparent 90%);
+    }
+
+    & .credits {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      width: min(100%, 67.5rem);
+      gap: var(--xrw-space-xs);
+      font-size: var(--xrw-text-xs);
+    }
 
     & a {
       display: inline-block;
-      padding-block: var(--xrw-space-2xs);
-      color: var(--sl-color-gray-2);
+      padding-block: 0.4rem;
+      color: inherit;
       text-decoration: none;
       transition: color var(--xrw-dur-state) var(--xrw-ease);
 

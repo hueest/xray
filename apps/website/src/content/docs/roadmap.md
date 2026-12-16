@@ -7,7 +7,10 @@ This page tracks planned work, deferred features, and known limits. See [Archite
 
 ## Planned
 
-- **Unattended capture and determinism:** Prove repeat-capture byte determinism in the cross-browser suite and publish a verified Playwright recipe driving `window.__XRAY__` against `vite dev` before deciding on any CLI or CI gate.
+- **Client-side regeneration:** Let apps opt in to capturing a layout in the visitor's browser after content loads. Save the skeleton locally for the next visit. For example, a dashboard can reflect the visitor's choice of widgets.
+- **Layout drift warnings:** Compare the size of a skeleton with the content that replaces it during development. Flag differences that could move nearby content.
+- **Headless CLI:** Provide a command that opens a development page in a headless browser and captures skeletons through `window.__XRAY__`. Publish a tested Playwright recipe for custom automation.
+- **Repeatable captures:** Test that capturing the same settled layout twice in the same browser produces byte-identical Plates. Run the check in Chromium, Firefox, and WebKit.
 - **More frameworks and metaframeworks:** Add a Solid adapter first to verify the chunk and lifecycle contract outside React (the HUD uses Solid), then add Vite metaframeworks (Astro, TanStack Start, Solid Start) where SSR, hydration, and dev-client bootstrap differ from a plain SPA.
 - **Animated enter and exit:** Add an opt-in `viewTransition` option (or guide recipe once React's `<ViewTransition>` stabilizes) for the skeleton-to-content swap, feature-detected and gated by `prefers-reduced-motion`.
 

@@ -42,8 +42,9 @@ import LightBoxSwitch from './LightBoxSwitch.astro'
     const sections = page.querySelectorAll(`
       header > .header, .sidebar-content, .right-sidebar-panel .sl-container,
       mobile-starlight-toc summary, .sl-container:has(> h1), footer,
-      .hero-lockup, .hero ~ .sl-markdown-content > :not(.feature-index, .sl-steps),
-      .hero ~ .sl-markdown-content > :is(.feature-index, .sl-steps) > li,
+      .hero-lockup, .hero ~ .sl-markdown-content > :not(.feature-index, .quick-start),
+      .quick-start :is(h2, strong, figure, p), .feature-index :is(h3, p, .hud),
+      .storefront > :not(.models),
       .sl-markdown-content:not(.hero ~ *)
     `)
     const visible: Element[] = []
@@ -75,11 +76,7 @@ import LightBoxSwitch from './LightBoxSwitch.astro'
         film.innerHTML = renderPlateHtml(plate, index ? css : composeCss(css))
         return { section, film }
       })
-      for (const { section, film } of layers) {
-        // Starlight puts list spacing on each item's last child.
-        if (section.matches('li')) section.prepend(film)
-        else section.append(film)
-      }
+      for (const { section, film } of layers) section.append(film)
     }
 
     reveal(visible, 0)

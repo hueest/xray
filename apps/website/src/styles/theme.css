@@ -351,9 +351,14 @@ mobile-starlight-toc .dropdown {
 }
 
 [data-has-hero] {
+  --xrw-model-fill: linear-gradient(125deg, #7592a9a8, #536b7d99 55%, #7d9bb3a6);
+
   & .sl-markdown-content {
-    max-width: 50rem;
-    margin-inline: auto;
+    container-type: inline-size;
+    & > * {
+      max-width: 50rem;
+      margin-inline: auto;
+    }
     & h2 {
       margin-top: var(--xrw-section);
       font-size: var(--xrw-text-3xl);
@@ -433,32 +438,6 @@ mobile-starlight-toc .dropdown {
   content: '';
   position: absolute;
   inset: 0;
-}
-
-/* Use padding instead of margin so Starlight's vertical step connector stays continuous. */
-[data-has-hero] .sl-steps > li {
-  padding-bottom: var(--xrw-block);
-  &:last-child {
-    padding-bottom: 0;
-  }
-  & > * + * {
-    margin-top: var(--xrw-space-md);
-  }
-  /* Inline step numbers on narrow phones so code blocks get full width. */
-  @media (max-width: 30rem) {
-    padding-inline-start: 0;
-    &::after {
-      display: none;
-    }
-    &::before {
-      position: static;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-inline-end: var(--xrw-space-sm);
-      vertical-align: -0.3em;
-    }
-  }
 }
 
 /* Keep active tab weight inherited so switching tabs does not reflow the label row. */
